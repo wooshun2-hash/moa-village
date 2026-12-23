@@ -1,9 +1,12 @@
+import { validPlans, stairFits } from './plan.js'
 import { starter, lookup } from './catalog.js'
 function validHouse(h) {
   const coord = (n) => Number.isFinite(n) && Math.abs(n) <= 6
   const color = (c) => c == null || (typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c))
   return (
     h &&
+    (h.plans == null ||
+      (validPlans(h.plans) && (!h.plans[0].stair || stairFits(h.plans, h.plans[0].stair)))) &&
     (h.width == null || (Number.isFinite(h.width) && h.width >= 4 && h.width <= 9)) &&
     (h.depth == null || (Number.isFinite(h.depth) && h.depth >= 3 && h.depth <= 7)) &&
     ['wall', 'roof', 'door', 'window'].every(
@@ -17,6 +20,7 @@ function validHouse(h) {
     h.parts.length <= 200 &&
     h.parts.every(
       (p) =>
+        (p.level == null || p.level === 0 || (p.level === 1 && h.plans != null)) &&
         Object.hasOwn(lookup, p.id) &&
         lookup[p.id].room >= 0 &&
         coord(p.x) &&
@@ -91,7 +95,7 @@ export class Room {
         data.type === 'move' &&
         [data.x, data.z].every((n) => Number.isFinite(n) && Math.abs(n) < 130)
       ) {
-        const pos = { type: 'move', id, name, x: data.x, z: data.z }
+        const pos = { type: 'move', id, name, x: data.x, z: data.z, level: data.level === 1 ? 1 : 0 }
         socket.serializeAttachment(pos)
         this.broadcast(pos, socket)
       }

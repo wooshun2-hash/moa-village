@@ -45,6 +45,8 @@ try {
         const group = model.group()
         scene.add(group)
         const bounds = new T.Box3().setFromObject(group)
+        if (bounds.isEmpty() || ![...bounds.min, ...bounds.max].every(Number.isFinite))
+          throw Error('Invalid model ' + item.id)
         const center = bounds.getCenter(new T.Vector3())
         camera.position
           .set(0.54, item.type === 'roof' ? 0.75 : 0.43, 1)
@@ -93,6 +95,7 @@ try {
     renderer.render(scene, camera)
     return [...sheets, renderer.domElement.toDataURL()]
   })
+  console.log('Both sheets rendered with valid model bounds')
   mkdirSync('public', { recursive: true })
   writeFileSync('public/catalog.webp', Buffer.from(result[0].split(',')[1], 'base64'))
   writeFileSync('public/collection.webp', Buffer.from(result[1].split(',')[1], 'base64'))

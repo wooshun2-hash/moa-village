@@ -13,6 +13,34 @@ const geometries = {
   disk: new T.CylinderGeometry(0.5, 0.5, 1, 32),
   ring: new T.TorusGeometry(0.45, 0.05, 6, 24),
 }
+geometries.glass = geometries.box
+const pane = document.createElement('canvas')
+pane.width = 128
+pane.height = 256
+const brush = pane.getContext('2d')
+const sky = brush.createLinearGradient(0, 0, 24, 256)
+for (const [v, c] of [
+  [0, '#395e70'],
+  [0.32, '#5b96ad'],
+  [0.6, '#a4dce0'],
+  [0.64, '#8ac0c7'],
+  [1, '#497489'],
+])
+  sky.addColorStop(v, c)
+brush.fillStyle = sky
+brush.fillRect(0, 0, 128, 256)
+brush.transform(1, 0, -0.38, 1, 0, 0)
+brush.fillStyle = '#e0ffff54'
+for (const [x, w] of [
+  [55, 4],
+  [65, 13],
+  [141, 7],
+  [153, 2],
+])
+  brush.fillRect(x, 0, w, 256)
+const reflection = new T.CanvasTexture(pane)
+reflection.colorSpace = T.SRGBColorSpace
+const glazing = new T.MeshStandardMaterial({ map: reflection, roughness: 0.22, metalness: 0.07 })
 const material = new T.MeshStandardMaterial({ roughness: 1, flatShading: true })
 const shadeCanvas = document.createElement('canvas')
 shadeCanvas.width = shadeCanvas.height = 64
@@ -91,7 +119,7 @@ export class Model {
     for (const [type, list] of Object.entries(this.parts)) {
       const m = new T.InstancedMesh(
         geometries[type] ?? geometries.box,
-        type === 'shade' ? shade : (this.finishes[type] ?? material),
+        type === 'shade' ? shade : type === 'glass' ? glazing : (this.finishes[type] ?? material),
         list.length,
       )
       m.userData.picks = list.map((p) => p[2])

@@ -1,3 +1,15 @@
+import { openPlanner } from './planner.js'
+import {
+  stairRoute,
+  stairPosition,
+  storey,
+  samplePlans,
+  layout,
+  blocked,
+  onFloor,
+  landing,
+  touches,
+} from './plan.js'
 import { shelfNames } from './collection.js'
 import { demoHouses, modern } from './demo.js'
 import './style.css'
@@ -61,10 +73,35 @@ function store(key, v) {
 }
 const route = new URLSearchParams(location.search)
 const demo = route.has('demo')
-const saveKey = demo ? 'sample-town' : 'home'
-const initial = read(saveKey, demo ? modern() : starter())
+const planDemo = route.get('demo') === 'plan'
+const saveKey = planDemo ? 'sample-plan' : demo ? 'sample-town' : 'home'
+function twoStorey() {
+  const h = modern()
+  h.plans = samplePlans()
+  h.parts = h.parts.filter(
+    (p) =>
+      (p.z < 2.9 || p.x > 2 || p.x < -1.4) &&
+      !stairPosition(h.plans[0].stair, p.x, p.z).riding &&
+      !(p.x > 2 && p.z > 0 && p.x < 4) &&
+      p.id !== 'extra24',
+  )
+  const couch = h.parts.find((p) => p.id === 'extra16')
+  couch.x = -2.58
+  couch.z = 2.17
+  h.parts.push(
+    part('garden16', -0.7, 3.42),
+    part('garden16', 1.75, 3.42),
+    part('garden72', 2.63, 4.24),
+    ...starter(1)
+      .parts.filter((p) => lookup[p.id].room !== 5 && p.x < -0.6)
+      .map((p) => ({ ...p, level: 1 })),
+  )
+  return h
+}
+const initial = read(saveKey, planDemo ? twoStorey() : demo ? modern() : starter())
 const s = {
   mine: home,
+  level: 0,
   walk: false,
   cut: false,
   grid: false,
@@ -179,6 +216,7 @@ function reset() {
   variant = false
 }
 function changeMode(walk) {
+  s.level = 0
   if (!walk) {
     tab = 0
     shelf = room = style = -1
@@ -227,6 +265,7 @@ function overview(full = false) {
   render()
 }
 function visit(i) {
+  s.level = 0
   s.aerial = false
   near = i
   s.walk = true
@@ -239,10 +278,25 @@ function visit(i) {
   sendPosition()
   render()
 }
+function goToFloor(i, level) {
+  const p = s.houses[i].plans[level]
+  const dest = landing(p, level && s.houses[i].plans[0].stair)
+  if (!dest) return toast('벽을 닫아 바닥을 먼저 만들어요')
+  s.inside = i
+  s.level = level
+  s.pos = { x: plots[i].x + dest.x, z: plots[i].z + dest.z }
+  s.yaw = dest.yaw
+  s.pitch = -0.16
+  s.zoom = 0.85
+  walkingTo = null
+  sendPosition()
+  render()
+}
 function enter() {
   if (s.aerial) return visit(s.mine)
   if (s.inside !== null) return visit(s.inside)
   if (!canVisit(near)) return toast('아직 열리지 않은 집이에요')
+  if (s.houses[near].plans) return goToFloor(near, 0)
   s.pos = { x: plots[near].x, z: plots[near].z + (s.houses[near].depth ?? 4.5) / 2 - 0.4 }
   s.inside = near
   s.yaw = 0
@@ -345,7 +399,7 @@ function dock() {
                   .join('')
   const filter =
     button('shelves', Blocks, '품목별', '품목별로 찾기', 'stylebtn') +
-    (tab === 1 ? button('plan', HousePlus, '평면', '바닥과 칸막이', 'stylebtn') : '') +
+    (tab === 1 ? button('plan', HousePlus, '평면', '벽과 층 설계', 'stylebtn') : '') +
     button(
       'filter',
       null,
@@ -448,11 +502,28 @@ function render() {
     stack(button('ccw', RotateCcw, '', '왼쪽으로 회전'), button('cw', RotateCw, '', '오른쪽으로 회전')) +
     button('center', Scan, '', '시점 초기화', 'float circle') +
     '</div>'
-  const label =
-    '<div class="hero">' +
-    svg(MapPin) +
-    safe(s.walk ? titleFor(near) : s.cut ? '집 안' : titleFor(s.mine)) +
-    '</div>'
+  const floorHouse = s.walk ? s.houses[s.inside] : own()
+  const label = floorHouse?.plans
+    ? '<div class="levels float">' +
+      (!s.walk ? button('outside', House, '외관', '외관', !s.cut ? 'on' : '') : '') +
+      [0, 1]
+        .map((i) =>
+          button(
+            'level:' + i,
+            null,
+            i + 1 + '층',
+            i + 1 + '층',
+            (s.walk || s.cut) && s.level === i ? 'on' : '',
+            s.walk && !layout(floorHouse.plans[i]).cells.size,
+          ),
+        )
+        .join('') +
+      (!s.walk ? button('design', BrickWall, '벽 그리기') : '') +
+      '</div>'
+    : '<div class="hero">' +
+      svg(MapPin) +
+      safe(s.walk ? titleFor(near) : s.cut ? '집 안' : titleFor(s.mine)) +
+      '</div>'
   const left =
     '<div class="tools left">' +
     stack(
@@ -462,13 +533,7 @@ function render() {
     stack(
       button('cut', Layers, '', s.cut ? '지붕 보기' : '실내 보기', s.cut ? 'on' : ''),
       button('grid', Grid2X2, '', '격자', s.grid ? 'on' : ''),
-      button(
-        'plan',
-        BrickWall,
-        '',
-        '바닥과 칸막이',
-        tool === 'wall' || tool === 'footprint' ? 'on' : '',
-      ),
+      button('plan', BrickWall, '', '벽과 층 설계', tool === 'wall' || tool === 'footprint' ? 'on' : ''),
     ) +
     stack(
       button('move', Move, '', '물건 옮기기', tool === 'move' ? 'on' : ''),
@@ -591,7 +656,12 @@ function joinForm() {
       '샘플 마을',
       'soft wide',
     ) +
-      '<br><br><form id="joinForm"><label>방 코드<input name="code" required minlength="4" maxlength="10" pattern="[a-zA-Z0-9]{4,10}" placeholder="영문·숫자 4~10자" value="' +
+      (planDemo
+        ? ''
+        : '<div class="row">' +
+          button('demoPlan', Layers, '2층 집 샘플', '2층 집 샘플', 'soft wide') +
+          '</div>') +
+      '<br><form id="joinForm"><label>방 코드<input name="code" required minlength="4" maxlength="10" pattern="[a-zA-Z0-9]{4,10}" placeholder="영문·숫자 4~10자" value="' +
       safe(code) +
       '"></label><label>별명<input name="name" required maxlength="10" placeholder="친구들이 알아볼 이름" value="' +
       safe(nickname) +
@@ -608,6 +678,7 @@ function preview() {
     h.tint[item.type] = c
   } else {
     const p = part(item.id, x, z, r, c)
+    if (h.plans && s.cut && s.level === 1) p.level = 1
     if (index !== undefined) h.parts[index] = p
     else h.parts.push(p)
   }
@@ -619,6 +690,7 @@ function choose(item, index) {
   if (!variant) reset()
   tool = ''
   s.cut = ['paper', 'floor'].includes(item.type) || (item.room >= 0 && item.room !== 5)
+  if (!s.cut) s.level = 0
   const p = own().parts[index] ?? (variant ? was : null)
   selection = {
     item,
@@ -645,6 +717,7 @@ function historyStep(from, to) {
   if (!from.length) return
   to.push(own())
   s.houses[s.mine] = from.pop()
+  if (!own().plans) s.level = 0
   reset()
   sync()
   render()
@@ -657,6 +730,9 @@ function action(id, arg) {
       break
     case 'settings':
       settings()
+      break
+    case 'demoPlan':
+      location.search = '?demo=plan'
       break
     case 'demo':
       location.search = demo ? '' : '?demo=modern'
@@ -762,17 +838,43 @@ function action(id, arg) {
       s.cut = !s.cut
       render()
       break
+    case 'level':
+      if (s.walk) return goToFloor(s.inside, n)
+      reset()
+      s.cut = true
+      s.level = n
+      render()
+      break
+    case 'outside':
+      reset()
+      s.cut = false
+      s.level = 0
+      render()
+      break
+    case 'design':
+      dialog.close()
+      activeKeys.clear()
+      openPlanner(own(), s.level, (plans, level) => {
+        s.level = level
+        s.cut = true
+        s.yaw = 0.24
+        s.zoom = 1
+        change({ ...own(), plans, walls: [] })
+      })
+      break
     case 'plan':
+      if (own().plans) return action('design')
       modal(
-        '바닥과 칸막이',
-        '<p>현재 집 크기 · 가로 ' +
+        '벽과 층 설계',
+        button('design', BrickWall, '1층 · 2층 벽 그리기', '벽 그리기', 'primary wide') +
+          '<p>벽을 닫으면 바닥이 생겨요. 벽을 눌러 문과 창문을 달아 보세요. 기존 집은 반 칸 격자에 맞춰 옮겨져요.</p><p>현재 집 크기 · 가로 ' +
           (own().width ?? 6) +
           '칸 × 세로 ' +
           (own().depth ?? 4.5) +
           '칸</p><div class="row">' +
           button('footprint', HousePlus, '집 크기 조절', '집 크기 조절', 'soft') +
-          button('wall', BrickWall, '칸막이 그리기', '칸막이 그리기', 'primary') +
-          '</div><p>집 크기를 바꾸면 바닥과 지붕이 함께 바뀌어요. 문을 내고 싶은 자리는 한 칸을 비워 두고 칸막이를 그려요.</p>' +
+          button('wall', BrickWall, '칸막이 그리기', '칸막이 그리기', 'soft') +
+          '</div><p>문, 창문, 계단을 놓으려면 벽 그리기를 선택하세요.</p>' +
           button('empty', Trash2, '실내와 정원 비우기', '실내와 정원 비우기', 'soft wide'),
       )
       break
@@ -937,6 +1039,19 @@ function action(id, arg) {
       render()
       break
     case 'apply':
+      if (
+        s.preview?.plans?.[0].stair &&
+        selection.item.room >= 0 &&
+        stairPosition(s.preview.plans[0].stair, selection.x, selection.z).riding
+      )
+        return toast('계단을 비워 주세요')
+      if (
+        s.preview?.plans &&
+        selection.item.room >= 0 &&
+        s.level === 1 &&
+        !onFloor(s.preview.plans[1], selection.x, selection.z)
+      )
+        return toast('2층 바닥 위를 눌러 주세요')
       change(s.preview)
       break
   }
@@ -963,7 +1078,11 @@ dialog.addEventListener('submit', (e) => {
 })
 
 function localPoint(e) {
-  const point = game.point(e.clientX, e.clientY, s.cut ? 0.16 : 0.03)
+  const point = game.point(
+    e.clientX,
+    e.clientY,
+    s.cut ? 0.16 + (s.level && own().plans ? storey : 0) : 0.03,
+  )
   if (!point) return
   const { x, z } = plots[s.mine]
   return { x: Math.round((point.x - x) * 4) / 4, z: Math.round((point.z - z) * 4) / 4 }
@@ -986,7 +1105,7 @@ function tap(e) {
     return
   }
   if (s.walk) {
-    const p = game.point(e.clientX, e.clientY, 0)
+    const p = game.point(e.clientX, e.clientY, s.inside !== null ? s.level * storey : 0)
     if (p) walkingTo = p
     return
   }
@@ -996,6 +1115,7 @@ function tap(e) {
     let nearest = 0.99,
       index = -1
     h.parts.forEach((p, i) => {
+      if (h.plans && (p.level ?? 0) !== (s.cut ? s.level : 0)) return
       const distance = Math.hypot(p.x - x, p.z - z)
       if (distance <= nearest) {
         index = i
@@ -1120,7 +1240,7 @@ for (const event of ['pointerup', 'pointercancel'])
   document.addEventListener(event, () => steps.forEach((k) => activeKeys.delete(k)))
 onblur = () => activeKeys.clear()
 onkeydown = (e) => {
-  if (dialog.open) return
+  if (dialog.open || document.querySelector('.planner[open]')) return
   const key = e.key.toLowerCase()
   if (key === 'escape') {
     reset()
@@ -1171,18 +1291,48 @@ function step(now) {
   if (inside !== null) {
     const X = x - plots[inside].x,
       Z = z - plots[inside].z
-    const halfDepth = (s.houses[inside].depth ?? 4.5) / 2
-    if (Z > halfDepth - 0.2 && Math.abs(X) < 0.74) {
-      visit(inside)
-      return
-    }
-    if (
-      Math.abs(X) > (s.houses[inside].width ?? 6) / 2 - 0.23 ||
-      Math.abs(Z) > halfDepth - 0.17 ||
-      s.houses[inside].walls.some((w) => hitWall(X, Z, w))
-    ) {
-      walkingTo = null
-      return
+    const plans = s.houses[inside].plans
+    if (plans) {
+      const stairs = plans[0].stair
+      const nextLevel = stairs
+        ? stairRoute(stairs, s.level, pos.x - plots[inside].x, pos.z - plots[inside].z, X, Z)
+        : s.level
+      if (nextLevel === null) {
+        walkingTo = null
+        return
+      }
+      const plan = plans[nextLevel]
+      if (blocked(plan, X, Z)) {
+        walkingTo = null
+        return
+      }
+      if (!onFloor(plan, X, Z)) {
+        if (
+          s.level === 0 &&
+          layout(plan).segments.some((w) => w.type === 'door' && w.normal && touches(w, X, Z, 0.21))
+        )
+          visit(inside)
+        walkingTo = null
+        return
+      }
+      if (nextLevel !== s.level) {
+        s.level = nextLevel
+        render()
+      }
+    } else {
+      const halfDepth = (s.houses[inside].depth ?? 4.5) / 2
+      if (Z > halfDepth - 0.2 && Math.abs(X) < 0.74) {
+        visit(inside)
+        return
+      }
+      if (
+        Math.abs(X) > (s.houses[inside].width ?? 6) / 2 - 0.23 ||
+        Math.abs(Z) > halfDepth - 0.17 ||
+        s.houses[inside].walls.some((w) => hitWall(X, Z, w))
+      ) {
+        walkingTo = null
+        return
+      }
     }
   } else {
     let min = Infinity,
@@ -1192,6 +1342,25 @@ function step(now) {
       if (d < min) {
         min = d
         next = i
+      }
+      const ground = s.houses[i].plans?.[0]
+      if (ground) {
+        const X = x - p.x,
+          Z = z - p.z
+        if (Math.abs(X) > 5.3 || Math.abs(Z) > 4.3) continue
+        if (blocked(ground, X, Z) || onFloor(ground, X, Z)) {
+          walkingTo = null
+          return
+        }
+        if (
+          canVisit(i) &&
+          layout(ground).segments.some((w) => w.type === 'door' && w.normal && touches(w, X, Z, 0.2))
+        ) {
+          near = i
+          enter()
+          return
+        }
+        continue
       }
       if (
         Math.abs(x - p.x) < (s.houses[i].width ?? 6) / 2 + 0.2 &&
@@ -1229,7 +1398,7 @@ function send(data) {
   if (socket?.readyState === 1) socket.send(JSON.stringify(data))
 }
 function sendPosition() {
-  if (online) send({ type: 'move', ...s.pos })
+  if (online) send({ type: 'move', ...s.pos, level: s.inside !== null ? s.level : 0 })
 }
 function connect(roomCode, name) {
   if (socket) {
@@ -1294,7 +1463,8 @@ function connect(roomCode, name) {
     } else if (type === 'update') {
       names[id] = data.name
       s.houses[id] = data.house
-      if (s.inside === id && !data.house.open) visit(id)
+      if (s.inside === id && (!data.house.open || (s.level && !data.house.plans?.[1].edges.length)))
+        visit(id)
       else render()
     } else if (type === 'saved' && data.seq === seq) {
       store('pending:' + code, null)
@@ -1333,6 +1503,10 @@ function connect(roomCode, name) {
   }
 }
 if (demo && route.get('view') === 'inside') s.cut = true
+if (planDemo && route.get('view') === 'upper') {
+  s.cut = true
+  s.level = 1
+}
 if (demo && route.get('view') === 'village') overview()
 else if (demo && route.get('view') === 'map') overview(true)
 else if (demo && route.get('view') === 'walk') visit(home)
@@ -1341,6 +1515,7 @@ else if (demo && route.get('view') === 'visit') {
   s.walk = true
   enter()
 } else render()
+if (planDemo && route.get('view') === 'design') action('design')
 requestAnimationFrame(step)
 const previous = read('room', null)
 if (previous && !demo) connect(previous.code, previous.name)

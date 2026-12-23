@@ -791,3 +791,121 @@ dialog .soft {
     padding: 0 6px;
   }
 }
+
+.planner {
+  width: min(740px, 96vw);
+  padding: 18px 22px;
+  max-height: 96dvh;
+}
+.planner :is(header, section, footer),
+.planner header div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.planner header div {
+  background: #eff2e9;
+  border-radius: 14px;
+  padding: 4px;
+}
+.planner span {
+  flex: 1;
+}
+.planner section {
+  margin: 10px 0;
+}
+.planner section button:not(.on) {
+  background: #edf1e9;
+}
+.planner .blueprint {
+  display: block;
+  width: 100%;
+  height: min(59dvh, 70vw);
+  background: #ecf5ea;
+  border-radius: 16px;
+  cursor: crosshair;
+  touch-action: none;
+}
+.planner aside {
+  font-size: 14px;
+  text-align: center;
+  padding: 10px;
+  color: #536b5d;
+}
+.planner [hidden] {
+  display: none;
+}
+.planner footer button:first-child {
+  color: #b65736;
+}
+.planner footer button.on {
+  min-width: 110px;
+}
+@media (max-width: 600px) {
+  .planner {
+    padding: 12px;
+  }
+  .planner button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .planner h2 {
+    font-size: 20px;
+  }
+  .planner section button:nth-child(-n + 5) svg,
+  .planner footer svg {
+    display: none;
+  }
+  .planner section,
+  .planner footer {
+    gap: 2px;
+    flex-wrap: wrap;
+  }
+  .planner footer button.on {
+    min-width: 54px;
+  }
+}
+
+.levels {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  left: 50%;
+  top: max(88px, 11%);
+  transform: translateX(-50%);
+  padding: 4px;
+  border-radius: 24px;
+}
+.levels button {
+  border-radius: 18px;
+  padding: 7px 12px;
+  font-size: 14px;
+}
+@media (max-width: 720px) {
+  .levels {
+    top: 126px;
+  }
+  .levels button {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+}
+@media (max-height: 540px) {
+  .levels {
+    top: 65px;
+  }
+}
+
+.planner button {
+  transition: none;
+}
+.planner button.on {
+  background: var(--green);
+}
+#toast:empty {
+  display: none;
+}
+
+.blueprint * {
+  pointer-events: none;
+}

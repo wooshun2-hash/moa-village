@@ -1,3 +1,4 @@
+import { stairPosition, storey } from './plan.js'
 import * as T from 'three'
 import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
 import { plots } from './catalog.js'
@@ -196,8 +197,8 @@ function terrain(index, simple) {
     if ((Math.abs(a) < 3.3 && Math.abs(b) < 2.5) || Math.abs(a) < 0.98 || b > 5.4 || !clear(a, b, 0.36))
       continue
     m.ball(i % 3 ? '#a0ce51' : '#abd45c', a, -0.036, b, 0.35 + rand() * 1.5, 0.09, 0.38 + rand() * 0.6)
-    m.box('#7eb842', a, 0.085, b, 0.057, 0.17, 0.05, -0.3)
-    m.box('#7eb842', a + 0.08, 0.07, b, 0.045, 0.135, 0.042, 0.4)
+    m.box('#7eb842', a, 0.052, b, 0.057, 0.104, 0.05, -0.3)
+    m.box('#7eb842', a + 0.08, 0.043, b, 0.045, 0.086, 0.042, 0.4)
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
@@ -344,10 +345,12 @@ export function world(canvas) {
       }
       const house = i === mine && preview ? preview : houses[i]
       const hideRoof = walk ? inside === i : i === mine && cut
+      const level = hideRoof && house.plans ? state.level : 0
       const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
       if (
         node.house === house &&
         node.hideRoof === hideRoof &&
+        node.level === level &&
         node.simple === simple &&
         node.interior === (inside === i) &&
         node.quadrant === quadrant
@@ -360,7 +363,8 @@ export function world(canvas) {
       node.simple = simple
       node.interior = inside === i
       node.quadrant = quadrant
-      houseModel(m, house, hideRoof, walk && inside === i, quadrant)
+      node.level = level
+      houseModel(m, house, hideRoof, walk && inside === i, quadrant, level)
       node.building = m.group()
       node.house = house
       node.hideRoof = hideRoof
@@ -375,12 +379,16 @@ export function world(canvas) {
     windowLight.intensity = inside === null ? 0 : 2.6
     if (inside !== null) {
       const center = plots[inside]
-      lamp.position.set(center.x - 0.25, 2.14, center.z + 0.37)
+      lamp.position.set(center.x - 0.25, 2.14 + state.level * storey, center.z + 0.37)
       windowLight.position.set(center.x + 1.7, 1.98, center.z - 1.35)
     }
     if (grid.visible !== (!walk && !!state.grid)) dirty = true
     grid.visible = !walk && !!state.grid
-    grid.position.set(plots[mine].x, 0.149, plots[mine].z)
+    grid.position.set(
+      plots[mine].x,
+      0.149 + (cut && houses[mine].plans ? state.level * storey : 0),
+      plots[mine].z,
+    )
     if (changed) invalidate()
   }
   function draw(state) {
@@ -395,7 +403,10 @@ export function world(canvas) {
     if (walk && !state.aerial) {
       scene.fog.density = 0.042
       camera = perspective
-      camera.position.set(f.x, inside === null ? 1.65 + bridgeHeight(f.x, f.z) : 1.45, f.z)
+      const stairs = inside !== null && state.houses[inside].plans?.[0].stair
+      const step = stairs && stairPosition(stairs, f.x - plots[inside].x, f.z - plots[inside].z)
+      const elevation = step?.riding ? step.height : state.level * storey
+      camera.position.set(f.x, inside === null ? 1.65 + bridgeHeight(f.x, f.z) : 1.45 + elevation, f.z)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pitch, yaw, 0)
       camera.fov = Math.min(106, (aspect < 0.8 ? 94 : 68) / zoom)
@@ -403,9 +414,12 @@ export function world(canvas) {
     } else {
       scene.fog.density = 0
       camera = ortho
+      const custom = !walk && state.houses[mine].plans
       const height = state.aerial
         ? Math.max(33, 40 / aspect) / zoom
-        : Math.max(cut ? 11.7 : 15.5, (cut ? 10.9 : innerWidth < 720 ? 12.7 : 16.4) / aspect) / zoom
+        : custom
+          ? Math.max(cut ? 15 : 21, (cut ? 15 : 21) / aspect) / zoom
+          : Math.max(cut ? 11.7 : 15.5, (cut ? 10.9 : innerWidth < 720 ? 12.7 : 16.4) / aspect) / zoom
       const offset = state.aerial
         ? 0
         : (((document.querySelector('#dock')?.offsetHeight || 185) * 0.31) / innerHeight) * height
@@ -416,7 +430,11 @@ export function world(canvas) {
         right: (height * aspect) / 2,
       })
       camera.updateProjectionMatrix()
-      const aim = new T.Vector3(f.x, cut ? 0.76 : 1.95, f.z + 0.42)
+      const aim = new T.Vector3(
+        f.x,
+        cut ? 0.76 + (custom ? state.level * storey + 0.65 : 0) : custom ? 3.84 : 1.95,
+        f.z + 0.42,
+      )
       camera.position
         .copy(aim)
         .add(
@@ -481,7 +499,7 @@ export function world(canvas) {
       }
       const g = people.get(id)
       g.rotation.y = Math.atan2(p.x - g.position.x, p.z - g.position.z)
-      g.position.set(p.x, Math.max(0.12, bridgeHeight(p.x, p.z)), p.z)
+      g.position.set(p.x, Math.max(0.12, bridgeHeight(p.x, p.z)) + (p.level ?? 0) * storey, p.z)
     }
     dirty = true
   }
