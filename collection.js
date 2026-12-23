@@ -70,11 +70,18 @@ const shelves = [
     -1,
     '세로 루버|노출 콘크리트|붉은 벽돌|현무암 판석|자작나무 합판|금속 사이딩|가로 목재|강돌 외벽|아치 몰딩|컬러 강판|바둑 격자목|지중해 회벽|사암 블록|칼라 유리 패널|줄눈 타일|대리석 패널',
   ],
+  [
+    '외관 장식',
+    -1,
+    '모던 캐노피|박공 현관|덩굴 퍼걸러|기와 차양|줄무늬 어닝|카페 어닝|루버 차양|금속 처마|창가 꽃상자|상록 화단|철제 난간|목재 난간|모던 벽등|청사초롱|황동 구슬등|유럽 랜턴',
+  ],
 ]
+export const fittings = ['porch', 'awning', 'ledge', 'lantern']
 export const shelfNames = shelves.map(([name]) => name)
 export const additions = shelves.flatMap(([shelf, room, names], group) =>
   names.split('|').map((name, i) => {
-    const type = ['paper', 'floor', 'facade'][group - 11] ?? 'extra'
+    const type =
+      group === 14 ? fittings[Math.floor(i / 4)] : (['paper', 'floor', 'facade'][group - 11] ?? 'extra')
     return {
       name,
       room,

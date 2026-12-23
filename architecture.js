@@ -1,5 +1,6 @@
+import { entrance, windowTrim } from './exterior.js'
 import { Vector3 } from 'three'
-import { stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
+import { onFloor, stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
 import { white, wood, pi } from './shapes.js'
 
 // Both faces share recessed glass between the wall segments.
@@ -97,14 +98,25 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
             m.box(color, 0, y, 0, len + 0.018, size, 0.145)
             for (const side of [-1, 1]) {
               const outer = side === 1 && normal !== 0
-              const key = outer ? 'facade' : 'paper'
+              const key = outer ? (i === 1 && h.upperFacade != null ? 'upperFacade' : 'facade') : 'paper'
               if (h[key] != null && (outer || cut))
-                m.finish(key, h[key], h.tint[key], 0, y, side * 0.081, len, size, 0.02)
+                m.finish(
+                  outer ? 'facade' : 'paper',
+                  h[key],
+                  h.tint[key],
+                  0,
+                  y,
+                  side * 0.081,
+                  len,
+                  size,
+                  0.02,
+                )
             }
           }
           if (type === 'window' && !low) {
             const size = h.window === 1 ? 2.22 : 1.46,
               y = h.window === 1 ? 1.4 : 1.48
+            if (normal && !inside) windowTrim(m, h, len, y, size)
             const sill = y - size / 2,
               top = y + size / 2
             panel(sill / 2, sill)
@@ -129,8 +141,10 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
             if (!low) panel(2.53, 0.58)
             for (const side of [-1, 1]) m.box(trim, side * 0.475, height * 0.5, 0, 0.089, height, 0.225)
             if (!low) m.box(trim, 0, 2.23, 0, 1.07, 0.14, 0.24)
-            if (!low && !inside && normal) insetDoor(m, h, 0.92, doorPart)
-            else {
+            if (!low && !inside && normal) {
+              insetDoor(m, h, 0.92, doorPart)
+              entrance(m, h, 0.699)
+            } else {
               m.box('#dc9d5e', 0, 0.025, 0, 1, 0.05, 0.28)
               if (inside)
                 m.at(-0.427, 0, 0, -pi * 0.46, () => {
@@ -165,6 +179,40 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
         }
         for (const { x, z, v, normal, len } of segments) {
           if (!normal) continue
+          if (!top) {
+            for (let j = 0; j < len * 2; j++) {
+              const d = j * 0.5 - len / 2 + 0.25
+              const u = x + (v ? 0 : d),
+                b = z + (v ? d : 0)
+              if (
+                onFloor(h.plans[1], u - (v ? normal * 0.25 : 0), b - (v ? 0 : normal * 0.25)) ||
+                onFloor(h.plans[1], u + (v ? normal * 0.25 : 0), b + (v ? 0 : normal * 0.25))
+              )
+                continue
+              m.at(u, 3.2, b, v ? pi / 2 : 0, () => {
+                m.box(trim, 0, 0.617, 0, 0.505, 0.054, 0.063)
+                m.box(trim, 0, 0.081, 0, 0.505, 0.035, 0.043)
+                m.box(trim, -0.23, 0.315, 0, 0.042, 0.641, 0.042)
+                if (j === len * 2 - 1) m.box(trim, 0.23, 0.315, 0, 0.042, 0.641, 0.042)
+                if (h.wall === 1) {
+                  m.box('#96c6c5', 0, 0.19, 0, 0.454, 0.189, 0.029)
+                  if (j % 4 < 2 && len >= 2) {
+                    m.box('#465354', 0, 0.067, normal * (v ? 0.29 : -0.29), 0.51, 0.39, 0.38)
+                    for (let n = 0; n < 2; n++)
+                      m.ball(
+                        n ? '#8bbc40' : '#589545',
+                        n * 0.24 - 0.13,
+                        0.297,
+                        normal * (v ? 0.29 : -0.29),
+                        0.44,
+                        0.406,
+                        0.425,
+                      )
+                  }
+                } else for (const a of [-0.068, 0.096]) m.box(wood, a, 0.31, 0, 0.036, 0.564, 0.036)
+              })
+            }
+          }
           m.at(x, 3.04, z, v ? pi / 2 : 0, () => {
             m.box(cap, 0, 0, 0, len + 0.24, 0.21, 0.24)
             if (!top || h.roof === 1) m.box(white, 0, 0.145, 0, len + 0.25, 0.09, 0.255)

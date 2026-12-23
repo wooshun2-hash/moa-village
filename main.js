@@ -56,6 +56,7 @@ import {
   Trash2,
   BrickWall,
   HousePlus,
+  Camera,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -73,11 +74,20 @@ function store(key, v) {
 }
 const route = new URLSearchParams(location.search)
 const demo = route.has('demo')
-const planDemo = route.get('demo') === 'plan'
-const saveKey = planDemo ? 'sample-plan' : demo ? 'sample-town' : 'home'
+const exteriorDemo = route.get('demo') === 'exterior'
+const planDemo = exteriorDemo || route.get('demo') === 'plan'
+const saveKey = exteriorDemo
+  ? 'sample-exterior'
+  : planDemo
+    ? 'sample-plan'
+    : demo
+      ? 'sample-town'
+      : 'home'
 function twoStorey() {
   const h = modern()
   h.plans = samplePlans()
+  h.facade = 11
+  h.upperFacade = 0
   h.parts = h.parts.filter(
     (p) =>
       (p.z < 2.9 || p.x > 2 || p.x < -1.4) &&
@@ -144,8 +154,8 @@ let near = home,
   walkingTo,
   drag,
   activeKeys = new Set()
-const tabs = ['추천', '건축', '가구', '정원', '소품']
-const icons = [Star, House, Armchair, Trees, Lamp]
+const tabs = ['추천', '건축', '가구', '정원', '소품', '외관']
+const icons = [Star, House, Armchair, Trees, Lamp, HousePlus]
 const svg = (icon) => createElement(icon).outerHTML
 const safe = (str) => String(str).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 function button(action, icon, label = '', title = label, cls = '', disabled = false) {
@@ -216,6 +226,7 @@ function reset() {
   variant = false
 }
 function changeMode(walk) {
+  s.showcase = false
   s.level = 0
   if (!walk) {
     tab = 0
@@ -251,6 +262,7 @@ function mapZoom() {
   return Math.max(33, 40 / aspect) / Math.max(124, 108 / aspect)
 }
 function overview(full = false) {
+  s.showcase = false
   reset()
   s.walk = true
   s.aerial = true
@@ -264,7 +276,24 @@ function overview(full = false) {
   s.pos = full ? { x: 0, z: 46 } : { x: 0, z: 10 }
   render()
 }
+function showcase(i) {
+  reset()
+  near = i
+  s.walk = true
+  s.aerial = false
+  s.inside = null
+  s.showcase = true
+  s.level = 0
+  s.cut = false
+  s.pos = { x: plots[i].x, z: plots[i].z }
+  s.pitch = 0.34
+  s.yaw = 0.38
+  s.zoom = 1
+  walkingTo = null
+  render()
+}
 function visit(i) {
+  s.showcase = false
   s.level = 0
   s.aerial = false
   near = i
@@ -296,6 +325,7 @@ function enter() {
   if (s.aerial) return visit(s.mine)
   if (s.inside !== null) return visit(s.inside)
   if (!canVisit(near)) return toast('아직 열리지 않은 집이에요')
+  s.showcase = false
   if (s.houses[near].plans) return goToFloor(near, 0)
   s.pos = { x: plots[near].x, z: plots[near].z + (s.houses[near].depth ?? 4.5) / 2 - 0.4 }
   s.inside = near
@@ -320,6 +350,8 @@ function catalogue() {
     if (shelf >= 0) return a.group === shelf
     if (architecture) return a.type === architecture
     if (room >= 0) return a.room === room && (style < 0 || a.style === style)
+    if (tab === 5)
+      return a.group === 14 || a.type === 'facade' || ['roof', 'window', 'wall', 'door'].includes(a.type)
     if (tab === 1 && a.room !== -1) return false
     if (a.type === 'extra' && tab > 1) {
       return tab === (a.room === 5 ? 3 : a.group === 1 ? 2 : 4) && style < 0
@@ -327,6 +359,12 @@ function catalogue() {
     if (tab > 1 && a.type !== ['', '', 'furniture', 'garden', 'decor'][tab]) return false
     return style < 0 || style === a.style
   })
+  if (tab === 5 && !favorites && !query && shelf < 0 && room < 0)
+    return [
+      ...all.filter((a) => a.group === 14),
+      ...all.filter((a) => a.type === 'facade'),
+      ...all.filter((a) => a.group == null),
+    ]
   if (favorites || query || style >= 0 || shelf >= 0) return all
   const start = tab === 0 && room === -1 ? featured.map((id) => lookup[id]) : []
   const reps = new Map()
@@ -371,7 +409,7 @@ function dock() {
         '" style="background-position:' +
         ((idx % 16) / 15) * 100 +
         '% ' +
-        (Math.floor(idx / 16) / (item.shelf ? 13 : 27)) * 100 +
+        (Math.floor(idx / 16) / (item.shelf ? 14 : 27)) * 100 +
         '%"></span><strong>' +
         label +
         '</strong></button>'
@@ -394,19 +432,23 @@ function dock() {
             ? back + '<b>즐겨찾기</b>'
             : room >= 0
               ? back + '<b>' + rooms[room] + '</b>'
-              : tabs
-                  .map((name, i) => button('tab:' + i, icons[i], name, name, tab === i ? 'on' : ''))
+              : [0, 1, 5, 2, 3, 4]
+                  .map((i) => button('tab:' + i, icons[i], tabs[i], tabs[i], tab === i ? 'on' : ''))
                   .join('')
   const filter =
-    button('shelves', Blocks, '품목별', '품목별로 찾기', 'stylebtn') +
+    (tab === 5
+      ? button('outdoorMenu', Blocks, '품목별', '외관 품목별로 찾기', 'stylebtn')
+      : button('shelves', Blocks, '품목별', '품목별로 찾기', 'stylebtn')) +
     (tab === 1 ? button('plan', HousePlus, '평면', '벽과 층 설계', 'stylebtn') : '') +
-    button(
-      'filter',
-      null,
-      (style >= 0 ? styles[style] : '모든 스타일') + svg(ChevronDown),
-      '스타일 및 공간별 필터',
-      'stylebtn',
-    ) +
+    (tab === 5
+      ? button('showcase', Camera, '감상', '외관 감상', 'stylebtn')
+      : button(
+          'filter',
+          null,
+          (style >= 0 ? styles[style] : '모든 스타일') + svg(ChevronDown),
+          '스타일 및 공간별 필터',
+          'stylebtn',
+        )) +
     button('search', Search, '', '검색') +
     button('favorites', Heart, '', '즐겨찾기', favorites ? 'on' : '')
   return (
@@ -459,9 +501,23 @@ function actions() {
     '<div class="actionBar float">' +
     button('cancel', X, '', '취소') +
     button('heart', Heart, '', '즐겨찾기에 담기', saved.includes(item.id) ? 'on' : '') +
-    (item.shelf
-      ? button('shelves', Blocks, item.shelf, '품목별로 찾기')
-      : button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')) +
+    (item.type === 'facade' && own().plans
+      ? [0, 1]
+          .map((i) =>
+            button(
+              'clad:' + i,
+              null,
+              i + 1 + '층',
+              i + 1 + '층 외장재',
+              Number(!!selection.upper) === i ? 'on' : '',
+            ),
+          )
+          .join('')
+      : item.group === 14
+        ? button('strip', Trash2, '', '장식 제거', '', own()[item.type] == null)
+        : item.shelf
+          ? button('shelves', Blocks, item.shelf, '품목별로 찾기')
+          : button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')) +
     '<div class="swatches">' +
     swatches +
     '</div>' +
@@ -546,30 +602,36 @@ function render() {
       button('fit', Scan, '전체 보기') +
       button('visit', House, '내 집으로', '내 집으로', 'primary') +
       '</div>'
-    : '<div class="walkbar float">' +
-      button('map', MapIcon, '마을 지도') +
-      button(
-        'enter',
-        DoorOpen,
-        s.inside !== null ? '밖으로' : canVisit(near) ? '집에 들어가기' : '닫힌 집',
-        '집 방문',
-        'primary',
-        !canVisit(near),
-      ) +
-      button('visit', House, '내 집') +
-      '</div>' +
-      '<div class="pad">' +
-      [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
-        .map((icon, i) =>
-          button('step:' + i, icon, '', ['앞으로', '왼쪽', '뒤로', '오른쪽'][i], 'float'),
-        )
-        .join('') +
-      '</div>'
+    : s.showcase
+      ? '<div class="walkbar float">' +
+        button('map', MapIcon, '마을 지도') +
+        button('street', Footprints, '집 앞으로') +
+        button('enter', DoorOpen, '집 안으로', '집 방문', 'primary', !canVisit(near)) +
+        '</div>'
+      : '<div class="walkbar float">' +
+        button('map', MapIcon, '마을 지도') +
+        button(
+          'enter',
+          DoorOpen,
+          s.inside !== null ? '밖으로' : canVisit(near) ? '집에 들어가기' : '닫힌 집',
+          '집 방문',
+          'primary',
+          !canVisit(near),
+        ) +
+        (s.inside === null ? button('showcase', Camera, '외관') : button('visit', House, '내 집')) +
+        '</div>' +
+        '<div class="pad">' +
+        [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
+          .map((icon, i) =>
+            button('step:' + i, icon, '', ['앞으로', '왼쪽', '뒤로', '오른쪽'][i], 'float'),
+          )
+          .join('') +
+        '</div>'
   $('main').innerHTML =
     brand +
     mode +
     utils +
-    (s.aerial ? '' : label) +
+    (s.aerial || s.showcase ? '' : label) +
     right +
     (s.walk ? walkbar : left + dock() + actions())
   if (variant || query || favorites || room >= 0 || tab > 0)
@@ -673,9 +735,17 @@ function preview() {
   const { item, x, z, r, c, index } = selection
   const h = structuredClone(own())
   if (item.room === -1) {
-    h[item.type] = item.shelf ? item.i : item.style
-    if (item.type === 'wall') delete h.facade
-    h.tint[item.type] = c
+    const key = item.type === 'facade' && selection.upper ? 'upperFacade' : item.type
+    if (key === 'facade' && h.plans && h.upperFacade == null && h.facade != null) {
+      h.upperFacade = h.facade
+      h.tint.upperFacade = h.tint.facade
+    }
+    h[key] = item.shelf ? item.i : item.style
+    if (item.type === 'wall') {
+      delete h.facade
+      delete h.upperFacade
+    }
+    h.tint[key] = c
   } else {
     const p = part(item.id, x, z, r, c)
     if (h.plans && s.cut && s.level === 1) p.level = 1
@@ -689,11 +759,13 @@ function choose(item, index) {
   const was = selection
   if (!variant) reset()
   tool = ''
+  const upper = item.type === 'facade' && !!own().plans && (was?.upper ?? s.level === 1)
   s.cut = ['paper', 'floor'].includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
   const p = own().parts[index] ?? (variant ? was : null)
   selection = {
     item,
+    upper,
     index: variant ? was.index : index,
     c: p?.c ?? null,
     x: p?.x ?? (s.cut ? 0 : -3.5),
@@ -703,6 +775,14 @@ function choose(item, index) {
   preview()
 }
 function browse(n) {
+  if (n === 5) {
+    s.cut = false
+    s.level = 0
+    s.pitch = 0.35
+    s.yaw = 0.33
+    s.zoom = 1
+    style = -1
+  }
   shelf = -1
   architecture = ''
   tab = n
@@ -732,7 +812,7 @@ function action(id, arg) {
       settings()
       break
     case 'demoPlan':
-      location.search = '?demo=plan'
+      location.search = '?demo=exterior'
       break
     case 'demo':
       location.search = demo ? '' : '?demo=modern'
@@ -767,8 +847,15 @@ function action(id, arg) {
       render()
       break
     case 'build':
+      if (s.showcase && near === s.mine) {
+        changeMode(false)
+        browse(5)
+        break
+      }
+      changeMode(false)
+      break
     case 'walk':
-      changeMode(id === 'walk')
+      changeMode(true)
       break
     case 'map':
       mapView()
@@ -909,7 +996,14 @@ function action(id, arg) {
       s.yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
       game.draw(s)
       break
+    case 'showcase':
+      showcase(s.walk ? near : s.mine)
+      break
+    case 'street':
+      visit(near)
+      break
     case 'center':
+      if (s.showcase) return showcase(near)
       if (s.aerial) {
         overview()
         break
@@ -940,6 +1034,25 @@ function action(id, arg) {
       page--
       render()
       break
+    case 'outdoorMenu':
+      modal(
+        '외관 꾸미기',
+        '<div class="options">' +
+          ['현관 차양', '창문 어닝', '창가 장식', '벽등', '외장재', '외벽', '지붕', '창문', '현관문']
+            .map((name, i) => button('outdoor:' + i, null, name))
+            .join('') +
+          '</div>',
+      )
+      break
+    case 'outdoor': {
+      dialog.close()
+      browse(5)
+      const index = [0, 4, 8, 12, 16, 32, 40, 48, 56][n]
+      const perPage = innerWidth < 530 ? 4 : innerWidth < 760 ? 5 : innerWidth < 970 ? 6 : 8
+      page = Math.floor(index / perPage)
+      render()
+      break
+    }
     case 'shelves':
       modal(
         '품목별로 찾기',
@@ -1038,6 +1151,17 @@ function action(id, arg) {
       page = 0
       render()
       break
+    case 'clad':
+      selection.upper = !!n
+      preview()
+      break
+    case 'strip': {
+      const h = structuredClone(own())
+      delete h[selection.item.type]
+      delete h.tint[selection.item.type]
+      change(h)
+      break
+    }
     case 'apply':
       if (
         s.preview?.plans?.[0].stair &&
@@ -1096,11 +1220,12 @@ function hitWall(x, z, wall, r = 0.18) {
   )
 }
 function tap(e) {
+  if (s.showcase) return
   if (s.aerial) {
     const p = game.point(e.clientX, e.clientY, 1.5)
     if (p) {
       const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 6 && Math.abs(a.z - p.z) < 6)
-      if (i >= 0) visit(i)
+      if (i >= 0) showcase(i)
     }
     return
   }
@@ -1209,7 +1334,10 @@ canvas.onpointermove = (e) => {
     update()
   } else {
     s.yaw = drag.yaw - dx * 0.008
-    s.pitch = Math.min(1.32, Math.max(s.walk && !s.aerial ? -1.24 : 0.12, drag.pitch + dy * 0.006))
+    s.pitch = Math.min(
+      1.32,
+      Math.max(s.walk && !s.aerial && !s.showcase ? -1.24 : 0.12, drag.pitch + dy * 0.006),
+    )
     game.draw(s)
   }
 }
@@ -1270,7 +1398,7 @@ function step(now) {
   game.draw(s)
   const distance = Math.min(0.14, (now - last) * 0.004)
   last = now
-  if (!s.walk || s.aerial || dialog.open || (!activeKeys.size && !walkingTo)) return
+  if (!s.walk || s.aerial || s.showcase || dialog.open || (!activeKeys.size && !walkingTo)) return
   const has = (a, b) => Number(activeKeys.has(a) || activeKeys.has(b))
   const right = has('d', 'arrowright') - has('a', 'arrowleft'),
     front = has('w', 'arrowup') - has('s', 'arrowdown')
@@ -1507,7 +1635,9 @@ if (planDemo && route.get('view') === 'upper') {
   s.cut = true
   s.level = 1
 }
-if (demo && route.get('view') === 'village') overview()
+if (demo && route.get('view') === 'exterior') showcase(home)
+else if (exteriorDemo && !route.has('view')) browse(5)
+else if (demo && route.get('view') === 'village') overview()
 else if (demo && route.get('view') === 'map') overview(true)
 else if (demo && route.get('view') === 'walk') visit(home)
 else if (demo && route.get('view') === 'visit') {

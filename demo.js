@@ -5,6 +5,10 @@ export function modern() {
   const house = starter(1)
   return {
     ...house,
+    porch: 0,
+    awning: 6,
+    ledge: 9,
+    lantern: 12,
     width: 7.5,
     depth: 5.5,
     paper: 2,
@@ -75,6 +79,11 @@ export function neighbor(index) {
   const style = [3, 7, 1, 0, 2, 4, 6, 5][index % 8]
   if (style === 1) return modern()
   const h = starter(style)
+  h.porch = [1, 0, 2, 3, 2, 1, 2, 1][style]
+  h.lantern = [15, 12, 14, 13, 14, 15, 14, 15][style]
+  if ([0, 2, 7].includes(style)) h.awning = style === 2 ? 5 : 4
+  if (style === 7) h.tint.awning = '#ab6999'
+  if ([2, 3, 4, 5, 7].includes(style)) h.ledge = [8, 9, 8, 11, 9, 8, 9, 8][style]
   const [left, right] = gardenThemes[style]
   h.floor = [6, 2, 11, 9, 0, 0, 15, 1][style]
   h.paper = [6, 2, 7, 15, 12, 3, 14, 5][style]

@@ -1,3 +1,4 @@
+import { fitting, entrance, windowTrim } from './exterior.js'
 import { architecture, sash, insetDoor } from './architecture.js'
 import { onFloor, storey } from './plan.js'
 import { extraModel } from './extras.js'
@@ -105,6 +106,11 @@ function roof(m, i, tint) {
       for (const z of [-1.86, 1.22]) m.box('#454649', x, 1.23, z, 0.106, 1.65, 0.106)
     for (const x of [-2.58, 0.61]) m.box('#313d41', x, 2.06, -0.32, 0.15, 0.17, 3.72)
     for (let j = 0; j < 12; j++) m.box('#af6843', -0.99, 2.17, -1.99 + j * 0.306, 3.64, 0.12, 0.174)
+    for (let j = 0; j < 11; j++) {
+      const x = -2.5 + j * 0.3
+      m.ball(j % 2 ? '#74ac45' : '#4c904b', x, 2.219, -1.92, 0.53, 0.274, 0.48)
+      if (j % 3 === 0) m.ball('#ffb089', x, 2.34, -1.87, 0.154, 0.146, 0.154)
+    }
     for (const x of [-1.65, -0.38]) {
       m.round('#fff5d5', x, 0.66, -0.8, 1.04, 0.37, 1.06)
       m.round('#f7ecd1', x, 0.94, -1.26, 1.05, 0.74, 0.24)
@@ -143,6 +149,18 @@ function roof(m, i, tint) {
         }
       }
     }
+    if (i === 4 && !m.simple)
+      for (let j = -12; j <= 12; j++)
+        for (const side of [-1, 1]) {
+          m.box('#c68a3b', j * 0.29, 0.232, side * 2.945, 0.048, 0.38, 0.04)
+          m.ball('#f4c66b', j * 0.29, 0.074, side * 2.91, 0.277, 0.267, 0.192)
+        }
+    if (i === 3)
+      for (const a of [-1, 1]) {
+        m.round('#363d53', a * 2.09, rise + 0.382, 0, 0.48, 0.28, 0.485, a * 0.39)
+        for (let j = -12; j <= 12; j++)
+          m.cyl('#65728a', j * 0.306, 0.256, a * 3.067, 0.176, 0.163, 0.176, 0, pi / 2)
+      }
     m.round(i === 3 ? '#343c52' : c, 0, rise + 0.28, 0, 4.21, 0.34, 0.47)
     return
   }
@@ -248,6 +266,7 @@ function panel(m, house, width, front = false) {
   m.box(i === 1 ? '#777676' : wood, 0, 2.73, 0, width + 0.16, 0.2, 0.29)
 }
 export function sample(m, item, c) {
+  if (item.group === 14) return fitting(m, item.type, item.i, c)
   const i = item.style
   switch (item.type) {
     case 'extra':
@@ -322,6 +341,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0) {
               const above = 2.8 - sill - glassHeight
               solid(x, 2.8 - above / 2, glassWidth, above)
               m.at(x, 1.44, 0, 0, () => sash(m, house, glassWidth, glassHeight))
+              if (!inside) m.at(x, 0, 0, 0, () => windowTrim(m, house, glassWidth, 1.44, glassHeight))
               if ([0, 5, 6].includes(house.window)) {
                 for (const side of [-1, 1]) {
                   const u = x + side * (glassWidth / 2 + 0.142)
@@ -346,7 +366,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0) {
                       0.018,
                     )
                 }
-                if (!inside && house.window !== 5) {
+                if (!inside && house.window !== 5 && house.ledge == null) {
                   m.round(wood, x, 0.54, 0.195, 1.29, 0.24, 0.31)
                   m.ball('#66ac41', x, 0.68, 0.21, 1.32, 0.25, 0.33)
                   flowers(m, x, 0.66, 0.21, 11, '#ff5b62', 0.176)
@@ -363,11 +383,15 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0) {
             if (house.wall === 1 && !wide)
               for (let j = 0; j < 6; j++) m.box('#ad6c3d', 1.21 + j * 0.158, 1.4, 0.12, 0.07, 2.65, 0.1)
             if (k === 0) {
-              if (!inside) insetDoor(m, house, 1.44, doorPart)
-              for (const s of [-1, 1]) {
-                m.box(dark, s * 0.94, 1.84, 0.123, 0.19, 0.54, 0.21)
-                m.round('#ffdc72', s * 0.94, 1.84, 0.181, 0.22, 0.34, 0.22)
+              if (!inside) {
+                insetDoor(m, house, 1.44, doorPart)
+                entrance(m, house, 0.927)
               }
+              if (house.lantern == null)
+                for (const s of [-1, 1]) {
+                  m.box(dark, s * 0.94, 1.84, 0.123, 0.19, 0.54, 0.21)
+                  m.round('#ffdc72', s * 0.94, 1.84, 0.181, 0.22, 0.34, 0.22)
+                }
             }
           }),
         )

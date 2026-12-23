@@ -1,3 +1,4 @@
+import { fittings } from './collection.js'
 import { validPlans, stairFits } from './plan.js'
 import { starter, lookup } from './catalog.js'
 function validHouse(h) {
@@ -12,8 +13,13 @@ function validHouse(h) {
     ['wall', 'roof', 'door', 'window'].every(
       (k) => Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 8 && color(h.tint[k]),
     ) &&
-    ['paper', 'floor', 'facade'].every(
+    ['paper', 'floor', 'facade', 'upperFacade'].every(
       (k) => h[k] == null || (Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 16 && color(h.tint[k])),
+    ) &&
+    fittings.every(
+      (key, i) =>
+        h[key] == null ||
+        (Number.isInteger(h[key]) && Math.floor(h[key] / 4) === i && color(h.tint[key])),
     ) &&
     typeof h.open === 'boolean' &&
     Array.isArray(h.parts) &&

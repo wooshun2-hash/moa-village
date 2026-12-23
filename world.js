@@ -1,3 +1,4 @@
+import { layout } from './plan.js'
 import { stairPosition, storey } from './plan.js'
 import * as T from 'three'
 import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
@@ -149,7 +150,7 @@ function woodland() {
   for (const m of sectors.values()) forest.add(m.group())
   return forest
 }
-function terrain(index, simple) {
+function terrain(index, simple, frontX, frontZ) {
   const { x, z } = plots[index]
   const m = new Model(index + 74),
     rand = m.rand
@@ -202,13 +203,14 @@ function terrain(index, simple) {
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
-  path(m, 0, 2.43, 0, 6.62, 1.69, road)
-  for (let i = 0; i < 6; i++)
+  const steps = Math.max(2, Math.round((6.2 - frontZ) / 0.56))
+  path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
+  for (let i = 0; i < steps; i++)
     m.round(
       i % 2 ? '#ffedc9' : '#fef5d4',
-      rand() * 0.2 - 0.1,
+      frontX + rand() * 0.1 - 0.05,
       0.046,
-      2.95 + i * 0.56,
+      frontZ + 0.37 + i * 0.56,
       1.1 + rand() * 0.3,
       0.08,
       0.44,
@@ -336,14 +338,23 @@ export function world(canvas) {
       }
       const simple = state.aerial ? state.zoom < 0.55 || dist > 23 : dist > 12
       const node = current || {}
-      if (!current || node.simple !== simple) {
+      const house = i === mine && preview ? preview : houses[i]
+      const front =
+        house.plans &&
+        layout(house.plans[0])
+          .segments.filter((o) => o.type === 'door' && !o.v && o.normal === 1)
+          .sort((a, b) => b.z - a.z)[0]
+      const frontX = front?.x ?? 0,
+        frontZ = front?.z ?? (house.depth ?? 4.5) / 2
+      if (!current || node.simple !== simple || frontX !== node.frontX || frontZ !== node.frontZ) {
+        node.frontX = frontX
+        node.frontZ = frontZ
         if (current) dispose(node.plot)
-        node.plot = terrain(i, simple)
+        node.plot = terrain(i, simple, frontX, frontZ)
         scene.add(node.plot)
         node.plot.position.set(x, 0, z)
         nodes.set(i, node)
       }
-      const house = i === mine && preview ? preview : houses[i]
       const hideRoof = walk ? inside === i : i === mine && cut
       const level = hideRoof && house.plans ? state.level : 0
       const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
@@ -395,12 +406,33 @@ export function world(canvas) {
     const { walk, inside, pos, mine, yaw, pitch, zoom, cut } = state
     const aspect = innerWidth / innerHeight
     const f = walk ? pos : plots[mine]
-    const key = [state.aerial, yaw, pitch, zoom, cut, walk, inside, mine, f.x, f.z].join()
+    const key = [
+      state.showcase,
+      state.aerial,
+      yaw,
+      pitch,
+      zoom,
+      cut,
+      walk,
+      inside,
+      mine,
+      f.x,
+      f.z,
+    ].join()
     if (key === lastKey && !dirty) return
     if (cut && !walk && nodes.get(mine)?.quadrant !== Math.floor(yaw / (pi / 2))) refresh(state)
+    if (state.showcase || (!walk && !cut)) {
+      for (const [id, node] of nodes) {
+        const dx = plots[id].x - f.x,
+          dz = plots[id].z - f.z
+        const obstructs = dx * Math.sin(yaw) + dz * Math.cos(yaw) > 8
+        if (node.building.visible === obstructs) renderer.shadowMap.needsUpdate = true
+        node.building.visible = node.plot.visible = !obstructs
+      }
+    }
     lastKey = key
     dirty = false
-    if (walk && !state.aerial) {
+    if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = 0.042
       camera = perspective
       const stairs = inside !== null && state.houses[inside].plans?.[0].stair
@@ -415,14 +447,17 @@ export function world(canvas) {
       scene.fog.density = 0
       camera = ortho
       const custom = !walk && state.houses[mine].plans
-      const height = state.aerial
-        ? Math.max(33, 40 / aspect) / zoom
-        : custom
-          ? Math.max(cut ? 15 : 21, (cut ? 15 : 21) / aspect) / zoom
-          : Math.max(cut ? 11.7 : 15.5, (cut ? 10.9 : innerWidth < 720 ? 12.7 : 16.4) / aspect) / zoom
-      const offset = state.aerial
-        ? 0
-        : (((document.querySelector('#dock')?.offsetHeight || 185) * 0.31) / innerHeight) * height
+      const height = state.showcase
+        ? Math.max(15.85, 16 / aspect) / zoom
+        : state.aerial
+          ? Math.max(33, 40 / aspect) / zoom
+          : custom
+            ? Math.max(cut ? 15 : 21, (cut ? 15 : 21) / aspect) / zoom
+            : Math.max(cut ? 11.7 : 15.5, (cut ? 10.9 : innerWidth < 720 ? 12.7 : 16.4) / aspect) / zoom
+      const offset =
+        state.aerial || state.showcase
+          ? 0
+          : (((document.querySelector('#dock')?.offsetHeight || 185) * 0.31) / innerHeight) * height
       Object.assign(camera, {
         top: height / 2 - offset,
         bottom: -height / 2 - offset,
@@ -432,7 +467,13 @@ export function world(canvas) {
       camera.updateProjectionMatrix()
       const aim = new T.Vector3(
         f.x,
-        cut ? 0.76 + (custom ? state.level * storey + 0.65 : 0) : custom ? 3.84 : 1.95,
+        state.showcase
+          ? 3.52
+          : cut
+            ? 0.76 + (custom ? state.level * storey + 0.65 : 0)
+            : custom
+              ? 3.84
+              : 1.95,
         f.z + 0.42,
       )
       camera.position

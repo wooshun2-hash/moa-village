@@ -764,7 +764,7 @@ dialog .soft {
 }
 .art.moreArt {
   background-image: url(/collection.webp);
-  background-size: 1600% 1400%;
+  background-size: 1600% 1500%;
 }
 @media (min-width: 721px) and (max-width: 980px) {
   #dock nav .tabs button {
