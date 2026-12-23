@@ -1,477 +1,1306 @@
+import { shelfNames } from './collection.js'
+import { demoHouses, modern } from './demo.js'
 import './style.css'
-import {createElement,Hammer,Footprints,ChevronDown,CloudCheck,Settings,Volume2,VolumeX,Undo2,Redo2,Eraser,Grid2X2,Layers,Plus,Minus,RotateCw,RotateCcw,Scan,Star,House,Armchair,Trees,Lamp,Heart,Search,ChevronLeft,ChevronRight,X,Check,Map as MapIcon,Users,DoorOpen,ArrowUp,ArrowLeft,ArrowDown,ArrowRight,MapPin,Blocks,Camera,Move,Paintbrush,Trash2,BrickWall,SlidersHorizontal,Copy,HousePlus} from 'lucide'
-import {styles,lookup,items,starter,plots,featured,colors,rooms,part,home} from './catalog.js'
-import {world} from './world.js'
-const $=selector=>document.querySelector(selector)
-const canvas=$('#game'),dialog=$('dialog')
-const game=world(canvas)
-const read=(key,fallback)=>JSON.parse(localStorage.getItem('moa:'+key)??'null')??fallback
-function store(key,v){
- try{localStorage.setItem('moa:'+key,JSON.stringify(v))}
- catch{toast('이 기기에 저장할 공간이 부족해요')}
+import {
+  createElement,
+  Hammer,
+  Footprints,
+  ChevronDown,
+  CloudCheck,
+  Settings,
+  Volume2,
+  VolumeX,
+  Undo2,
+  Redo2,
+  Eraser,
+  Grid2X2,
+  Layers,
+  Plus,
+  Minus,
+  RotateCw,
+  RotateCcw,
+  Scan,
+  Star,
+  House,
+  Armchair,
+  Trees,
+  Lamp,
+  Heart,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Check,
+  Map as MapIcon,
+  Users,
+  DoorOpen,
+  ArrowUp,
+  ArrowLeft,
+  ArrowDown,
+  ArrowRight,
+  MapPin,
+  Blocks,
+  Move,
+  Trash2,
+  BrickWall,
+  HousePlus,
+} from 'lucide'
+import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
+import { world } from './world.js'
+const $ = (selector) => document.querySelector(selector)
+const canvas = $('#game'),
+  dialog = $('dialog')
+const game = world(canvas)
+const read = (key, fallback) => JSON.parse(localStorage.getItem('moa:' + key) ?? 'null') ?? fallback
+function store(key, v) {
+  try {
+    localStorage.setItem('moa:' + key, JSON.stringify(v))
+  } catch {
+    toast('이 기기에 저장할 공간이 부족해요')
+  }
 }
-const initial=read('home',starter())
-const s={mine:home,walk:false,cut:false,grid:false,inside:null,yaw:.475,pitch:.56,zoom:1,preview:null,
- houses:plots.map((p,i)=>i===home?initial:starter([3,1,0,2,5,6,4,7][i%8])),
- pos:{x:0,z:0}}
-const own=()=>s.houses[s.mine]
-let names={},peers={},code='',nickname='',socket,online=false,seq=0
-let history=[],future=[],saved=read('favorites',[]),sound=read('sound',true),audio
-let tab=0,page=0,style=-1,room=-1,query='',favorites=false,tool='',selection=null,variant=false
-let near=home,toastTimer,saveStatus='저장됨',walkingTo,drag,activeKeys=new Set()
-const tabs=['추천','건축','가구','정원','소품']
-const icons=[Star,House,Armchair,Trees,Lamp]
-const svg=icon=>createElement(icon).outerHTML
-const safe=str=>String(str).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-function button(action,icon,label='',title=label,cls='',disabled=false){
- return '<button data-do="'+action+'" class="'+cls+'" title="'+safe(title)+'" aria-label="'+safe(title)+'" '+(disabled?'disabled':'')+'>'+(icon?svg(icon):'')+label+'</button>'
+const route = new URLSearchParams(location.search)
+const demo = route.has('demo')
+const saveKey = demo ? 'sample-town' : 'home'
+const initial = read(saveKey, demo ? modern() : starter())
+const s = {
+  mine: home,
+  walk: false,
+  cut: false,
+  grid: false,
+  inside: null,
+  yaw: 0.475,
+  pitch: 0.56,
+  zoom: 1,
+  preview: null,
+  houses: demoHouses(initial),
+  pos: { x: 0, z: 0 },
 }
-function toast(text){
- $('#toast').textContent=text
- $('#toast').className='show'
- clearTimeout(toastTimer)
- toastTimer=setTimeout(()=>$('#toast').className='',2400)
+const own = () => s.houses[s.mine]
+let names = {},
+  peers = {},
+  code = '',
+  nickname = '',
+  socket,
+  online = false,
+  seq = 0
+let history = [],
+  future = [],
+  saved = read('favorites', []),
+  sound = read('sound', true),
+  audio
+let pages = 1,
+  tab = 0,
+  page = 0,
+  style = -1,
+  room = -1,
+  shelf = -1,
+  architecture = '',
+  query = '',
+  favorites = false,
+  tool = '',
+  selection = null,
+  variant = false
+let near = home,
+  toastTimer,
+  saveStatus = '저장됨',
+  walkingTo,
+  drag,
+  activeKeys = new Set()
+const tabs = ['추천', '건축', '가구', '정원', '소품']
+const icons = [Star, House, Armchair, Trees, Lamp]
+const svg = (icon) => createElement(icon).outerHTML
+const safe = (str) => String(str).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
+function button(action, icon, label = '', title = label, cls = '', disabled = false) {
+  return (
+    '<button data-do="' +
+    action +
+    '" class="' +
+    cls +
+    '" title="' +
+    safe(title) +
+    '" aria-label="' +
+    safe(title) +
+    '" ' +
+    (disabled ? 'disabled' : '') +
+    '>' +
+    (icon ? svg(icon) : '') +
+    label +
+    '</button>'
+  )
 }
-function chime(freq=510){
- if(!sound||!window.AudioContext)return
- audio??=new AudioContext()
- const osc=audio.createOscillator(),gain=audio.createGain()
- osc.frequency.value=freq
- gain.gain.setValueAtTime(.038,audio.currentTime)
- gain.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.13)
- osc.connect(gain).connect(audio.destination)
- osc.start()
- osc.stop(audio.currentTime+.14)
+function toast(text) {
+  $('#toast').textContent = text
+  $('#toast').className = 'show'
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => ($('#toast').className = ''), 2400)
 }
-function update(){
- game.refresh(s)
- game.draw(s)
+function chime(freq = 510) {
+  if (!sound || !window.AudioContext) return
+  audio ??= new AudioContext()
+  const osc = audio.createOscillator(),
+    gain = audio.createGain()
+  osc.frequency.value = freq
+  gain.gain.setValueAtTime(0.038, audio.currentTime)
+  gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.13)
+  osc.connect(gain).connect(audio.destination)
+  osc.start()
+  osc.stop(audio.currentTime + 0.14)
 }
-function sync(){
- if(!code){store('home',own());return}
- store('pending:'+code,own())
- saveStatus='저장 중'
- if(online)send({type:'save',house:own(),seq:++seq})
-}
-function change(h){
- if(h.parts.length>200||h.walls.length>50)return toast('가구와 소품은 200개, 칸막이는 50개까지 놓을 수 있어요')
- history.push(own())
- if(history.length>60)history.shift()
- future=[]
- s.houses[s.mine]=h
- sync()
- reset()
- render()
- chime(720)
-}
-function reset(){
- selection=null;s.preview=null;tool='';variant=false
-}
-function changeMode(walk){
- reset()
- s.walk=walk;s.cut=false;s.grid=false;s.inside=null
- s.zoom=1;s.yaw=walk?0:.475;s.pitch=walk?-.09:.56
- walkingTo=null
- activeKeys.clear()
- if(walk)visit(s.mine)
- else render()
-}
-function titleFor(i){
- if(i===s.mine)return '내 집'
- if(names[i])return names[i]+'의 집'
- return code?'빈집':styles[s.houses[i].wall]+' 집'
-}
-function visit(i){
- near=i
- s.walk=true;s.inside=null;s.pos={x:plots[i].x,z:plots[i].z+6.65}
- s.yaw=0;s.pitch=.045;s.zoom=1;walkingTo=null
- sendPosition()
- render()
-}
-function enter(){
- if(s.inside!==null)return visit(s.inside)
- if(!canVisit(near))return toast('아직 열리지 않은 집이에요')
- s.pos={x:plots[near].x,z:plots[near].z+1.79}
- s.inside=near;s.yaw=0;s.pitch=-.26;s.zoom=.85
- walkingTo=null
- sendPosition()
- render()
-}
-const canVisit=i=>i===s.mine||((!code||!!names[i])&&s.houses[i].open)
-function catalogue(){
- if(variant&&selection){
-  return items.filter(a=>a.type===selection.item.type&&a.kind===selection.item.kind)
- }
- const all=items.filter(a=>{
-  if(favorites)return saved.includes(a.id)
-  if(query)return (styles[a.style]+a.name).includes(query)
-  if(room>=0)return a.room===room&&(style<0||a.style===style)
-  if(tab===1&&a.room!==-1)return false
-  if(tab>1&&a.type!==['','','furniture','garden','decor'][tab])return false
-  return style<0||style===a.style
- })
- if(favorites||query||style>=0)return all
- const start=tab===0&&room===-1?featured.map(id=>lookup[id]):[]
- const reps=new Map()
- for(const item of all){
-  const key=item.type+item.kind
-  if(item.room===-1||item.style===(item.kind*3)%8)reps.set(item.room===-1?item.id:key,item)
- }
- const ordered=[...start,...reps.values(),...all]
- return Array.from(new Map(ordered.map(item=>[item.id,item])).values())
-}
-function dock(){
- const n=innerWidth<530?4:innerWidth<760?5:innerWidth<970?6:8
- const all=catalogue(),count=Math.max(1,Math.ceil(all.length/n))
- page=Math.min(Math.max(0,page),count-1)
- const cards=all.slice(page*n,page*n+n).map(item=>{
-  const idx=lookup[item.id].index
-  const label=variant&&item.room>=0?styles[item.style]:item.name
-  return '<button data-do="item:'+item.id+'" class="card '+(selection?.item.id===item.id?'active':'')+'" title="'+styles[item.style]+' · '+item.name+'"><span class="art" style="background-position:'+idx%16/15*100+'% '+Math.floor(idx/16)/27*100+'%"></span><strong>'+label+'</strong></button>'
- }).join('')
- const back=button('back',ChevronLeft,'목록')
- const nav=variant?back+'<b>'+selection.item.name+' 디자인</b>':query?back+'<b>“'+safe(query)+'” 검색 결과</b>':favorites?back+'<b>즐겨찾기</b>':room>=0?back+'<b>'+rooms[room]+'</b>':tabs.map((name,i)=>button('tab:'+i,icons[i],name,name,tab===i?'on':'')).join('')
- const filter=button('filter',null,(style>=0?styles[style]:'모든 스타일')+svg(ChevronDown),'스타일 및 공간별 필터','stylebtn')+button('search',Search,'','검색')+button('favorites',Heart,'','즐겨찾기',favorites?'on':'')
- return '<section id="dock"><nav><div class="tabs">'+nav+'</div><div class="filters">'+filter+'</div></nav><div class="cards">'+
- (count>1&&page?button('prev',ChevronLeft,'','이전 목록','arrow'):'')+
- (cards||'<div class="card">'+(favorites?'아이템을 고른 뒤 하트를 눌러 담아 보세요':'조건에 맞는 아이템이 없어요')+'</div>')+
- (count>1?button('next',ChevronRight,'','다음 목록 '+(page+1)+' / '+count,'arrow'):'')+'</div></section>'
-}
-function actions(){
- if(tool)return '<div class="actionBar float">'+({wall:'바닥을 드래그해 칸막이를 그려요',erase:'지울 물건이나 칸막이를 눌러요',move:'옮길 물건을 눌러요'})[tool]+button('cancel',X,'','닫기')+'</div>'
- if(!selection)return ''
- const {item,c}=selection
- const swatches=colors.map((color,j)=>'<button class="swatch '+(color===c?'active':'')+'" style="background:'+color+'" data-do="color:'+j+'" aria-label="색상 '+(j+1)+'"></button>').join('')
- return '<div class="actionBar float">'+button('cancel',X,'','취소')+button('heart',Heart,'','즐겨찾기에 담기',saved.includes(item.id)?'on':'')+
- button('variants',Blocks,'디자인','디자인 8종 보기',variant?'on':'')+
- '<div class="swatches">'+swatches+'</div>'+
- (item.room>=0?button('turn',RotateCw,'','물건 회전'):'')+button('apply',Check,item.room<0?'적용':'놓기','적용','primary')+'</div>'
-}
-function stack(...buttons){return '<div class="float stack">'+buttons.join('')+'</div>'}
-function render(){
- const brand='<button id="brand" class="float" data-do="join"><img alt="" src="/house.png"><h1>모아마을</h1><span class="group"><i class="dot"></i>'+(code?safe(code):'혼자 놀기')+svg(ChevronDown)+'</span></button>'
- const mode='<div class="float modes">'+button('build',Hammer,'집 짓기','집 짓기',s.walk?'':'on')+button('walk',Footprints,'마을 산책','마을 산책',s.walk?'on':'')+'</div>'
- const utils='<div class="utilities">'+button('save',CloudCheck,'<span id="status">'+saveStatus+'</span>','저장 정보','float save')+button('sound',sound?Volume2:VolumeX,'',sound?'소리 끄기':'소리 켜기','float')+button('settings',Settings,'','설정과 도움말','float')+'</div>'
- const right='<div class="tools right">'+stack(button('in',Plus,'','확대'),button('out',Minus,'','축소'))+stack(button('ccw',RotateCcw,'','왼쪽으로 회전'),button('cw',RotateCw,'','오른쪽으로 회전'))+button('center',Scan,'','시점 초기화','float circle')+'</div>'
- const label='<div class="hero">'+svg(MapPin)+safe(s.walk?titleFor(near):s.cut?'집 안':'내 집')+'</div>'
- const left='<div class="tools left">'+stack(button('undo',Undo2,'','실행 취소','',!history.length),button('redo',Redo2,'','다시 실행','',!future.length))+
- stack(button('cut',Layers,'',s.cut?'지붕 보기':'실내 보기',s.cut?'on':''),button('grid',Grid2X2,'','격자',s.grid?'on':''),button('wall',BrickWall,'','칸막이 그리기',tool==='wall'?'on':''))+
- stack(button('move',Move,'','물건 옮기기',tool==='move'?'on':''),button('erase',Eraser,'','지우기',tool==='erase'?'on':''))+'</div>'
- const walkbar='<div class="walkbar float">'+button('map',MapIcon,'마을 지도')+button('enter',DoorOpen,s.inside!==null?'밖으로':canVisit(near)?'집에 들어가기':'닫힌 집','집 방문','primary',!canVisit(near))+button('visit',House,'내 집')+'</div>'+
- '<div class="pad">'+[ArrowUp,ArrowLeft,ArrowDown,ArrowRight].map((icon,i)=>button('step:'+i,icon,'',['앞으로','왼쪽','뒤로','오른쪽'][i],'float')).join('')+'</div>'
- $('main').innerHTML=brand+mode+utils+label+right+(s.walk?walkbar:left+dock()+actions())
- if(variant||query||favorites||room>=0||tab>0)$('.tabs .on')?.scrollIntoView({block:'nearest',inline:'nearest'})
- update()
-}
-function modal(title,content){
- dialog.innerHTML='<header class="row"><h2>'+title+'</h2>'+button('close',X,'','닫기')+'</header>'+content
- if(!dialog.open)dialog.showModal()
- activeKeys.clear()
-}
-function settings(){
- modal('마을 설정',button('join',Users,code?'우리 반 · '+safe(code):'우리 반 입장','우리 반 입장','soft wide')+
- '<div class="row">친구에게 집 공개'+button('open',DoorOpen,own().open?'구경 오세요':'비공개','방문 허용',own().open?'on':'soft')+'</div>'+
- '<div class="row">내 집 바꾸기'+button('templates',HousePlus,'시작 집 선택','시작 집 선택','soft')+'</div>'+
- '<p><b>집 짓기</b><br>부품을 골라 색과 모양을 바꿔 봐요. 가구는 바닥을 눌러 위치를 정하고 놓기를 누르세요. 왼쪽 층 버튼으로 실내를 볼 수 있어요.</p>'+
- '<p><b>마을 산책</b><br>화면을 끌어 둘러보고 방향키나 WASD로 걸어요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>'+
- button('save',CloudCheck,'저장 정보','저장 정보','soft wide'))
-}
-function mapView(){
- modal('마을 지도', '<p>골목마다 다섯 채가 있어요. 방문할 집을 골라요.</p><div class="map">'+plots.map((p,i)=>button('plot:'+i,null,'<small>'+p.name+'</small>'+safe(titleFor(i)),titleFor(i),i===s.mine?'on':'',!canVisit(i))).join('')+'</div>')
-}
-function filters(){
- const option=(label,i,key,value)=>button(key+':'+i,null,label,label,i===value?'on':'')
- modal('스타일과 공간','<div class="options">'+styles.map((name,i)=>option(name,i,'style',style)).join('')+'</div><p>공간별로 찾기</p><div class="options">'+rooms.map((name,i)=>option(name,i,'room',room)).join('')+'</div><div class="row">'+button('clear',null,'모두 초기화')+button('close',Check,'선택 완료','선택 완료','primary')+'</div>')
-}
-function joinForm(){
- modal('우리 반 마을','<form id="joinForm"><label>방 코드<input name="code" required minlength="4" maxlength="10" pattern="[a-zA-Z0-9]{4,10}" placeholder="영문·숫자 4~10자" value="'+safe(code)+'"></label><label>별명<input name="name" required maxlength="10" placeholder="친구들이 알아볼 이름" value="'+safe(nickname)+'"></label><p>같은 방 코드를 입력하면 한 마을에서 만나요. 처음 쓰는 코드는 새 마을이 돼요.</p><button class="wide primary">마을 입장</button></form>'+(code?button('solo',null,'혼자 놀기로 돌아가기','혼자 놀기','wide'):''))
-}
-function preview(){
- const {item,x,z,r,c,index}=selection
- const h=structuredClone(own())
- if(item.room===-1){h[item.type]=item.style;h.tint[item.type]=c}
- else{
-  const p=part(item.id,x,z,r,c)
-  if(index!==undefined)h.parts[index]=p
-  else h.parts.push(p)
- }
- s.preview=h
- render()
-}
-function choose(item,index){
- const was=selection
- if(!variant)reset()
- tool=''
- s.cut=item.room!==-1&&item.type!=='garden'
- const p=own().parts[index]??(variant?was:null)
- selection={item,index:variant?was.index:index,c:p?.c??null,x:p?.x??(s.cut?0:-3.5),z:p?.z??(s.cut?.45:3.5),r:p?.r??0}
- preview()
-}
-function browse(n){
- tab=n;room=-1;query='';favorites=false;page=0
- reset()
- render()
-}
-function historyStep(from,to){
- if(!from.length)return
- to.push(own())
- s.houses[s.mine]=from.pop()
- reset();sync();render()
-}
-function action(id,arg){
- const n=Number(arg)
- switch(id){
- case 'close':dialog.close();break
- case 'settings':settings();break
- case 'join':joinForm();break
- case 'solo':localStorage.removeItem('moa:room');location.reload();break
- case 'save':modal('저장 정보','<p>'+(code?'방 코드 <b>'+safe(code)+'</b> · '+safe(nickname)+'<br>'+saveStatus+'<br>같은 브라우저로 이 방에 돌아오면 내 집을 이어서 지을 수 있어요.':'내 집은 이 브라우저에 자동 저장돼요. 우리 반에 입장하면 학급용 집을 따로 지을 수 있어요.')+'</p>'+button('join',Users,'우리 반 마을','우리 반 마을','primary wide'));break
- case 'sound':sound=!sound;store('sound',sound);render();break
- case 'build':case 'walk':changeMode(id==='walk');break
- case 'map':mapView();break
- case 'visit':visit(s.mine);break
- case 'plot':dialog.close();visit(n);break
- case 'enter':enter();break
- case 'open':change({...own(),open:!own().open});settings();break
- case 'templates':modal('시작 집 선택','<p>현재 집을 바꿔요. 실행 취소로 이전 집을 되살릴 수 있어요.</p><div class="options">'+styles.map((label,i)=>button('base:'+i,null,label)).join('')+'</div>'+button('empty',null,'실내와 정원 비우기','실내와 정원 비우기','wide'));break
- case 'empty':case 'base':dialog.close();s.walk=false;s.cut=id==='empty';change(id==='base'?starter(n):{...own(),parts:[],walls:[]});break
- case 'undo':historyStep(history,future);break
- case 'redo':historyStep(future,history);break
- case 'grid':s.grid=!s.grid;render();break
- case 'cut':reset();s.cut=!s.cut;render();break
- case 'move':case 'wall':case 'erase':{
-  const next=tool===id?'':id
-  reset();tool=next
-  if(tool==='wall'){s.cut=true;s.grid=true}
-  render();break
- }
- case 'in':case 'out':s.zoom=Math.min(2.3,Math.max(.68,s.zoom*(id==='in'?1.16:1/1.16)));game.draw(s);break
- case 'ccw':case 'cw':s.yaw+=(id==='ccw'?1:-1)*Math.PI/8;game.draw(s);break
- case 'center':s.zoom=1;s.pitch=s.walk?-.1:.56;s.yaw=s.walk?0:.475;game.draw(s);break
- case 'tab':browse(n);break
- case 'back':if(variant){variant=false;page=0;render()}else browse(0);break
- case 'next':page=(page+1)*($('#dock .arrow[title^="다음"]')?.title.endsWith(' / '+(page+1))?0:1);render();break
- case 'prev':page--;render();break
- case 'filter':filters();break
- case 'style':style=style===n?-1:n;query='';favorites=false;page=0;reset();render();filters();break
- case 'room':room=room===n?-1:n;query='';favorites=false;page=0;reset();render();filters();break
- case 'clear':style=-1;browse(0);dialog.close();break
- case 'search':modal('아이템 검색','<form id="searchForm"><input name="term" placeholder="예) 소파, 기와, 벚나무" value="'+safe(query)+'" required maxlength="24"><button class="primary wide">찾기</button></form>');break
- case 'favorites':browse(0);favorites=true;render();break
- case 'heart':{
-  const key=selection.item.id
-  saved=saved.includes(key)?saved.filter(i=>i!==key):[...saved,key]
-  store('favorites',saved);render();break
- }
- case 'item':choose(lookup[arg]);break
- case 'color':selection.c=selection.c===colors[n]?null:colors[n];preview();break
- case 'turn':selection.r=(selection.r+1)%4;preview();break
- case 'cancel':reset();render();break
- case 'variants':variant=!variant;page=0;render();break
- case 'apply':change(s.preview);break
- }
-}
-document.addEventListener('click',e=>{
- const key=e.target.closest('[data-do]')?.dataset.do
- if(!key)return
- action(...key.split(':'))
- if(!key.startsWith('step'))chime()
-})
-dialog.addEventListener('submit',e=>{
- e.preventDefault()
- const data=new FormData(e.target)
- if(e.target.id==='searchForm'){
-  browse(0);query=data.get('term').trim();render()
- }else{
-  const name=data.get('name').trim()
-  if(!name)return
-  connect(data.get('code').toUpperCase(),name)
- }
- dialog.close()
-})
-
-function localPoint(e){
- const point=game.point(e.clientX,e.clientY,s.cut?.16:.03)
- if(!point)return
- const {x,z}=plots[s.mine]
- return {x:Math.round((point.x-x)*4)/4,z:Math.round((point.z-z)*4)/4}
-}
-function hitWall(x,z,wall,r=.18){
- return x>=Math.min(wall.x,wall.dx)-r&&x<=Math.max(wall.x,wall.dx)+r&&z>=Math.min(wall.z,wall.dz)-r&&z<=Math.max(wall.z,wall.dz)+r
-}
-function tap(e){
- if(s.walk){
-  const p=game.point(e.clientX,e.clientY,0)
-  if(p)walkingTo=p
-  return
- }
- const {x,z}=localPoint(e)
- if(tool==='erase'||tool==='move'){
-  const h=structuredClone(own())
-  let nearest=.99,index=-1
-  h.parts.forEach((p,i)=>{
-   const distance=Math.hypot(p.x-x,p.z-z)
-   if(distance<=nearest){index=i;nearest=distance}
-  })
-  const wall=h.walls.findIndex(w=>hitWall(x,z,w,.32))
-  if(tool==='erase'&&wall>=0){h.walls.splice(wall,1);change(h);return}
-  if(index===-1)return toast('물건 아래쪽을 눌러 주세요')
-  if(tool==='move')choose(lookup[h.parts[index].id],index)
-  else {h.parts.splice(index,1);change(h)}
- }else if(selection?.item.room>=0){
-  if(Math.abs(x)>5.75||Math.abs(z)>5.25)return toast('내 집과 마당 안에 놓아 주세요')
-  selection.x=x;selection.z=z
-  preview()
- }else if(!selection&&Math.abs(x)<3.1&&Math.abs(z)<2.5)action('cut')
-}
-canvas.onpointerdown=e=>{
- canvas.setPointerCapture(e.pointerId)
- drag={x:e.clientX,y:e.clientY,start:localPoint(e),pitch:s.pitch,yaw:s.yaw,moved:false}
- walkingTo=null
-}
-canvas.onpointermove=e=>{
- if(!drag)return
- const dx=e.clientX-drag.x,dy=e.clientY-drag.y
- if(Math.abs(dx)+Math.abs(dy)<5&&!drag.moved)return
- drag.moved=true
- if(tool==='wall'){
-  const a=drag.start,b=localPoint(e)
-  if(!b)return
-  if(Math.abs(b.x-a.x)>Math.abs(b.z-a.z))b.z=a.z
-  else b.x=a.x
-  if(Math.max(Math.abs(a.x),Math.abs(b.x))>3||Math.max(Math.abs(a.z),Math.abs(b.z))>2.25)return
-  s.preview={...own(),walls:[...own().walls,{...a,dx:b.x,dz:b.z}]}
-  update()
- }else{
-  s.yaw=drag.yaw-dx*.008
-  s.pitch=Math.min(1.32,Math.max(s.walk?-1.24:.12,drag.pitch+dy*.006))
+function update() {
+  game.refresh(s)
   game.draw(s)
- }
 }
-canvas.onpointerup=e=>{
- if(!drag)return
- if(tool==='wall'&&s.preview)change(s.preview)
- else if(!drag.moved)tap(e)
- drag=null
-}
-canvas.onpointercancel=()=>{drag=null}
-canvas.onwheel=e=>{e.preventDefault();action(e.deltaY<0?'in':'out')}
-const steps=['arrowup','arrowleft','arrowdown','arrowright']
-document.addEventListener('pointerdown',e=>{
- const el=e.target.closest('[data-do^="step"]')
- if(el){el.setPointerCapture(e.pointerId);activeKeys.add(steps[Number(el.dataset.do.slice(-1))]);walkingTo=null}
-})
-for(const event of ['pointerup','pointercancel'])document.addEventListener(event,()=>steps.forEach(k=>activeKeys.delete(k)))
-onblur=()=>activeKeys.clear()
-onkeydown=e=>{
- if(dialog.open)return
- const key=e.key.toLowerCase()
- if(key==='escape'){reset();render()}
- if(!s.walk&&(e.ctrlKey||e.metaKey)&&key==='z'){e.preventDefault();action(e.shiftKey?'redo':'undo')}
- if(s.walk){
-  activeKeys.add(key);walkingTo=null
-  if(key==='e'&&!e.repeat)enter()
- }
-}
-onkeyup=e=>activeKeys.delete(e.key.toLowerCase())
-onresize=()=>{game.resize();render()}
-let last=0,refreshAt={x:0,z:0},lastSend=0
-function step(now){
- requestAnimationFrame(step)
- const distance=Math.min(.14,(now-last)*.004)
- last=now
- if(!s.walk||dialog.open||(!activeKeys.size&&!walkingTo))return
- const has=(a,b)=>Number(activeKeys.has(a)||activeKeys.has(b))
- const right=has('d','arrowright')-has('a','arrowleft'),front=has('w','arrowup')-has('s','arrowdown')
- const {pos,yaw,inside}=s
- let dx=right*Math.cos(yaw)-front*Math.sin(yaw),dz=-right*Math.sin(yaw)-front*Math.cos(yaw)
- if(walkingTo){dx=walkingTo.x-pos.x;dz=walkingTo.z-pos.z}
- const len=Math.hypot(dx,dz)
- if(len<.16){walkingTo=null;return}
- const x=pos.x+dx*distance/len,z=pos.z+dz*distance/len
- if(inside!==null){
-  const X=x-plots[inside].x,Z=z-plots[inside].z
-  if(Z>2.1&&Math.abs(X)<.74){visit(inside);return}
-  if(Math.abs(X)>2.77||Math.abs(Z)>2.08||s.houses[inside].walls.some(w=>hitWall(X,Z,w))){walkingTo=null;return}
- }else{
-  let min=Infinity,next=0
-  for(const [i,p] of plots.entries()){
-   const d=Math.hypot(p.x-x,p.z+2.4-z)
-   if(d<min){min=d;next=i}
-   if(Math.abs(x-p.x)<3.2&&Math.abs(z-p.z)<2.59){
-    walkingTo=null
-    if(Math.abs(p.x-x)<.72&&z>p.z&&canVisit(i)){near=i;enter()}
+function sync() {
+  if (!code) {
+    store(saveKey, own())
     return
-   }
   }
-  if(next!==near){near=next;render()}
-  if(x< -43||x>43||z< -6||z>99){walkingTo=null;return}
- }
- s.pos={x,z}
- if(Math.hypot(refreshAt.x-x,refreshAt.z-z)>4){refreshAt=s.pos;game.refresh(s)}
- game.draw(s)
- if(now-lastSend>105){sendPosition();lastSend=now}
+  store('pending:' + code, own())
+  saveStatus = online ? '저장 중' : '재연결 대기'
+  if (online) send({ type: 'save', house: own(), seq: ++seq })
 }
-function send(data){if(socket?.readyState===1)socket.send(JSON.stringify(data))}
-function sendPosition(){if(online)send({type:'move',...s.pos})}
-function connect(roomCode,name){
- if(socket){socket.onclose=null;socket.close()}
- online=false
- const key='key:'+roomCode
- const token=read(key,crypto.randomUUID())
- store(key,token)
- const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/room/'+roomCode)
- socket=ws
- ws.onopen=()=>send({name,token})
- ws.onmessage=e=>{
-  if(socket!==ws)return
-  const data=JSON.parse(e.data)
-  const {id,type}=data
-  if(type==='ready'){
-   code=roomCode;nickname=name;s.mine=id;online=true
-   store('room',{code,name})
-   for(const key of Object.keys(peers))game.person(+key,null)
-   names={};peers={}
-   s.houses=plots.map((_,i)=>starter(i%8))
-   for(const p of data.plots){names[p.id]=p.name;s.houses[p.id]=p.house}
-   for(const p of data.others)if(p.x!==undefined){peers[p.id]=p;game.person(p.id,p)}
-   history=[];future=[];saveStatus='저장됨'
-   const pending=read('pending:'+code,null)
-   if(pending){s.houses[id]=pending;sync()}
-   changeMode(false)
-   send({type:'move',x:plots[id].x,z:plots[id].z+3.5})
-   toast(code+' 마을에 입장했어요')
-  }else if(type==='move'){
-   peers[id]=data;game.person(id,data);game.draw(s)
-  }else if(type==='left'){
-   delete peers[id];game.person(id,null);game.draw(s)
-  }else if(type==='update'){
-   names[id]=data.name;s.houses[id]=data.house
-   if(s.inside===id&&!data.house.open)visit(id)
-   else render()
-  }else if(type==='saved'&&data.seq===seq){
-   store('pending:'+code,null);saveStatus='저장됨'
-   if($('#status'))$('#status').textContent=saveStatus
-  }
- }
- ws.onclose=e=>{
-  online=false
-  if(e.code>=4000){
-   const message={4001:'이 마을은 30명이 모두 입장했어요',4002:'다른 별명을 사용해 주세요',4003:'다른 창에서 접속했어요'}[e.code]||'입장 정보를 확인해 주세요'
-   toast(message)
-   if(code&&roomCode!==code){connect(code,nickname);return}
-   localStorage.removeItem('moa:room')
-   if(code){code='';s.mine=home;s.houses[home]=read('home',starter());changeMode(false)}
-   return
-  }
-  saveStatus='다시 연결 중'
+function change(h) {
+  if (h.parts.length > 200 || h.walls.length > 50)
+    return toast('가구와 소품은 200개, 칸막이는 50개까지 놓을 수 있어요')
+  history.push(own())
+  if (history.length > 60) history.shift()
+  future = []
+  s.houses[s.mine] = h
+  sync()
+  reset()
   render()
-  setTimeout(()=>{if(socket===ws)connect(roomCode,name)},2500)
- }
+  chime(720)
 }
-render()
+function reset() {
+  selection = null
+  s.preview = null
+  tool = ''
+  variant = false
+}
+function changeMode(walk) {
+  if (!walk) {
+    tab = 0
+    shelf = room = style = -1
+    architecture = query = ''
+    favorites = false
+    page = 0
+  }
+  reset()
+  s.aerial = false
+  s.walk = walk
+  s.cut = false
+  s.grid = false
+  s.inside = null
+  s.zoom = 1
+  s.yaw = walk ? 0 : 0.475
+  s.pitch = walk ? -0.09 : 0.56
+  walkingTo = null
+  activeKeys.clear()
+  if (walk) visit(s.mine)
+  else {
+    if (online) send({ type: 'move', x: plots[s.mine].x, z: plots[s.mine].z + 3.5 })
+    render()
+  }
+}
+function titleFor(i) {
+  if (i === s.mine) return demo && s.houses[i].wall === 1 ? '모던 하우스' : '내 집'
+  if (names[i]) return names[i] + '의 집'
+  return code ? '빈집' : styles[s.houses[i].wall] + ' 집'
+}
+function overview() {
+  reset()
+  s.walk = true
+  s.aerial = true
+  s.inside = null
+  s.cut = false
+  walkingTo = null
+  s.zoom = 1
+  s.pitch = 0.77
+  s.yaw = 0.24
+  s.pos = { x: 0, z: 10 }
+  render()
+}
+function visit(i) {
+  s.aerial = false
+  near = i
+  s.walk = true
+  s.inside = null
+  s.pos = { x: plots[i].x - 0.3, z: plots[i].z + 8.15 }
+  s.yaw = -0.035
+  s.pitch = 0.117
+  s.zoom = 1
+  walkingTo = null
+  sendPosition()
+  render()
+}
+function enter() {
+  if (s.aerial) return visit(s.mine)
+  if (s.inside !== null) return visit(s.inside)
+  if (!canVisit(near)) return toast('아직 열리지 않은 집이에요')
+  s.pos = { x: plots[near].x, z: plots[near].z + (s.houses[near].depth ?? 4.5) / 2 - 0.4 }
+  s.inside = near
+  s.yaw = 0
+  s.pitch = -0.21
+  s.zoom = 0.85
+  walkingTo = null
+  sendPosition()
+  render()
+}
+const canVisit = (i) => i === s.mine || ((!code || !!names[i]) && s.houses[i].open)
+function catalogue() {
+  if (variant && selection) {
+    return items.filter((a) => a.type === selection.item.type && a.kind === selection.item.kind)
+  }
+  const all = items.filter((a) => {
+    if (favorites) return saved.includes(a.id)
+    if (query)
+      return ((a.shelf ?? styles[a.style]) + a.name)
+        .replaceAll(' ', '')
+        .includes(query.replaceAll(' ', ''))
+    if (shelf >= 0) return a.group === shelf
+    if (architecture) return a.type === architecture
+    if (room >= 0) return a.room === room && (style < 0 || a.style === style)
+    if (tab === 1 && a.room !== -1) return false
+    if (a.type === 'extra' && tab > 1) {
+      return tab === (a.room === 5 ? 3 : a.group === 1 ? 2 : 4) && style < 0
+    }
+    if (tab > 1 && a.type !== ['', '', 'furniture', 'garden', 'decor'][tab]) return false
+    return style < 0 || style === a.style
+  })
+  if (favorites || query || style >= 0 || shelf >= 0) return all
+  const start = tab === 0 && room === -1 ? featured.map((id) => lookup[id]) : []
+  const reps = new Map()
+  for (const item of all) {
+    const key = item.type + item.kind
+    if (item.shelf || item.room === -1 || item.style === (item.kind * 3) % 8)
+      reps.set(item.room === -1 ? item.id : key, item)
+  }
+  const ordered = [...start, ...reps.values(), ...all]
+  return Array.from(new Map(ordered.map((item) => [item.id, item])).values())
+}
+function dock() {
+  const n = innerWidth < 530 ? 4 : innerWidth < 760 ? 5 : innerWidth < 970 ? 6 : 8
+  const all = catalogue(),
+    count = Math.max(1, Math.ceil(all.length / n))
+  pages = count
+  page = Math.min(Math.max(0, page), count - 1)
+  const cards = all
+    .slice(page * n, page * n + n)
+    .map((item) => {
+      const idx = item.group != null ? item.kind : lookup[item.id].index
+      const label = variant && item.room >= 0 ? styles[item.style] : item.name
+      const styleTag =
+        !variant &&
+        item.room >= 0 &&
+        all.slice(page * n, page * n + n).some((a) => a.name === item.name && a.id !== item.id)
+          ? '<small>' + styles[item.style] + '</small>'
+          : ''
+      return (
+        '<button data-do="item:' +
+        item.id +
+        '" class="card ' +
+        (selection?.item.id === item.id ? 'active' : '') +
+        '" title="' +
+        (item.shelf ?? styles[item.style]) +
+        ' · ' +
+        item.name +
+        '">' +
+        styleTag +
+        '<span class="art ' +
+        (item.shelf ? 'moreArt' : '') +
+        '" style="background-position:' +
+        ((idx % 16) / 15) * 100 +
+        '% ' +
+        (Math.floor(idx / 16) / (item.shelf ? 13 : 27)) * 100 +
+        '%"></span><strong>' +
+        label +
+        '</strong></button>'
+      )
+    })
+    .join('')
+  const back = button('back', ChevronLeft, '목록')
+  const nav = architecture
+    ? back +
+      '<b>' +
+      { wall: '외벽', roof: '지붕', window: '창문', door: '현관문' }[architecture] +
+      '</b>'
+    : shelf >= 0
+      ? back + '<b>' + shelfNames[shelf] + '</b>'
+      : variant
+        ? back + '<b>' + selection.item.name + ' 디자인</b>'
+        : query
+          ? back + '<b>“' + safe(query) + '” 검색 결과</b>'
+          : favorites
+            ? back + '<b>즐겨찾기</b>'
+            : room >= 0
+              ? back + '<b>' + rooms[room] + '</b>'
+              : tabs
+                  .map((name, i) => button('tab:' + i, icons[i], name, name, tab === i ? 'on' : ''))
+                  .join('')
+  const filter =
+    button('shelves', Blocks, '품목별', '품목별로 찾기', 'stylebtn') +
+    (tab === 1 ? button('plan', HousePlus, '평면', '바닥과 칸막이', 'stylebtn') : '') +
+    button(
+      'filter',
+      null,
+      (style >= 0 ? styles[style] : '모든 스타일') + svg(ChevronDown),
+      '스타일 및 공간별 필터',
+      'stylebtn',
+    ) +
+    button('search', Search, '', '검색') +
+    button('favorites', Heart, '', '즐겨찾기', favorites ? 'on' : '')
+  return (
+    '<section id="dock"><nav><div class="tabs">' +
+    nav +
+    '</div><div class="filters">' +
+    filter +
+    '</div></nav><div class="cards">' +
+    (count > 1 && page ? button('prev', ChevronLeft, '', '이전 목록', 'arrow') : '') +
+    (cards ||
+      '<div class="card">' +
+        (favorites ? '아이템을 고른 뒤 하트를 눌러 담아 보세요' : '조건에 맞는 아이템이 없어요') +
+        '</div>') +
+    (count > 1
+      ? button('next', ChevronRight, '', '다음 목록 ' + (page + 1) + ' / ' + count, 'arrow')
+      : '') +
+    '</div></section>'
+  )
+}
+function actions() {
+  if (tool)
+    return (
+      '<div class="actionBar float">' +
+      {
+        footprint: '중심에서 모서리까지 끌어 집 크기를 정해요',
+        wall: '바닥을 드래그해 칸막이를 그려요',
+        erase: '지울 물건이나 칸막이를 눌러요',
+        move: '옮길 물건을 눌러요',
+      }[tool] +
+      button('cancel', X, '', '닫기') +
+      '</div>'
+    )
+  if (!selection) return ''
+  const { item, c } = selection
+  const swatches = colors
+    .map(
+      (color, j) =>
+        '<button class="swatch ' +
+        (color === c ? 'active' : '') +
+        '" style="background:' +
+        color +
+        '" data-do="color:' +
+        j +
+        '" aria-label="색상 ' +
+        (j + 1) +
+        '"></button>',
+    )
+    .join('')
+  return (
+    '<div class="actionBar float">' +
+    button('cancel', X, '', '취소') +
+    button('heart', Heart, '', '즐겨찾기에 담기', saved.includes(item.id) ? 'on' : '') +
+    (item.shelf
+      ? button('shelves', Blocks, item.shelf, '품목별로 찾기')
+      : button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')) +
+    '<div class="swatches">' +
+    swatches +
+    '</div>' +
+    (item.room >= 0 ? button('turn', RotateCw, '', '물건 회전') : '') +
+    button('apply', Check, item.room < 0 ? '적용' : '놓기', '적용', 'primary') +
+    '</div>'
+  )
+}
+function stack(...buttons) {
+  return '<div class="float stack">' + buttons.join('') + '</div>'
+}
+function render() {
+  const brand =
+    '<button id="brand" class="float" data-do="join"><img alt="" src="/house.png"><h1>모아마을</h1><span class="group"><i class="dot"></i>' +
+    (code ? safe(code) : demo ? '샘플 마을' : '혼자 놀기') +
+    svg(ChevronDown) +
+    '</span></button>'
+  const mode =
+    '<div class="float modes">' +
+    button('build', Hammer, '집 짓기', '집 짓기', s.walk ? '' : 'on') +
+    button('walk', Footprints, '마을 산책', '마을 산책', s.walk ? 'on' : '') +
+    '</div>'
+  const utils =
+    '<div class="utilities">' +
+    button(
+      'save',
+      CloudCheck,
+      '<span id="status">' + saveStatus + '</span>',
+      '저장 정보',
+      'float save',
+    ) +
+    button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float') +
+    button('settings', Settings, '', '설정과 도움말', 'float') +
+    '</div>'
+  const right =
+    '<div class="tools right">' +
+    stack(button('in', Plus, '', '확대'), button('out', Minus, '', '축소')) +
+    stack(button('ccw', RotateCcw, '', '왼쪽으로 회전'), button('cw', RotateCw, '', '오른쪽으로 회전')) +
+    button('center', Scan, '', '시점 초기화', 'float circle') +
+    '</div>'
+  const label =
+    '<div class="hero">' +
+    svg(MapPin) +
+    safe(s.aerial ? '마을 전경' : s.walk ? titleFor(near) : s.cut ? '집 안' : titleFor(s.mine)) +
+    '</div>'
+  const left =
+    '<div class="tools left">' +
+    stack(
+      button('undo', Undo2, '', '실행 취소', '', !history.length),
+      button('redo', Redo2, '', '다시 실행', '', !future.length),
+    ) +
+    stack(
+      button('cut', Layers, '', s.cut ? '지붕 보기' : '실내 보기', s.cut ? 'on' : ''),
+      button('grid', Grid2X2, '', '격자', s.grid ? 'on' : ''),
+      button(
+        'plan',
+        BrickWall,
+        '',
+        '바닥과 칸막이',
+        tool === 'wall' || tool === 'footprint' ? 'on' : '',
+      ),
+    ) +
+    stack(
+      button('move', Move, '', '물건 옮기기', tool === 'move' ? 'on' : ''),
+      button('erase', Eraser, '', '지우기', tool === 'erase' ? 'on' : ''),
+    ) +
+    '</div>'
+  const walkbar = s.aerial
+    ? '<div class="walkbar float">' +
+      button('map', MapIcon, '마을 지도') +
+      button('visit', House, '내 집으로', '내 집으로', 'primary') +
+      '</div>'
+    : '<div class="walkbar float">' +
+      button('map', MapIcon, '마을 지도') +
+      button(
+        'enter',
+        DoorOpen,
+        s.inside !== null ? '밖으로' : canVisit(near) ? '집에 들어가기' : '닫힌 집',
+        '집 방문',
+        'primary',
+        !canVisit(near),
+      ) +
+      button('visit', House, '내 집') +
+      '</div>' +
+      '<div class="pad">' +
+      [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
+        .map((icon, i) =>
+          button('step:' + i, icon, '', ['앞으로', '왼쪽', '뒤로', '오른쪽'][i], 'float'),
+        )
+        .join('') +
+      '</div>'
+  $('main').innerHTML =
+    brand + mode + utils + label + right + (s.walk ? walkbar : left + dock() + actions())
+  if (variant || query || favorites || room >= 0 || tab > 0)
+    $('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  update()
+}
+function modal(title, content) {
+  dialog.innerHTML =
+    '<header class="row"><h2>' + title + '</h2>' + button('close', X, '', '닫기') + '</header>' + content
+  if (!dialog.open) dialog.showModal()
+  activeKeys.clear()
+}
+function settings() {
+  modal(
+    '마을 설정',
+    button(
+      'join',
+      Users,
+      code ? '우리 반 · ' + safe(code) : '우리 반 입장',
+      '우리 반 입장',
+      'soft wide',
+    ) +
+      '<div class="row">친구에게 집 공개' +
+      button(
+        'open',
+        DoorOpen,
+        own().open ? '구경 오세요' : '비공개',
+        '방문 허용',
+        own().open ? 'on' : 'soft',
+      ) +
+      '</div>' +
+      '<div class="row">내 집 바꾸기' +
+      button('templates', HousePlus, '시작 집 선택', '시작 집 선택', 'soft') +
+      '</div>' +
+      '<p><b>집 짓기</b><br>부품을 골라 색과 모양을 바꿔 봐요. 가구는 바닥을 눌러 위치를 정하고 놓기를 누르세요. 왼쪽 층 버튼으로 실내를 볼 수 있어요.</p>' +
+      '<p><b>마을 산책</b><br>화면을 끌어 둘러보고 방향키나 WASD로 걸어요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>' +
+      button('save', CloudCheck, '저장 정보', '저장 정보', 'soft wide'),
+  )
+}
+function mapView() {
+  modal(
+    '마을 지도',
+    button('overview', MapIcon, '마을 전경 보기', '마을 전경 보기', 'primary wide') +
+      '<br><br>' +
+      button('square', MapPin, '연못 광장으로 이동', '연못 광장으로 이동', 'soft wide') +
+      '<p>골목마다 다섯 채가 있어요. 방문할 집을 골라요.</p><div class="map">' +
+      plots
+        .map((p, i) =>
+          button(
+            'plot:' + i,
+            null,
+            '<small>' + p.name + '</small>' + safe(titleFor(i)),
+            titleFor(i),
+            i === s.mine ? 'on' : '',
+            !canVisit(i),
+          ),
+        )
+        .join('') +
+      '</div>',
+  )
+}
+function filters() {
+  const option = (label, i, key, value) =>
+    button(key + ':' + i, null, label, label, i === value ? 'on' : '')
+  modal(
+    '스타일과 공간',
+    '<div class="options">' +
+      styles.map((name, i) => option(name, i, 'style', style)).join('') +
+      '</div><p>공간별로 찾기</p><div class="options">' +
+      rooms.map((name, i) => option(name, i, 'room', room)).join('') +
+      '</div><div class="row">' +
+      button('clear', null, '모두 초기화') +
+      button('close', Check, '선택 완료', '선택 완료', 'primary') +
+      '</div>',
+  )
+}
+function joinForm() {
+  modal(
+    '우리 반 마을',
+    button(
+      'demo',
+      HousePlus,
+      demo ? '내 마을로 돌아가기' : '모던 하우스 샘플 마을',
+      '샘플 마을',
+      'soft wide',
+    ) +
+      '<br><br><form id="joinForm"><label>방 코드<input name="code" required minlength="4" maxlength="10" pattern="[a-zA-Z0-9]{4,10}" placeholder="영문·숫자 4~10자" value="' +
+      safe(code) +
+      '"></label><label>별명<input name="name" required maxlength="10" placeholder="친구들이 알아볼 이름" value="' +
+      safe(nickname) +
+      '"></label><p>같은 방 코드를 입력하면 한 마을에서 만나요. 처음 쓰는 코드는 새 마을이 돼요.</p><button class="wide primary">마을 입장</button></form>' +
+      (code ? button('solo', null, '혼자 놀기로 돌아가기', '혼자 놀기', 'wide') : ''),
+  )
+}
+function preview() {
+  const { item, x, z, r, c, index } = selection
+  const h = structuredClone(own())
+  if (item.room === -1) {
+    h[item.type] = item.shelf ? item.i : item.style
+    if (item.type === 'wall') delete h.facade
+    h.tint[item.type] = c
+  } else {
+    const p = part(item.id, x, z, r, c)
+    if (index !== undefined) h.parts[index] = p
+    else h.parts.push(p)
+  }
+  s.preview = h
+  render()
+}
+function choose(item, index) {
+  const was = selection
+  if (!variant) reset()
+  tool = ''
+  s.cut = ['paper', 'floor'].includes(item.type) || (item.room >= 0 && item.room !== 5)
+  const p = own().parts[index] ?? (variant ? was : null)
+  selection = {
+    item,
+    index: variant ? was.index : index,
+    c: p?.c ?? null,
+    x: p?.x ?? (s.cut ? 0 : -3.5),
+    z: p?.z ?? (s.cut ? 0.45 : 3.5),
+    r: p?.r ?? 0,
+  }
+  preview()
+}
+function browse(n) {
+  shelf = -1
+  architecture = ''
+  tab = n
+  room = -1
+  query = ''
+  favorites = false
+  page = 0
+  reset()
+  render()
+}
+function historyStep(from, to) {
+  if (!from.length) return
+  to.push(own())
+  s.houses[s.mine] = from.pop()
+  reset()
+  sync()
+  render()
+}
+function action(id, arg) {
+  const n = Number(arg)
+  switch (id) {
+    case 'close':
+      dialog.close()
+      break
+    case 'settings':
+      settings()
+      break
+    case 'demo':
+      location.search = demo ? '' : '?demo=modern'
+      break
+    case 'join':
+      joinForm()
+      break
+    case 'solo':
+      localStorage.removeItem('moa:room')
+      location.reload()
+      break
+    case 'save':
+      modal(
+        '저장 정보',
+        '<p>' +
+          (code
+            ? '방 코드 <b>' +
+              safe(code) +
+              '</b> · ' +
+              safe(nickname) +
+              '<br>' +
+              saveStatus +
+              '<br>같은 브라우저로 이 방에 돌아오면 내 집을 이어서 지을 수 있어요.'
+            : '내 집은 이 브라우저에 자동 저장돼요. 우리 반에 입장하면 학급용 집을 따로 지을 수 있어요.') +
+          '</p>' +
+          button('join', Users, '우리 반 마을', '우리 반 마을', 'primary wide'),
+      )
+      break
+    case 'sound':
+      sound = !sound
+      store('sound', sound)
+      render()
+      break
+    case 'build':
+    case 'walk':
+      changeMode(id === 'walk')
+      break
+    case 'map':
+      mapView()
+      break
+    case 'overview':
+      dialog.close()
+      overview()
+      break
+    case 'visit':
+      visit(s.mine)
+      break
+    case 'square':
+      dialog.close()
+      visit(12)
+      s.pos = { x: plots[12].x + 1, z: plots[12].z + 5.4 }
+      s.yaw = Math.PI - 0.3
+      s.pitch = -0.21
+      sendPosition()
+      render()
+      break
+    case 'plot':
+      dialog.close()
+      visit(n)
+      break
+    case 'enter':
+      enter()
+      break
+    case 'open':
+      change({ ...own(), open: !own().open })
+      settings()
+      break
+    case 'templates':
+      modal(
+        '시작 집 선택',
+        '<p>현재 집을 바꿔요. 실행 취소로 이전 집을 되살릴 수 있어요.</p><div class="options">' +
+          styles.map((label, i) => button('base:' + i, null, label)).join('') +
+          '</div>' +
+          button('empty', null, '실내와 정원 비우기', '실내와 정원 비우기', 'wide'),
+      )
+      break
+    case 'empty':
+    case 'base':
+      dialog.close()
+      changeMode(false)
+      s.cut = id === 'empty'
+      change(
+        id === 'base'
+          ? { ...(n === 1 ? modern() : starter(n)), open: own().open }
+          : { ...own(), parts: [], walls: [] },
+      )
+      break
+    case 'undo':
+      historyStep(history, future)
+      break
+    case 'redo':
+      historyStep(future, history)
+      break
+    case 'grid':
+      s.grid = !s.grid
+      render()
+      break
+    case 'cut':
+      reset()
+      s.cut = !s.cut
+      render()
+      break
+    case 'plan':
+      modal(
+        '바닥과 칸막이',
+        '<p>현재 집 크기 · 가로 ' +
+          (own().width ?? 6) +
+          '칸 × 세로 ' +
+          (own().depth ?? 4.5) +
+          '칸</p><div class="row">' +
+          button('footprint', HousePlus, '집 크기 조절', '집 크기 조절', 'soft') +
+          button('wall', BrickWall, '칸막이 그리기', '칸막이 그리기', 'primary') +
+          '</div><p>집 크기를 바꾸면 바닥과 지붕이 함께 바뀌어요. 문을 내고 싶은 자리는 한 칸을 비워 두고 칸막이를 그려요.</p>' +
+          button('empty', Trash2, '실내와 정원 비우기', '실내와 정원 비우기', 'soft wide'),
+      )
+      break
+    case 'move':
+    case 'footprint':
+    case 'wall':
+    case 'erase': {
+      dialog.close()
+      const next = tool === id ? '' : id
+      reset()
+      tool = next
+      if (tool === 'wall' || tool === 'footprint') {
+        s.cut = true
+        s.grid = true
+        s.yaw = 0
+      }
+      render()
+      break
+    }
+    case 'in':
+    case 'out':
+      s.zoom = Math.min(2.3, Math.max(0.68, s.zoom * (id === 'in' ? 1.16 : 1 / 1.16)))
+      game.draw(s)
+      break
+    case 'ccw':
+    case 'cw':
+      s.yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
+      game.draw(s)
+      break
+    case 'center':
+      if (s.aerial) {
+        overview()
+        break
+      }
+      s.zoom = 1
+      s.pitch = s.walk ? -0.1 : 0.56
+      s.yaw = s.walk ? 0 : 0.475
+      game.draw(s)
+      break
+    case 'tab':
+      browse(n)
+      break
+    case 'back':
+      if (variant) {
+        variant = false
+        page = 0
+        render()
+      } else {
+        style = -1
+        browse(0)
+      }
+      break
+    case 'next':
+      page = (page + 1) % pages
+      render()
+      break
+    case 'prev':
+      page--
+      render()
+      break
+    case 'shelves':
+      modal(
+        '품목별로 찾기',
+        '<div class="options">' +
+          shelfNames
+            .map((name, i) => button('shelf:' + i, null, name, name, i === shelf ? 'on' : ''))
+            .join('') +
+          '</div><p>건축 부품</p><div class="options">' +
+          ['외벽', '지붕', '창문', '현관문']
+            .map((name, i) => button('architect:' + i, null, name))
+            .join('') +
+          '</div>',
+      )
+      break
+    case 'shelf':
+      dialog.close()
+      style = -1
+      browse(0)
+      shelf = n
+      render()
+      break
+    case 'architect':
+      dialog.close()
+      style = -1
+      browse(1)
+      architecture = ['wall', 'roof', 'window', 'door'][n]
+      render()
+      break
+    case 'filter':
+      filters()
+      break
+    case 'style':
+      shelf = -1
+      architecture = ''
+      style = style === n ? -1 : n
+      query = ''
+      favorites = false
+      page = 0
+      reset()
+      render()
+      filters()
+      break
+    case 'room':
+      shelf = -1
+      architecture = ''
+      room = room === n ? -1 : n
+      query = ''
+      favorites = false
+      page = 0
+      reset()
+      render()
+      filters()
+      break
+    case 'clear':
+      style = -1
+      browse(0)
+      dialog.close()
+      break
+    case 'search':
+      modal(
+        '아이템 검색',
+        '<form id="searchForm"><input name="term" placeholder="예) 소파, 기와, 벚나무" value="' +
+          safe(query) +
+          '" required maxlength="24"><button class="primary wide">찾기</button></form>',
+      )
+      break
+    case 'favorites':
+      browse(0)
+      favorites = true
+      render()
+      break
+    case 'heart': {
+      const key = selection.item.id
+      saved = saved.includes(key) ? saved.filter((i) => i !== key) : [...saved, key]
+      store('favorites', saved)
+      render()
+      break
+    }
+    case 'item':
+      choose(lookup[arg])
+      break
+    case 'color':
+      selection.c = selection.c === colors[n] ? null : colors[n]
+      preview()
+      break
+    case 'turn':
+      selection.r = (selection.r + 1) % 4
+      preview()
+      break
+    case 'cancel':
+      reset()
+      render()
+      break
+    case 'variants':
+      variant = !variant
+      page = 0
+      render()
+      break
+    case 'apply':
+      change(s.preview)
+      break
+  }
+}
+document.addEventListener('click', (e) => {
+  const key = e.target.closest('[data-do]')?.dataset.do
+  if (!key) return
+  action(...key.split(':'))
+  if (!key.startsWith('step')) chime()
+})
+dialog.addEventListener('submit', (e) => {
+  e.preventDefault()
+  const data = new FormData(e.target)
+  if (e.target.id === 'searchForm') {
+    browse(0)
+    query = data.get('term').trim()
+    render()
+  } else {
+    const name = data.get('name').trim()
+    if (!name) return
+    connect(data.get('code').toUpperCase(), name)
+  }
+  dialog.close()
+})
+
+function localPoint(e) {
+  const point = game.point(e.clientX, e.clientY, s.cut ? 0.16 : 0.03)
+  if (!point) return
+  const { x, z } = plots[s.mine]
+  return { x: Math.round((point.x - x) * 4) / 4, z: Math.round((point.z - z) * 4) / 4 }
+}
+function hitWall(x, z, wall, r = 0.18) {
+  return (
+    x >= Math.min(wall.x, wall.dx) - r &&
+    x <= Math.max(wall.x, wall.dx) + r &&
+    z >= Math.min(wall.z, wall.dz) - r &&
+    z <= Math.max(wall.z, wall.dz) + r
+  )
+}
+function tap(e) {
+  if (s.aerial) {
+    const p = game.point(e.clientX, e.clientY, 1.5)
+    if (p) {
+      const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 6 && Math.abs(a.z - p.z) < 6)
+      if (i >= 0) visit(i)
+    }
+    return
+  }
+  if (s.walk) {
+    const p = game.point(e.clientX, e.clientY, 0)
+    if (p) walkingTo = p
+    return
+  }
+  const { x, z } = localPoint(e)
+  if (tool === 'erase' || tool === 'move') {
+    const h = structuredClone(own())
+    let nearest = 0.99,
+      index = -1
+    h.parts.forEach((p, i) => {
+      const distance = Math.hypot(p.x - x, p.z - z)
+      if (distance <= nearest) {
+        index = i
+        nearest = distance
+      }
+    })
+    const hit = game.pickObject(e.clientX, e.clientY, s.mine)
+    if (hit !== undefined) index = hit
+    const wall = h.walls.findIndex((w) => hitWall(x, z, w, 0.32))
+    if (tool === 'erase' && wall >= 0) {
+      h.walls.splice(wall, 1)
+      change(h)
+      return
+    }
+    if (index === -1) return toast('물건 아래쪽을 눌러 주세요')
+    if (tool === 'move') choose(lookup[h.parts[index].id], index)
+    else {
+      h.parts.splice(index, 1)
+      change(h)
+    }
+  } else if (selection?.item.room >= 0) {
+    if (Math.abs(x) > 5.75 || Math.abs(z) > 5.25) return toast('내 집과 마당 안에 놓아 주세요')
+    selection.x = x
+    selection.z = z
+    preview()
+  } else if (!selection && !tool) {
+    const hit = game.pickObject(e.clientX, e.clientY, s.mine)
+    if (hit !== undefined) choose(lookup[own().parts[hit].id], hit)
+    else if (Math.abs(x) < (own().width ?? 6) / 2 + 0.1 && Math.abs(z) < (own().depth ?? 4.5) / 2 + 0.2)
+      action('cut')
+  }
+}
+canvas.onpointerdown = (e) => {
+  canvas.setPointerCapture(e.pointerId)
+  drag = { x: e.clientX, y: e.clientY, start: localPoint(e), pitch: s.pitch, yaw: s.yaw, moved: false }
+  walkingTo = null
+}
+canvas.onpointermove = (e) => {
+  if (!drag) return
+  const dx = e.clientX - drag.x,
+    dy = e.clientY - drag.y
+  if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return
+  drag.moved = true
+  if (tool === 'footprint') {
+    const b = localPoint(e)
+    const width = Math.max(4, Math.min(9, 2 * Math.abs(b.x)))
+    const depth = Math.max(3, Math.min(7, 2 * Math.abs(b.z)))
+    const h = own(),
+      sx = width / (h.width ?? 6),
+      sz = depth / (h.depth ?? 4.5)
+    const parts = h.parts.map((p) => {
+      if (lookup[p.id].type === 'garden')
+        return { ...p, z: Math.abs(p.z - 2.67) < 0.01 ? depth / 2 + 0.42 : p.z }
+      return { ...p, x: p.x * sx, z: p.z * sz }
+    })
+    const walls = h.walls.map((w) => ({ ...w, x: w.x * sx, z: w.z * sz, dx: w.dx * sx, dz: w.dz * sz }))
+    s.preview = { ...h, width, depth, parts, walls }
+    $('.actionBar').firstChild.textContent =
+      width + '칸 × ' + depth + '칸 · 넓이 ' + width * depth + '칸²'
+    update()
+  } else if (tool === 'wall') {
+    const a = drag.start,
+      b = localPoint(e)
+    if (!b) return
+    if (Math.abs(b.x - a.x) > Math.abs(b.z - a.z)) b.z = a.z
+    else b.x = a.x
+    if (
+      Math.max(Math.abs(a.x), Math.abs(b.x)) > (own().width ?? 6) / 2 ||
+      Math.max(Math.abs(a.z), Math.abs(b.z)) > (own().depth ?? 4.5) / 2
+    )
+      return
+    s.preview = { ...own(), walls: [...own().walls, { ...a, dx: b.x, dz: b.z }] }
+    update()
+  } else {
+    s.yaw = drag.yaw - dx * 0.008
+    s.pitch = Math.min(1.32, Math.max(s.walk && !s.aerial ? -1.24 : 0.12, drag.pitch + dy * 0.006))
+    game.draw(s)
+  }
+}
+canvas.onpointerup = (e) => {
+  if (!drag) return
+  if ((tool === 'wall' || tool === 'footprint') && s.preview) change(s.preview)
+  else if (!drag.moved) tap(e)
+  drag = null
+}
+canvas.onpointercancel = () => {
+  drag = null
+}
+canvas.onwheel = (e) => {
+  e.preventDefault()
+  action(e.deltaY < 0 ? 'in' : 'out')
+}
+const steps = ['arrowup', 'arrowleft', 'arrowdown', 'arrowright']
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('[data-do^="step"]')
+  if (el) {
+    el.setPointerCapture(e.pointerId)
+    activeKeys.add(steps[Number(el.dataset.do.slice(-1))])
+    walkingTo = null
+  }
+})
+for (const event of ['pointerup', 'pointercancel'])
+  document.addEventListener(event, () => steps.forEach((k) => activeKeys.delete(k)))
+onblur = () => activeKeys.clear()
+onkeydown = (e) => {
+  if (dialog.open) return
+  const key = e.key.toLowerCase()
+  if (key === 'escape') {
+    reset()
+    render()
+  }
+  if (!s.walk && (e.ctrlKey || e.metaKey) && key === 'z') {
+    e.preventDefault()
+    action(e.shiftKey ? 'redo' : 'undo')
+  }
+  if (s.walk) {
+    activeKeys.add(key)
+    walkingTo = null
+    if (key === 'e' && !e.repeat) enter()
+  }
+}
+onkeyup = (e) => activeKeys.delete(e.key.toLowerCase())
+onresize = () => {
+  game.resize()
+  render()
+}
+let last = 0,
+  refreshAt = { x: 0, z: 0 },
+  lastSend = 0
+function step(now) {
+  requestAnimationFrame(step)
+  game.draw(s)
+  const distance = Math.min(0.14, (now - last) * 0.004)
+  last = now
+  if (!s.walk || s.aerial || dialog.open || (!activeKeys.size && !walkingTo)) return
+  const has = (a, b) => Number(activeKeys.has(a) || activeKeys.has(b))
+  const right = has('d', 'arrowright') - has('a', 'arrowleft'),
+    front = has('w', 'arrowup') - has('s', 'arrowdown')
+  const { pos, yaw, inside } = s
+  let dx = right * Math.cos(yaw) - front * Math.sin(yaw),
+    dz = -right * Math.sin(yaw) - front * Math.cos(yaw)
+  if (walkingTo) {
+    dx = walkingTo.x - pos.x
+    dz = walkingTo.z - pos.z
+  }
+  const len = Math.hypot(dx, dz)
+  if (len < 0.16) {
+    walkingTo = null
+    return
+  }
+  const x = pos.x + (dx * distance) / len,
+    z = pos.z + (dz * distance) / len
+  if (inside !== null) {
+    const X = x - plots[inside].x,
+      Z = z - plots[inside].z
+    const halfDepth = (s.houses[inside].depth ?? 4.5) / 2
+    if (Z > halfDepth - 0.2 && Math.abs(X) < 0.74) {
+      visit(inside)
+      return
+    }
+    if (
+      Math.abs(X) > (s.houses[inside].width ?? 6) / 2 - 0.23 ||
+      Math.abs(Z) > halfDepth - 0.17 ||
+      s.houses[inside].walls.some((w) => hitWall(X, Z, w))
+    ) {
+      walkingTo = null
+      return
+    }
+  } else {
+    let min = Infinity,
+      next = 0
+    for (const [i, p] of plots.entries()) {
+      const d = Math.hypot(p.x - x, p.z + 2.4 - z)
+      if (d < min) {
+        min = d
+        next = i
+      }
+      if (
+        Math.abs(x - p.x) < (s.houses[i].width ?? 6) / 2 + 0.2 &&
+        Math.abs(z - p.z) < (s.houses[i].depth ?? 4.5) / 2 + 0.34
+      ) {
+        walkingTo = null
+        if (Math.abs(p.x - x) < 0.72 && z > p.z && canVisit(i)) {
+          near = i
+          enter()
+        }
+        return
+      }
+    }
+    if (next !== near) {
+      near = next
+      render()
+    }
+    if (x < -43 || x > 43 || z < -6 || z > 99) {
+      walkingTo = null
+      return
+    }
+  }
+  s.pos = { x, z }
+  if (Math.hypot(refreshAt.x - x, refreshAt.z - z) > 4) {
+    refreshAt = s.pos
+    game.refresh(s)
+  }
+  game.draw(s)
+  if (now - lastSend > 105) {
+    sendPosition()
+    lastSend = now
+  }
+}
+function send(data) {
+  if (socket?.readyState === 1) socket.send(JSON.stringify(data))
+}
+function sendPosition() {
+  if (online) send({ type: 'move', ...s.pos })
+}
+function connect(roomCode, name) {
+  if (socket) {
+    socket.onclose = null
+    socket.close()
+  }
+  online = false
+  const key = 'key:' + roomCode
+  const token = read(
+    key,
+    Array.from(crypto.getRandomValues(new Uint8Array(18)), (n) => n.toString(16).padStart(2, '0')).join(
+      '',
+    ),
+  )
+  store(key, token)
+  const ws = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room/' + roomCode,
+  )
+  socket = ws
+  ws.onopen = () => send({ name, token })
+  ws.onmessage = (e) => {
+    if (socket !== ws) return
+    const data = JSON.parse(e.data)
+    const { id, type } = data
+    if (type === 'ready') {
+      code = roomCode
+      nickname = name
+      s.mine = id
+      online = true
+      store('room', { code, name })
+      for (const key of Object.keys(peers)) game.person(+key, null)
+      names = {}
+      peers = {}
+      s.houses = plots.map((_, i) => starter(i % 8))
+      for (const p of data.plots) {
+        names[p.id] = p.name
+        s.houses[p.id] = p.house
+      }
+      for (const p of data.others)
+        if (p.x !== undefined) {
+          peers[p.id] = p
+          game.person(p.id, p)
+        }
+      history = []
+      future = []
+      saveStatus = '저장됨'
+      const pending = read('pending:' + code, null)
+      if (pending) {
+        s.houses[id] = pending
+        sync()
+      }
+      changeMode(false)
+
+      toast(code + ' 마을에 입장했어요')
+    } else if (type === 'move') {
+      peers[id] = data
+      game.person(id, data)
+    } else if (type === 'left') {
+      delete peers[id]
+      game.person(id, null)
+      game.draw(s)
+    } else if (type === 'update') {
+      names[id] = data.name
+      s.houses[id] = data.house
+      if (s.inside === id && !data.house.open) visit(id)
+      else render()
+    } else if (type === 'saved' && data.seq === seq) {
+      store('pending:' + code, null)
+      saveStatus = '저장됨'
+      if ($('#status')) $('#status').textContent = saveStatus
+    }
+  }
+  ws.onclose = (e) => {
+    online = false
+    if (e.code >= 4000) {
+      const message =
+        {
+          4001: '이 마을은 30명이 모두 입장했어요',
+          4002: '다른 별명을 사용해 주세요',
+          4003: '다른 창에서 접속했어요',
+        }[e.code] || '입장 정보를 확인해 주세요'
+      toast(message)
+      if (code && roomCode !== code) {
+        connect(code, nickname)
+        return
+      }
+      localStorage.removeItem('moa:room')
+      if (code) {
+        code = ''
+        s.mine = home
+        s.houses[home] = read('home', starter())
+        changeMode(false)
+      }
+      return
+    }
+    saveStatus = '다시 연결 중'
+    render()
+    setTimeout(() => {
+      if (socket === ws) connect(roomCode, name)
+    }, 2500)
+  }
+}
+if (demo && route.get('view') === 'inside') s.cut = true
+if (demo && route.get('view') === 'village') overview()
+else if (demo && route.get('view') === 'walk') visit(home)
+else if (demo && route.get('view') === 'visit') {
+  near = home
+  s.walk = true
+  enter()
+} else render()
 requestAnimationFrame(step)
-const previous=read('room',null)
-if(previous)connect(previous.code,previous.name)
-
-
+const previous = read('room', null)
+if (previous && !demo) connect(previous.code, previous.name)

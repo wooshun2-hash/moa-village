@@ -1,128 +1,793 @@
 @import '@fontsource/jua/korean-400.css';
 @import '@fontsource/jua/latin-400.css';
 @import '@fontsource-variable/noto-sans-kr';
-:root{
- --ink:#344638;--green:#21986e;--paper:#fffef7;--line:#e7e9de;
- --shadow:0 3px 0 #543f2024,0 7px 20px #493b2221;
- font-family:"Noto Sans KR Variable",sans-serif;color:var(--ink);font-size:15px;font-weight:700;
+:root {
+  --ink: #344638;
+  --green: #21986e;
+  --paper: #fffef7;
+  --line: #e7e9de;
+  --shadow: 0 3px 0 #543f2024, 0 7px 20px #493b2221;
+  font-family: 'Noto Sans KR Variable', sans-serif;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
 }
-*{box-sizing:border-box}
-body{margin:0;overflow:hidden;background:#a6d975;user-select:none}
-canvas{display:block;touch-action:none;position:fixed;inset:0}
-main{pointer-events:none;position:fixed;inset:0}
-main>*{pointer-events:auto;position:absolute}
-button,select,input{font:inherit;color:inherit;border:0;background:transparent;outline-offset:2px}
-button,select{cursor:pointer;touch-action:manipulation}
-button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0;white-space:nowrap;transition:background .15s,transform .15s}
-button:active:not(:disabled){transform:scale(.94)}
-button:disabled{opacity:.36;cursor:default}
-button:hover:not(:disabled){background-color:#eaf4e7}
-button svg{width:21px;height:21px;stroke-width:2.25;flex:none}
-button.on,button.primary,button.primary:hover,button.on:hover:not(:disabled){color:white;background:var(--green);box-shadow:inset 0 -3px #04694443}
-.float,dialog,#dock{background:var(--paper);border:2px solid #fffefa;box-shadow:var(--shadow);border-radius:22px}
-#brand,.modes,.utilities{display:flex;align-items:center;top:22px;height:58px}
-#brand{left:25px;gap:10px;padding:0 16px 0 8px}
-h1,h2,.modes button,#dock nav button,.entry,.hero{font-family:Jua,sans-serif;font-weight:400}
-h1{margin:4px 0 0;font-size:26px;letter-spacing:-1px}
-#brand img{height:46px;width:47px;object-fit:contain}
-#brand .group{display:flex;align-items:center;font-size:14px;gap:6px;border-left:1px solid #dcded3;padding-left:13px;margin-left:3px}
-.dot{background:#4fc472;border-radius:50%;width:9px;height:9px}
-.center,.modes,#dock,.hero,.actionBar,#toast,.walkbar{left:50%;transform:translateX(-50%)}
-.modes{padding:4px;gap:3px;border-radius:32px}
-.modes button{height:46px;font-size:19px;padding:1px 24px 0;border-radius:26px;gap:9px;line-height:1}
-.modes button svg{width:22px;height:22px}
-.utilities{right:25px;gap:11px}
-.utilities button,.circle{width:49px;height:49px;border-radius:50%}
-.utilities .save{padding:0 13px;height:37px;gap:6px;width:auto;border-radius:20px;font-size:13px}
-.save svg{color:var(--green);width:18px}
-.tools{top:41%;display:flex;flex-direction:column;gap:15px;transform:translateY(-50%)}
-.left{left:25px}.right{right:25px}
-.stack{display:flex;align-items:center;flex-direction:column;padding:4px;border-radius:20px}
-.stack button,.tools>.circle{width:44px;height:45px;border-radius:14px}
-.tools>.circle{border-radius:18px;width:56px;height:53px}
-.stack button+button{position:relative}
-.stack button+button:before{content:"";background:var(--line);height:1px;width:26px;position:absolute;top:0}
-.stack svg,.tools>.circle svg{height:23px;width:23px}
-#dock{bottom:20px;width:min(1030px,calc(100% - 110px));padding:14px 18px 17px;border-radius:28px}
-#dock nav,.cards,.filters,.tabs,.actionBar,.walkbar,.row,.pages{display:flex;align-items:center;gap:8px}
-#dock nav{justify-content:space-between;margin:0 0 13px}
-#dock nav button{font-size:17px;height:37px;padding:0 13px;border-radius:13px}
-#dock nav svg{width:19px;height:19px}
-#dock nav .filters button{padding:0 7px}
-#dock nav .filters .stylebtn{font:700 14px "Noto Sans KR Variable";background:#f1f2e9;padding:0 11px;gap:6px}
-.tabs{gap:4px}
-.filters{gap:5px}
-.cards{gap:11px}
-.card{position:relative;flex:1;min-width:0;display:flex;align-items:center;flex-direction:column;justify-content:center;gap:2px;border-radius:17px;height:113px;background:#f5f3e9;font-size:14px;letter-spacing:-.5px;border:2px solid transparent;box-shadow:inset 0 -3px #77541109}
-.card:nth-child(3n+1){background:#f9efe2}
-.card:nth-child(3n+2){background:#eaf3e9}
-.card:hover:not(:disabled),.card.active{border-color:#35ad7c;background:#e3f6e8;transform:translateY(-2px)}
-.art{width:77px;height:77px;background-image:url(/catalog.webp);background-size:1600% 2800%;background-repeat:no-repeat;filter:drop-shadow(0px 4px 2px #633a1620)}
-.card small{position:absolute;left:6px;top:5px;font-size:10px;color:#48624f}
-.card strong{font-weight:750;max-width:100%;text-overflow:ellipsis;overflow:hidden}
-.arrow{width:32px;height:42px;background:#f1f2ea;border-radius:14px;flex:none}
-.hero{top:13%;background:#315344e8;color:white;display:flex;align-items:center;gap:6px;font-size:17px;padding:7px 16px;border-radius:16px;box-shadow:0 3px 8px #16290019;white-space:nowrap}
-.hero:after{content:"";border:7px solid transparent;border-top-color:#315344e8;top:100%;position:absolute;left:calc(50% - 7px)}
-.hero svg{width:16px;height:16px}
-.actionBar{bottom:237px;border-radius:19px;padding:7px 11px;max-width:97vw;white-space:nowrap;font-size:14px}
-.actionBar button,.walkbar button,.row button,.pages button,dialog button{padding:9px 13px;border-radius:12px}
-.actionBar button{padding:7px}
-.actionBar .swatch{border-radius:50%;height:24px;width:24px;border:1px solid #0002;padding:0}
-.swatch.active{outline:2px solid var(--ink);outline-offset:2px}
-.swatches{display:flex;gap:6px}
-dialog{padding:25px;border-radius:26px;width:min(455px,94vw);color:var(--ink);max-height:88dvh;overflow:auto}
-dialog::backdrop{background:#20352263;backdrop-filter:blur(5px)}
-h2{font-size:25px;margin:0;flex:1}
-.row{justify-content:space-between;gap:11px;margin:10px 0}
-dialog header.row{margin:0 0 17px}
-dialog p{line-height:1.75;font-size:15px;font-weight:550}
-dialog input{width:100%;border-radius:15px;background:#f1f1e9;padding:14px;user-select:text;margin:6px 0 14px}
-dialog .wide{width:100%;height:46px}
-.options,.map{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
-.options button,.map button,dialog .soft{background:#f0f3ea;min-height:43px}
-.map{grid-template-columns:repeat(5,1fr)}
-.map button{font-size:13px;min-width:0;display:block;overflow:hidden;text-overflow:ellipsis;padding:6px}
-.map small{display:block;font-size:10px}
-.walkbar{bottom:24px;padding:8px;white-space:nowrap}
-#toast{position:fixed;bottom:32%;pointer-events:none;background:#234036ee;color:white;border-radius:18px;padding:10px 18px;opacity:0;transition:opacity .2s;text-align:center}
-#toast.show{opacity:1}
-.pad{bottom:110px;left:26px;display:grid;grid-template-columns:repeat(3,42px);gap:5px}
-.pad button{height:42px;border-radius:15px}
-.pad button:first-child{grid-column:2}.pad button:nth-child(2){grid-column:1}
-.pad button{touch-action:none}
-@media(max-width:1100px){
- #dock{width:calc(100% - 40px)}#dock nav button{padding:0 9px}.cards{gap:7px}
- #brand{left:14px}.utilities{right:14px}.modes button{padding:0 15px}.left{left:14px}.right{right:14px}
- .card{font-size:13px}
+* {
+  box-sizing: border-box;
 }
-@media(max-width:850px),(max-height:710px){
- #brand,.modes,.utilities{top:12px;height:48px}h1{font-size:21px}
- #brand img{width:36px;height:36px}#brand{gap:4px;padding:0 10px}
- .utilities button{width:41px;height:41px}.utilities{gap:6px}.utilities .save{display:none}
- .modes button{font-size:16px;height:37px;padding:0 12px}
- #dock{padding:10px;bottom:10px;width:calc(100% - 24px);border-radius:21px}
- #dock nav{margin-bottom:7px}#dock nav button{height:32px;font-size:15px;gap:4px;padding:0 8px}
- .tabs{overflow:auto;scrollbar-width:none}.filters{gap:1px}
- .card{height:87px;border-radius:12px;font-size:12px}.art{height:58px;width:58px}
- .actionBar{bottom:173px;overflow-x:auto;gap:6px}
- .hero{font-size:14px;top:14%}
- .stack button{width:35px;height:36px}.tools>.circle{width:47px;height:45px}
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #a6d975;
+  user-select: none;
 }
-@media(max-width:720px){
- #brand{left:9px}#brand h1{display:none}#brand .group{border:0;padding:0;font-size:12px}
- .modes{top:69px}
- .utilities{right:9px}
- .hero{top:17%}
- .filters .stylebtn{max-width:92px;font-size:12px!important}
- .tools{gap:8px;top:43%}.left{left:8px}.right{right:8px}
- .arrow{width:24px}.cards{gap:4px}
- .actionBar{width:max-content;max-width:96vw;flex-wrap:wrap;justify-content:center;font-size:12px}
- .actionBar .swatch{width:19px;height:19px}
- .walkbar{font-size:13px;gap:3px}.walkbar button{padding:8px}
- .pad{left:9px;bottom:93px}.hero{pointer-events:none}
+canvas {
+  display: block;
+  touch-action: none;
+  position: fixed;
+  inset: 0;
 }
-@media(max-height:560px){
- .hero{display:none}.stack button{height:28px}.tools{top:41%;gap:5px}
- #dock{padding:5px 9px}.card{height:66px}.art{height:42px;width:42px}
- .actionBar{bottom:140px}.tools>.circle{height:35px}
+main {
+  pointer-events: none;
+  position: fixed;
+  inset: 0;
+}
+main > * {
+  pointer-events: auto;
+  position: absolute;
+}
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: transparent;
+  outline-offset: 2px;
+}
+button,
+select {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0;
+  white-space: nowrap;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+button:disabled {
+  opacity: 0.36;
+  cursor: default;
+}
+button:hover:not(:disabled) {
+  background-color: #eaf4e7;
+}
+button svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 2.25;
+  flex: none;
+}
+button.on,
+button.primary,
+button.primary:hover,
+button.on:hover:not(:disabled) {
+  color: white;
+  background: var(--green);
+  box-shadow: inset 0 -3px #04694443;
+}
+.float,
+dialog,
+#dock {
+  background: var(--paper);
+  border: 2px solid #fffefa;
+  box-shadow: var(--shadow);
+  border-radius: 22px;
+}
+#brand,
+.modes,
+.utilities {
+  display: flex;
+  align-items: center;
+  top: 22px;
+  height: 58px;
+}
+#brand {
+  left: 25px;
+  gap: 10px;
+  padding: 0 16px 0 8px;
+}
+h1,
+h2,
+.modes button,
+#dock nav button,
+.entry,
+.hero {
+  font-family: Jua, sans-serif;
+  font-weight: 400;
+}
+h1 {
+  margin: 4px 0 0;
+  font-size: 26px;
+  letter-spacing: -1px;
+}
+#brand img {
+  height: 46px;
+  width: 47px;
+  object-fit: contain;
+}
+#brand .group {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  gap: 6px;
+  border-left: 1px solid #dcded3;
+  padding-left: 13px;
+  margin-left: 3px;
+}
+.dot {
+  background: #4fc472;
+  border-radius: 50%;
+  width: 9px;
+  height: 9px;
+}
+.center,
+.modes,
+#dock,
+.hero,
+.actionBar,
+#toast,
+.walkbar {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.modes {
+  padding: 4px;
+  gap: 3px;
+  border-radius: 32px;
+}
+.modes button {
+  height: 46px;
+  font-size: 19px;
+  padding: 1px 24px 0;
+  border-radius: 26px;
+  gap: 9px;
+  line-height: 1;
+}
+.modes button svg {
+  width: 22px;
+  height: 22px;
+}
+.utilities {
+  right: 25px;
+  gap: 11px;
+}
+.utilities button,
+.circle {
+  width: 49px;
+  height: 49px;
+  border-radius: 50%;
+}
+.utilities .save {
+  padding: 0 13px;
+  height: 37px;
+  gap: 6px;
+  width: auto;
+  border-radius: 20px;
+  font-size: 13px;
+}
+.save svg {
+  color: var(--green);
+  width: 18px;
+}
+.tools {
+  top: 41%;
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+  transform: translateY(-50%);
+}
+.left {
+  left: 25px;
+}
+.right {
+  right: 25px;
+}
+.stack {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 4px;
+  border-radius: 20px;
+}
+.stack button,
+.tools > .circle {
+  width: 44px;
+  height: 45px;
+  border-radius: 14px;
+}
+.tools > .circle {
+  border-radius: 18px;
+  width: 56px;
+  height: 53px;
+}
+.stack button + button {
+  position: relative;
+}
+.stack button + button:before {
+  content: '';
+  background: var(--line);
+  height: 1px;
+  width: 26px;
+  position: absolute;
+  top: 0;
+}
+.stack svg,
+.tools > .circle svg {
+  height: 23px;
+  width: 23px;
+}
+#dock {
+  bottom: 20px;
+  width: min(1030px, calc(100% - 110px));
+  padding: 14px 18px 17px;
+  border-radius: 28px;
+}
+#dock nav,
+.cards,
+.filters,
+.tabs,
+.actionBar,
+.walkbar,
+.row,
+.pages {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#dock nav {
+  justify-content: space-between;
+  margin: 0 0 13px;
+}
+#dock nav button {
+  font-size: 17px;
+  height: 37px;
+  padding: 0 13px;
+  border-radius: 13px;
+}
+#dock nav svg {
+  width: 19px;
+  height: 19px;
+}
+#dock nav .filters button {
+  padding: 0 7px;
+}
+#dock nav .filters .stylebtn {
+  font: 700 14px 'Noto Sans KR Variable';
+  background: #f1f2e9;
+  padding: 0 11px;
+  gap: 6px;
+}
+.tabs {
+  gap: 4px;
+}
+.filters {
+  gap: 5px;
+}
+.cards {
+  gap: 11px;
+}
+.card {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 17px;
+  height: 113px;
+  background: #f5f3e9;
+  font-size: 14px;
+  letter-spacing: -0.5px;
+  border: 2px solid transparent;
+  box-shadow: inset 0 -3px #77541109;
+}
+.card:nth-child(3n + 1) {
+  background: #f9efe2;
+}
+.card:nth-child(3n + 2) {
+  background: #eaf3e9;
+}
+.card:hover:not(:disabled),
+.card.active {
+  border-color: #35ad7c;
+  background: #e3f6e8;
+  transform: translateY(-2px);
+}
+.art {
+  width: 77px;
+  height: 77px;
+  background-image: url(/catalog.webp);
+  background-size: 1600% 2800%;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0px 4px 2px #633a1620);
+}
+.card small {
+  position: absolute;
+  left: 6px;
+  top: 5px;
+  font-size: 10px;
+  color: #48624f;
+}
+.card strong {
+  font-weight: 750;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.arrow {
+  width: 32px;
+  height: 42px;
+  background: #f1f2ea;
+  border-radius: 14px;
+  flex: none;
+}
+.hero {
+  top: 13%;
+  background: #315344e8;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 17px;
+  padding: 7px 16px;
+  border-radius: 16px;
+  box-shadow: 0 3px 8px #16290019;
+  white-space: nowrap;
+}
+.hero:after {
+  content: '';
+  border: 7px solid transparent;
+  border-top-color: #315344e8;
+  top: 100%;
+  position: absolute;
+  left: calc(50% - 7px);
+}
+.hero svg {
+  width: 16px;
+  height: 16px;
+}
+.actionBar {
+  bottom: 237px;
+  border-radius: 19px;
+  padding: 7px 11px;
+  max-width: 97vw;
+  white-space: nowrap;
+  font-size: 14px;
+}
+.actionBar button,
+.walkbar button,
+.row button,
+.pages button,
+dialog button {
+  padding: 9px 13px;
+  border-radius: 12px;
+}
+.actionBar button {
+  padding: 7px;
+}
+.actionBar .swatch {
+  border-radius: 50%;
+  height: 24px;
+  width: 24px;
+  border: 1px solid #0002;
+  padding: 0;
+}
+.swatch.active {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.swatches {
+  display: flex;
+  gap: 6px;
+}
+dialog {
+  padding: 25px;
+  border-radius: 26px;
+  width: min(455px, 94vw);
+  color: var(--ink);
+  max-height: 88dvh;
+  overflow: auto;
+}
+dialog::backdrop {
+  background: #20352263;
+  backdrop-filter: blur(5px);
+}
+h2 {
+  font-size: 25px;
+  margin: 0;
+  flex: 1;
+}
+.row {
+  justify-content: space-between;
+  gap: 11px;
+  margin: 10px 0;
+}
+dialog header.row {
+  margin: 0 0 17px;
+}
+dialog p {
+  line-height: 1.75;
+  font-size: 15px;
+  font-weight: 550;
+}
+dialog input {
+  width: 100%;
+  border-radius: 15px;
+  background: #f1f1e9;
+  padding: 14px;
+  user-select: text;
+  margin: 6px 0 14px;
+}
+dialog .wide {
+  width: 100%;
+  height: 46px;
+}
+.options,
+.map {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 7px;
+}
+.options button,
+.map button,
+dialog .soft {
+  background: #f0f3ea;
+  min-height: 43px;
+}
+.map {
+  grid-template-columns: repeat(5, 1fr);
+}
+.map button {
+  font-size: 13px;
+  min-width: 0;
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 6px;
+}
+.map small {
+  display: block;
+  font-size: 10px;
+}
+.walkbar {
+  bottom: 24px;
+  padding: 8px;
+  white-space: nowrap;
+}
+#toast {
+  position: fixed;
+  bottom: 32%;
+  pointer-events: none;
+  background: #234036ee;
+  color: white;
+  border-radius: 18px;
+  padding: 10px 18px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  text-align: center;
+}
+#toast.show {
+  opacity: 1;
+}
+.pad {
+  bottom: 110px;
+  left: 26px;
+  display: grid;
+  grid-template-columns: repeat(3, 42px);
+  gap: 5px;
+}
+.pad button {
+  height: 42px;
+  border-radius: 15px;
+}
+.pad button:first-child {
+  grid-column: 2;
+}
+.pad button:nth-child(2) {
+  grid-column: 1;
+}
+.pad button {
+  touch-action: none;
+}
+@media (max-width: 1100px) {
+  #dock {
+    width: calc(100% - 40px);
+  }
+  #dock nav button {
+    padding: 0 9px;
+  }
+  .cards {
+    gap: 7px;
+  }
+  #brand {
+    left: 14px;
+  }
+  .utilities {
+    right: 14px;
+  }
+  .modes button {
+    padding: 0 15px;
+  }
+  .left {
+    left: 14px;
+  }
+  .right {
+    right: 14px;
+  }
+  .card {
+    font-size: 13px;
+  }
+}
+@media (max-width: 850px), (max-height: 710px) {
+  #brand,
+  .modes,
+  .utilities {
+    top: 12px;
+    height: 48px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  #brand img {
+    width: 36px;
+    height: 36px;
+  }
+  #brand {
+    gap: 4px;
+    padding: 0 10px;
+  }
+  .utilities button {
+    width: 41px;
+    height: 41px;
+  }
+  .utilities {
+    gap: 6px;
+  }
+  .utilities .save {
+    display: none;
+  }
+  .modes button {
+    font-size: 16px;
+    height: 37px;
+    padding: 0 12px;
+  }
+  #dock {
+    padding: 10px;
+    bottom: 10px;
+    width: calc(100% - 24px);
+    border-radius: 21px;
+  }
+  #dock nav {
+    margin-bottom: 7px;
+  }
+  #dock nav button {
+    height: 32px;
+    font-size: 15px;
+    gap: 4px;
+    padding: 0 8px;
+  }
+  .tabs {
+    overflow: auto;
+    scrollbar-width: none;
+  }
+  .filters {
+    gap: 1px;
+  }
+  .card {
+    height: 87px;
+    border-radius: 12px;
+    font-size: 12px;
+  }
+  .art {
+    height: 58px;
+    width: 58px;
+  }
+  .actionBar {
+    bottom: 173px;
+    overflow-x: auto;
+    gap: 6px;
+  }
+  .hero {
+    font-size: 14px;
+    top: 14%;
+  }
+  .stack button {
+    width: 35px;
+    height: 36px;
+  }
+  .tools > .circle {
+    width: 47px;
+    height: 45px;
+  }
+}
+@media (max-width: 720px) {
+  #brand {
+    left: 9px;
+  }
+  #brand h1 {
+    display: none;
+  }
+  #brand .group {
+    border: 0;
+    padding: 0;
+    font-size: 12px;
+  }
+  .modes {
+    top: 69px;
+  }
+  .utilities {
+    right: 9px;
+  }
+  .hero {
+    top: 17%;
+  }
+  .filters .stylebtn {
+    max-width: 92px;
+    font-size: 12px !important;
+  }
+  .tools {
+    gap: 8px;
+    top: 43%;
+  }
+  .left {
+    left: 8px;
+  }
+  .right {
+    right: 8px;
+  }
+  .arrow {
+    width: 24px;
+  }
+  .cards {
+    gap: 4px;
+  }
+  .actionBar {
+    width: max-content;
+    max-width: 96vw;
+    flex-wrap: wrap;
+    justify-content: center;
+    font-size: 12px;
+  }
+  .actionBar .swatch {
+    width: 19px;
+    height: 19px;
+  }
+  .walkbar {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .walkbar button {
+    padding: 8px;
+  }
+  .pad {
+    left: 9px;
+    bottom: 93px;
+  }
+  .hero {
+    pointer-events: none;
+  }
+}
+@media (max-height: 560px) {
+  .hero {
+    display: none;
+  }
+  .stack button {
+    height: 28px;
+  }
+  .tools {
+    top: 41%;
+    gap: 5px;
+  }
+  #dock {
+    padding: 5px 9px;
+  }
+  .card {
+    height: 66px;
+  }
+  .art {
+    height: 42px;
+    width: 42px;
+  }
+  .actionBar {
+    bottom: 140px;
+  }
+  .tools > .circle {
+    height: 35px;
+  }
+}
+@media (max-width: 720px) {
+  #dock nav {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .filters {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .filters button:first-child {
+    margin-right: auto;
+  }
+  #dock nav .tabs button {
+    padding: 0 5px;
+    height: 28px;
+    font-size: 14px;
+  }
+  #dock nav svg {
+    width: 16px;
+    height: 16px;
+  }
+  .actionBar {
+    bottom: 205px;
+  }
+  .hero {
+    top: 18%;
+  }
+}
+@media (max-width: 370px) {
+  .tabs button svg {
+    display: none;
+  }
+}
+@media (max-height: 560px) and (max-width: 720px) {
+  .actionBar {
+    bottom: 165px;
+  }
+  .modes {
+    top: 9px;
+  }
+}
+.art.moreArt {
+  background-image: url(/collection.webp);
+  background-size: 1600% 1400%;
+}
+@media (min-width: 721px) and (max-width: 980px) {
+  #dock nav .tabs button {
+    padding: 0 6px;
+  }
+  #dock nav .tabs svg {
+    display: none;
+  }
+  #dock nav .filters button {
+    padding: 0 4px;
+  }
+}
+@media (max-width: 720px) {
+  #dock nav .filters .stylebtn:first-child {
+    margin-right: 3px;
+  }
+  #dock nav .filters {
+    justify-content: start;
+  }
+  #dock nav .filters button[title='검색'] {
+    margin-left: auto;
+  }
+  #dock nav .filters .stylebtn {
+    padding: 0 6px;
+  }
 }
