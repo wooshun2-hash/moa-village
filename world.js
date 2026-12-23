@@ -1,6 +1,16 @@
 import * as T from 'three'
-import { Model, pi, tree, flowers, bush, wood, white, dispose } from './shapes.js'
+import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
 import { plots } from './catalog.js'
+import {
+  roads,
+  riverX,
+  crossings,
+  roadWidth,
+  bankWidth,
+  deckHeight,
+  bridgeHeight,
+  clearOfStreets,
+} from './streets.js'
 import { houseModel } from './house.js'
 
 function path(m, x, z, endX, endZ, width, c = '#f4ce86', y = 0.005) {
@@ -19,12 +29,132 @@ function path(m, x, z, endX, endZ, width, c = '#f4ce86', y = 0.005) {
   )
   m.cyl(c, x, y, z, width, 0.018, width)
 }
+function commonGround() {
+  const m = new Model(289)
+  const sand = '#ffdc9b'
+  for (const { a, b, width } of roads) {
+    path(m, a.x, a.z, b.x, b.z, width, sand)
+    m.cyl(sand, b.x, 0.005, b.z, width, 0.018, width)
+    for (let i = 0; i < 19; i++) {
+      const t = m.rand(),
+        x = a.x + (b.x - a.x) * t,
+        z = a.z + (b.z - a.z) * t
+      if (Math.abs(x - riverX(z)) > bankWidth / 2)
+        m.ball(
+          i % 2 ? '#ffeabb' : '#efbd76',
+          x + m.rand() - 0.5,
+          0.023,
+          z + m.rand() - 0.5,
+          0.14 + m.rand() * 0.24,
+          0.025,
+          0.15,
+        )
+    }
+  }
+  for (let z = -45; z < 139; z += 0.55) {
+    const x = riverX(z),
+      next = riverX(z + 0.55)
+    path(m, x, z, next, z + 0.55, bankWidth, '#ffe3aa', 0.026)
+    path(m, x, z, next, z + 0.55, 2.76, '#5dcad4', 0.052)
+    if (crossings.some((c) => Math.abs(z - c.z) < 2.1)) continue
+    m.box('#aff2e3', x + m.rand() * 1.8 - 0.91, 0.071, z, 0.18 + m.rand() * 0.72, 0.016, 0.053)
+    if (m.rand() > 0.49) m.ball('#cbc8b5', x + (m.rand() > 0.5 ? 1.4 : -1.4), 0.15, z, 0.58, 0.54, 0.57)
+  }
+  for (const { x, z, angle, halfLength } of crossings) {
+    m.at(x, 0, z, angle, () => {
+      const rail = roadWidth / 2 - 0.07
+      const pitch = (2 * halfLength) / 17
+      for (let j = -8; j <= 8; j++) {
+        const at = j * pitch,
+          y = deckHeight(at, halfLength)
+        m.round(j % 2 ? '#d48645' : '#e19c5d', at, y - 0.078, 0, pitch - 0.009, 0.156, roadWidth)
+      }
+      for (const side of [-1, 1]) {
+        const edge = side * rail
+        for (let n = -2; n <= 2; n++) {
+          const at = (n * (halfLength - 0.15)) / 2
+          const y = deckHeight(at, halfLength)
+          m.round(wood, at, y + 0.34, edge, 0.18, 0.94, 0.18)
+          m.round('#f2b366', at, y + 0.82, edge, 0.22, 0.08, 0.22)
+          if (n === 2) continue
+          const dx = (halfLength - 0.15) / 2
+          const dy = deckHeight(at + dx, halfLength) - y
+          for (const h of [0.28, 0.68])
+            m.box(
+              wood,
+              at + dx / 2,
+              y + dy / 2 + h,
+              edge,
+              Math.hypot(dx, dy),
+              0.113,
+              0.125,
+              Math.atan2(dy, dx),
+            )
+        }
+      }
+    })
+  }
+  return m.group()
+}
+// Group the woods by area so a close camera can cull distant groves.
+function woodland() {
+  const forest = new T.Group()
+  const sectors = new Map()
+  function grove(x, z, seed) {
+    const key = Math.floor(x / 24) + ',' + Math.floor(z / 24)
+    if (!sectors.has(key)) sectors.set(key, new Model())
+    const m = sectors.get(key)
+    m.simple = true
+    const rand = (m.rand = random(seed))
+    m.at(x, 0, z, 0, () => {
+      const size = 4 + rand() * 5
+      const high = Math.max(0, Math.abs(x) - 52) * 0.19
+      const lift = Math.min(6, high) + 0.15
+      m.ball(seed % 3 ? '#88c956' : '#92cb48', 0, -0.14, 0, size * 2, lift * 2, size * 1.56)
+      for (let j = 0; j < 13; j++) {
+        const a = j * 2.4,
+          r = Math.sqrt(rand()) * 0.92
+        const u = Math.cos(a) * r * size,
+          v = Math.sin(a) * r * size * 0.78
+        if (!clearOfStreets(x + u, z + v, 2.1)) continue
+        const y = Math.max(0, lift * (0.82 - r * r * 0.62) - 0.21)
+        if (j % 4 === 1) bush(m, u, v, 1.5 + rand())
+        else
+          m.at(
+            u,
+            y,
+            v,
+            0,
+            () => tree(m, [2, 5, 1, 1, 2, 1, 3, 2, 1, 1][Math.floor(rand() * 10)]),
+            0.7 + rand() * 1.1,
+          )
+      }
+    })
+  }
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 15; i++) {
+      const z = i * 9 - 13
+      grove(side * (51 + 3 * Math.sin(i * 1.12 + side)), z, i + 100 + side * 25)
+      grove(side * (62 + 4 * Math.cos(i + side)), z + 4, i + 280 + side * 25)
+      grove(side * (76 + 4 * Math.sin(i + side)), z - 2, i + 390 + side * 25)
+      grove(side * (90 + 4 * Math.cos(i + side)), z + 3, i + 480 + side * 25)
+    }
+  }
+  for (let i = -4; i <= 4; i++) {
+    if (i === -1) continue
+    grove(i * 10, 109 + 2 * Math.cos(i), 630 + i)
+    grove(i * 10, -20 + 3 * Math.sin(i), 660 + i)
+  }
+  for (const m of sectors.values()) forest.add(m.group())
+  return forest
+}
 function terrain(index, simple) {
   const { x, z } = plots[index]
   const m = new Model(index + 74),
     rand = m.rand
   m.simple = true
   const road = '#ffdc9b'
+  const clear = (a, b, radius) => clearOfStreets(x + a, z + b, radius)
   if (index === 12) {
     m.cyl('#efcf93', 1, 0.03, 8.5, 12, 0.06, 6.4)
     m.cyl('#ffe8b8', 1, 0.06, 8.5, 11.55, 0.052, 6)
@@ -51,34 +181,25 @@ function terrain(index, simple) {
     for (let j = 0; j < (simple ? 10 : 24); j++) {
       const a = rand() * 18 - 9,
         b = -7 - rand() * 9
-      if (index === 2 && Math.abs(a) > 6.7) continue
+      if (!clear(a, b, 1.1)) continue
       m.at(a, 0, b, 0, () => tree(m, [1, 5, 1, 2, 3, 1][j % 6]), 0.72 + rand() * 0.72)
     }
   }
   for (let j = 0; j < 7; j++) {
     const a = rand() * 12 - 6,
       b = 9.5 + rand() * 1.2
-    bush(m, a, b, 0.69 + rand())
+    if (index !== 12 && clear(a, b, 0.96)) bush(m, a, b, 0.69 + rand())
   }
   for (let i = 0; i < (simple ? 30 : 125); i++) {
     const a = rand() * 17 - 8.5,
       b = rand() * 16 - 9
-    if ((Math.abs(a) < 3.3 && Math.abs(b) < 2.5) || Math.abs(a) < 0.98 || b > 5.4) continue
+    if ((Math.abs(a) < 3.3 && Math.abs(b) < 2.5) || Math.abs(a) < 0.98 || b > 5.4 || !clear(a, b, 0.36))
+      continue
     m.ball(i % 3 ? '#a0ce51' : '#abd45c', a, -0.036, b, 0.35 + rand() * 1.5, 0.09, 0.38 + rand() * 0.6)
     m.box('#7eb842', a, 0.085, b, 0.057, 0.17, 0.05, -0.3)
     m.box('#7eb842', a + 0.08, 0.07, b, 0.045, 0.135, 0.042, 0.4)
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
-  }
-  const next = index % 5 === 4 ? { x: x + 9, z } : plots[index + 1]
-  path(m, 0, 6.65, next.x - x, 6.65 + next.z - z, 2.58, road)
-  if (index % 5 === 0) path(m, -9, 6.65, 0, 6.65, 2.58, road)
-  if (index % 5 === 0 || index % 5 === 4 || index % 5 === 2) {
-    const sign = index % 5 === 0 ? -1 : 1
-    const prev = plots[index - 5] || { x, z: z - 18 }
-    const a = sign * 7.21
-    path(m, a, 7, a + sign * 1.2, -2, 2.1, road)
-    path(m, a + sign * 1.2, -2, a + prev.x - x, prev.z - z + 6.8, 2.1, road)
   }
   path(m, 0, 2.43, 0, 6.62, 1.69, road)
   for (let i = 0; i < 6; i++)
@@ -94,64 +215,32 @@ function terrain(index, simple) {
       0,
       rand() * 0.24 - 0.12,
     )
-  for (let i = 0; i < 24; i++) {
-    const a = rand() * 15,
-      b = 6.65 + ((next.z - z) * a) / 17 + (rand() - 0.5) * 2
-    m.ball(i % 2 ? '#ffeabb' : '#efbd76', a, 0.023, b, 0.14 + rand() * 0.34, 0.025, 0.19)
-  }
   for (let i = 0; i < 10; i++) {
     const a = -6.25 + rand() * 12.5,
       b = -4.6 - rand() * 1.35
+    if (!clear(a, b, 1.24) || !clear(a, b - 0.65, 1.48)) continue
     bush(m, a, b, 0.8 + rand() * 0.79)
     if (i % 2 === 1)
       m.at(a, 0, b - 0.65, 0, () => tree(m, [1, 2, 5, 1, 0, 3][i % 6]), 0.77 + rand() * 0.48)
   }
   for (let side of [-1, 1]) {
     for (let j = 0; j < 4; j++)
-      bush(m, side * (5.62 + rand() * 0.5), -3.2 + j * 1.84, 0.82 + rand() * 0.48)
+      if (clear(side * 5.9, -3.2 + j * 1.84, 1.04))
+        bush(m, side * (5.62 + rand() * 0.5), -3.2 + j * 1.84, 0.82 + rand() * 0.48)
     for (let j = 0; j < 3; j++)
-      if (index !== 2 || side > 0)
+      if ((index !== 2 || side > 0) && clear(side * (2.2 + j * 1.33), 4.97, 0.36))
         flowers(m, side * (2.2 + j * 1.33), 0, 4.97, 9, j % 2 ? '#ff9075' : '#ffca28', 0.197)
     for (let j = 0; j < 5; j++)
-      m.ball(
-        j % 2 ? '#b8bca2' : '#dddbb6',
-        side * (5.45 + rand() * 0.73),
-        0.15,
-        3.6 + rand(),
-        0.6,
-        0.49,
-        0.53,
-      )
-  }
-  // A winding stream on the west side of the central lane.
-  if (index % 5 === 2) {
-    const prev = plots[index - 5],
-      next = plots[index + 5]
-    const curve = (t) => {
-      const local = t - z
-      const target = local < 0 ? prev : next
-      const drift = target ? ((target.x - x) * local) / (target.z - z) : 0
-      return -8.1 + Math.sin(t * 0.35) * 0.87 + drift
-    }
-    const start = prev ? (prev.z - z) / 2 : -18
-    const end = next ? (next.z - z) / 2 : 18
-    for (let t = start; t < end; t += 0.6) {
-      const a = curve(z + t),
-        b = curve(z + t + 0.6)
-      path(m, a, t, b, t + 0.6, 3.2, '#ffe3aa', 0.026)
-      path(m, a, t, b, t + 0.6, 2.76, '#5dcad4', 0.052)
-      m.round('#aff2e3', a + rand() * 1.8 - 0.91, 0.071, t, 0.18 + rand() * 0.72, 0.016, 0.053)
-      if (!simple && t < 4.5 && rand() > 0.44) m.ball('#cbc8b5', a + 1.4, 0.15, t, 0.58, 0.54, 0.57)
-    }
-    const bridgeZ = 5.62
-    m.at(curve(z + bridgeZ), 0.15, bridgeZ, -0.1, () => {
-      for (let j = -5; j <= 5; j++)
-        m.round(j % 2 ? '#d48645' : '#e19c5d', j * 0.35, 0, 0, 0.335, 0.21, 2.37)
-      for (let k of [-1, 1]) {
-        m.box(wood, 0, 0.63, k * 1.12, 4, 0.14, 0.12)
-        for (let j = -1; j <= 1; j++) m.box(wood, j * 1.79, 0.37, k * 1.12, 0.19, 1, 0.19)
-      }
-    })
+      if (clear(side * 5.85, 4.1, 0.8))
+        m.ball(
+          j % 2 ? '#b8bca2' : '#dddbb6',
+          side * (5.45 + rand() * 0.73),
+          0.15,
+          3.6 + rand(),
+          0.6,
+          0.49,
+          0.53,
+        )
   }
   return m.group()
 }
@@ -182,7 +271,7 @@ export function world(canvas) {
   const scene = new T.Scene()
   scene.background = new T.Color('#ace1f9')
   scene.fog = new T.FogExp2('#fff9dd', 0.033)
-  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 115)
+  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 300)
   const perspective = new T.PerspectiveCamera(58, 1, 0.08, 82)
   let camera = ortho
   const lamp = new T.PointLight('#ffe6ad', 0, 6, 1.6)
@@ -197,13 +286,15 @@ export function world(canvas) {
   sun.shadow.radius = 1.55
   scene.add(new T.HemisphereLight('#fffaff', '#ffe2d4', 1.73), sun, sun.target)
   const ground = new T.Mesh(
-    new T.PlaneGeometry(200, 220),
+    new T.PlaneGeometry(540, 540),
     new T.MeshStandardMaterial({ color: '#9bd45c' }),
   )
   ground.rotation.x = -pi / 2
   ground.position.z = 44
   ground.receiveShadow = true
-  scene.add(ground)
+  const streets = commonGround()
+  const forest = woodland()
+  scene.add(ground, streets, forest)
   const nodes = new Map(),
     people = new Map()
   const grid = new T.GridHelper(12, 24, 0xffffff, 0xffffff)
@@ -228,11 +319,12 @@ export function world(canvas) {
   function refresh(state) {
     let changed = false
     const { mine, walk, inside, houses, cut, pos, preview } = state
+    streets.visible = forest.visible = inside === null
     const focus = walk ? pos : plots[mine]
     plots.forEach(({ x, z }, i) => {
       const dist = Math.hypot(focus.x - x, focus.z - z)
       const current = nodes.get(i)
-      if (dist > (state.aerial ? 44 : walk ? 27 : 19) || (!walk && z - focus.z > 10)) {
+      if (!state.aerial && (dist > (walk ? 27 : 19) || (!walk && z - focus.z > 10))) {
         if (current) {
           changed = true
           dispose(current.plot)
@@ -241,9 +333,11 @@ export function world(canvas) {
         }
         return
       }
-      const simple = dist > (state.aerial ? 23 : 12)
-      const node = current || { plot: terrain(i, simple) }
-      if (!current) {
+      const simple = state.aerial ? state.zoom < 0.55 || dist > 23 : dist > 12
+      const node = current || {}
+      if (!current || node.simple !== simple) {
+        if (current) dispose(node.plot)
+        node.plot = terrain(i, simple)
         scene.add(node.plot)
         node.plot.position.set(x, 0, z)
         nodes.set(i, node)
@@ -301,7 +395,7 @@ export function world(canvas) {
     if (walk && !state.aerial) {
       scene.fog.density = 0.042
       camera = perspective
-      camera.position.set(f.x, inside === null ? 1.65 : 1.45, f.z)
+      camera.position.set(f.x, inside === null ? 1.65 + bridgeHeight(f.x, f.z) : 1.45, f.z)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pitch, yaw, 0)
       camera.fov = Math.min(106, (aspect < 0.8 ? 94 : 68) / zoom)
@@ -325,14 +419,23 @@ export function world(canvas) {
       const aim = new T.Vector3(f.x, cut ? 0.76 : 1.95, f.z + 0.42)
       camera.position
         .copy(aim)
-        .add(new T.Vector3().setFromSphericalCoords(39, cut ? 0.64 : pi / 2 - pitch, yaw))
+        .add(
+          new T.Vector3().setFromSphericalCoords(
+            state.aerial ? 135 : 39,
+            cut ? 0.64 : pi / 2 - pitch,
+            yaw,
+          ),
+        )
       camera.lookAt(aim)
     }
+    const wide = state.aerial && zoom < 0.7
+    const target = wide ? new T.Vector3(0, 0, 45) : new T.Vector3(f.x, 0, f.z)
+    const range = wide ? 76 : state.aerial ? 34 : 13
     if (
-      sun.target.position.distanceTo(new T.Vector3(f.x, 0, f.z)) > 3 ||
+      sun.shadow.camera.right !== range ||
+      sun.target.position.distanceTo(target) > 3 ||
       renderer.shadowMap.needsUpdate
     ) {
-      const range = state.aerial ? 34 : 13
       Object.assign(sun.shadow.camera, {
         left: -range,
         right: range,
@@ -341,9 +444,10 @@ export function world(canvas) {
         far: range * 6,
       })
       sun.shadow.camera.updateProjectionMatrix()
-      sun.target.position.set(f.x, 0, f.z)
+      sun.target.position.copy(target)
       sun.position.set(f.x - 9, 17, f.z + 8)
-      if (state.aerial) sun.position.set(f.x - 22, 41, f.z + 20)
+      if (state.aerial)
+        sun.position.copy(target).add(new T.Vector3(-22, 41, 20).multiplyScalar(wide ? 3 : 1))
       renderer.shadowMap.needsUpdate = true
     }
     renderer.render(scene, camera)
@@ -377,7 +481,7 @@ export function world(canvas) {
       }
       const g = people.get(id)
       g.rotation.y = Math.atan2(p.x - g.position.x, p.z - g.position.z)
-      g.position.set(p.x, 0.12, p.z)
+      g.position.set(p.x, Math.max(0.12, bridgeHeight(p.x, p.z)), p.z)
     }
     dirty = true
   }

@@ -208,17 +208,22 @@ function titleFor(i) {
   if (names[i]) return names[i] + '의 집'
   return code ? '빈집' : styles[s.houses[i].wall] + ' 집'
 }
-function overview() {
+function mapZoom() {
+  const aspect = innerWidth / innerHeight
+  return Math.max(33, 40 / aspect) / Math.max(124, 108 / aspect)
+}
+function overview(full = false) {
   reset()
   s.walk = true
   s.aerial = true
   s.inside = null
   s.cut = false
   walkingTo = null
-  s.zoom = 1
-  s.pitch = 0.77
-  s.yaw = 0.24
-  s.pos = { x: 0, z: 10 }
+  s.fullMap = full
+  s.zoom = full ? mapZoom() : 1
+  s.pitch = full ? 1.04 : 0.77
+  s.yaw = full ? 0 : 0.24
+  s.pos = full ? { x: 0, z: 46 } : { x: 0, z: 10 }
   render()
 }
 function visit(i) {
@@ -446,7 +451,7 @@ function render() {
   const label =
     '<div class="hero">' +
     svg(MapPin) +
-    safe(s.aerial ? '마을 전경' : s.walk ? titleFor(near) : s.cut ? '집 안' : titleFor(s.mine)) +
+    safe(s.walk ? titleFor(near) : s.cut ? '집 안' : titleFor(s.mine)) +
     '</div>'
   const left =
     '<div class="tools left">' +
@@ -473,6 +478,7 @@ function render() {
   const walkbar = s.aerial
     ? '<div class="walkbar float">' +
       button('map', MapIcon, '마을 지도') +
+      button('fit', Scan, '전체 보기') +
       button('visit', House, '내 집으로', '내 집으로', 'primary') +
       '</div>'
     : '<div class="walkbar float">' +
@@ -495,7 +501,12 @@ function render() {
         .join('') +
       '</div>'
   $('main').innerHTML =
-    brand + mode + utils + label + right + (s.walk ? walkbar : left + dock() + actions())
+    brand +
+    mode +
+    utils +
+    (s.aerial ? '' : label) +
+    right +
+    (s.walk ? walkbar : left + dock() + actions())
   if (variant || query || favorites || room >= 0 || tab > 0)
     $('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   update()
@@ -686,9 +697,12 @@ function action(id, arg) {
     case 'map':
       mapView()
       break
+    case 'fit':
+      overview(true)
+      break
     case 'overview':
       dialog.close()
-      overview()
+      overview(true)
       break
     case 'visit':
       visit(s.mine)
@@ -780,8 +794,13 @@ function action(id, arg) {
     }
     case 'in':
     case 'out':
-      s.zoom = Math.min(2.3, Math.max(0.68, s.zoom * (id === 'in' ? 1.16 : 1 / 1.16)))
-      game.draw(s)
+      s.fullMap = false
+      s.zoom = Math.min(
+        2.3,
+        Math.max(s.aerial ? mapZoom() : 0.68, s.zoom * (id === 'in' ? 1.16 : 1 / 1.16)),
+      )
+      if (s.aerial) update()
+      else game.draw(s)
       break
     case 'ccw':
     case 'cw':
@@ -1011,7 +1030,15 @@ function tap(e) {
 }
 canvas.onpointerdown = (e) => {
   canvas.setPointerCapture(e.pointerId)
-  drag = { x: e.clientX, y: e.clientY, start: localPoint(e), pitch: s.pitch, yaw: s.yaw, moved: false }
+  drag = {
+    anchor: s.aerial ? game.point(e.clientX, e.clientY, 0) : null,
+    x: e.clientX,
+    y: e.clientY,
+    start: localPoint(e),
+    pitch: s.pitch,
+    yaw: s.yaw,
+    moved: false,
+  }
   walkingTo = null
 }
 canvas.onpointermove = (e) => {
@@ -1020,6 +1047,16 @@ canvas.onpointermove = (e) => {
     dy = e.clientY - drag.y
   if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return
   drag.moved = true
+  if (s.aerial && drag.anchor) {
+    const cursor = game.point(e.clientX, e.clientY, 0)
+    if (!cursor) return
+    s.pos = {
+      x: Math.max(-42, Math.min(42, s.pos.x + drag.anchor.x - cursor.x)),
+      z: Math.max(-3, Math.min(101, s.pos.z + drag.anchor.z - cursor.z)),
+    }
+    game.draw(s)
+    return
+  }
   if (tool === 'footprint') {
     const b = localPoint(e)
     const width = Math.max(4, Math.min(9, 2 * Math.abs(b.x)))
@@ -1060,6 +1097,7 @@ canvas.onpointerup = (e) => {
   if (!drag) return
   if ((tool === 'wall' || tool === 'footprint') && s.preview) change(s.preview)
   else if (!drag.moved) tap(e)
+  else if (s.aerial) update()
   drag = null
 }
 canvas.onpointercancel = () => {
@@ -1101,6 +1139,7 @@ onkeydown = (e) => {
 onkeyup = (e) => activeKeys.delete(e.key.toLowerCase())
 onresize = () => {
   game.resize()
+  if (s.aerial && s.fullMap) s.zoom = mapZoom()
   render()
 }
 let last = 0,
@@ -1170,7 +1209,7 @@ function step(now) {
       near = next
       render()
     }
-    if (x < -43 || x > 43 || z < -6 || z > 99) {
+    if (x < -46 || x > 46 || z < -6 || z > 101) {
       walkingTo = null
       return
     }
@@ -1295,6 +1334,7 @@ function connect(roomCode, name) {
 }
 if (demo && route.get('view') === 'inside') s.cut = true
 if (demo && route.get('view') === 'village') overview()
+else if (demo && route.get('view') === 'map') overview(true)
 else if (demo && route.get('view') === 'walk') visit(home)
 else if (demo && route.get('view') === 'visit') {
   near = home
