@@ -317,15 +317,15 @@ const moods = {
     exposure: 1,
   },
   dusk: {
-    sun: ['#ff9d5c', 3],
-    fill: ['#ffc7bd', '#9a7a7c', 1.2],
+    sun: ['#ffb07a', 2.7],
+    fill: ['#ffd9d0', '#a98d8c', 1.6],
     sky: ['#5f78c6', '#ffc79b'],
     dir: [-0.72, 0.46, 0.5],
     exposure: 1.02,
   },
   night: {
     sun: ['#a9c2ff', 0.95],
-    fill: ['#6f8fdc', '#2b3654', 1.05],
+    fill: ['#7f9ce6', '#38456b', 1.35],
     sky: ['#0b1740', '#2f4f86'],
     dir: [-0.4, 0.8, 0.45],
     exposure: 1.12,
@@ -400,7 +400,8 @@ export function world(canvas) {
   // 'auto' starts with everything and steps down if frames come slowly.
   function setEffects(choice) {
     fixed = choice !== 'auto'
-    setTier(choice === 'low' ? 0 : 2)
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
+    setTier(choice === 'low' || (!fixed && calm) ? 0 : 2)
   }
   const streets = commonGround()
   const forest = woodland()
@@ -543,7 +544,9 @@ export function world(canvas) {
     if (changed) invalidate()
   }
   // Doors and gates open for the walker and shut behind them.
+  // Tells whether one has just begun to move, for the sound of it.
   function doors(walker, seconds, inside, opens) {
+    let moved = false
     for (const [i, node] of nodes) {
       if (!node.leaves?.length || (inside !== null && inside !== i)) continue
       for (const leaf of node.leaves) {
@@ -562,6 +565,9 @@ export function world(canvas) {
           leaf.swing = Math.abs(leaf.swing) * away * Math.sign(leaf.width)
         }
         const target = open ? leaf.swing : 0
+        if (leaf.angle !== null && leaf.target !== undefined && leaf.target !== target)
+          moved ||= Math.hypot(walker.x - X, walker.z - Z) < 4
+        leaf.target = target
         if (leaf.angle === target) continue
         const angle = leaf.angle ?? target
         const next = angle + (target - angle) * Math.min(1, seconds * 9)
@@ -569,6 +575,82 @@ export function world(canvas) {
         leaf.group.rotation.y = leaf.angle
         if (leaf.angle === target) renderer.shadowMap.needsUpdate = true
         dirty = true
+      }
+    }
+    return moved
+  }
+  // A thing set down squashes, stretches and settles in a puff of dust.
+  const settling = new Set()
+  const spring = (t) => 1 - Math.exp(-7 * t) * Math.cos(15 * t)
+  function pop(id, index, at) {
+    const node = nodes.get(id)
+    if (!node?.building || !tier) return
+    const home = new T.Matrix4().makeTranslation(at.x, at.y, at.z),
+      back = home.clone().invert(),
+      parts = []
+    for (const mesh of node.building.children)
+      mesh.userData.picks?.forEach((pick, i) => {
+        if (pick !== index) return
+        const rest = new T.Matrix4()
+        mesh.getMatrixAt(i, rest)
+        parts.push({ mesh, i, rest })
+      })
+    if (!parts.length) return
+    settling.add({ building: node.building, node, parts, home, back, age: 0 })
+    puff(plots[id].x + at.x, at.y + 0.08, plots[id].z + at.z, at.size ?? 0.8)
+  }
+  // The whole house takes the change with a bounce.
+  function bounce(id) {
+    const node = nodes.get(id)
+    if (!node?.building || !tier) return
+    settling.add({ building: node.building, node, age: 0 })
+    const w = 3.4
+    for (const [x, z] of [
+      [-w, 2.4],
+      [w, 2.4],
+      [0, 2.8],
+    ])
+      puff(plots[id].x + x, 0.2, plots[id].z + z, 1.1)
+  }
+  function puff(x, y, z, size) {
+    const root = new T.Group()
+    root.position.set(x, y, z)
+    const clouds = Array.from({ length: 9 }, (_, i) => {
+      const m = new Model()
+      m.shape('soft', i % 2 ? '#fff6e2' : '#f1e3c6', 0, 0, 0, 0.3, 0.3, 0.3)
+      const g = m.group()
+      g.children[0].castShadow = false
+      root.add(g)
+      const a = (i / 9) * pi * 2 + i
+      return { g, x: Math.cos(a) * size, z: Math.sin(a) * size, big: 0.7 + (i % 3) * 0.3 }
+    })
+    scene.add(root)
+    openings.add({ root, clouds, age: 0 })
+  }
+  const squash = new T.Matrix4(),
+    whole = new T.Matrix4()
+  function settle(seconds) {
+    for (const s of settling) {
+      s.age += seconds
+      const done = s.age > 0.75 || s.node.building !== s.building
+      const k = done ? 1 : spring(s.age),
+        wide = 1 + (1 - k) * 0.35
+      dirty = true
+      if (done) {
+        settling.delete(s)
+        renderer.shadowMap.needsUpdate = true
+      }
+      if (s.node.building !== s.building) continue
+      if (!s.parts) {
+        const y = done ? 1 : 1 - Math.exp(-6 * s.age) * Math.cos(17 * s.age) * 0.09
+        s.building.scale.set(2 - y, y, 2 - y)
+        continue
+      }
+      squash.makeScale(wide, Math.max(0.05, k), wide)
+      whole.copy(s.home).multiply(squash).multiply(s.back)
+      for (const { mesh, i, rest } of s.parts) {
+        mesh.setMatrixAt(i, done ? rest : squash.copy(whole).multiply(rest))
+        mesh.instanceMatrix.needsUpdate = true
       }
     }
   }
@@ -621,10 +703,24 @@ export function world(canvas) {
       owed = 0
       timed = { frames: 0, seconds: 0 }
     }
+    settle(seconds)
     for (const o of openings) {
       o.age += seconds
       const t = o.age
       dirty = true
+      if (o.clouds) {
+        const k = t / 0.7
+        if (k >= 1) {
+          dispose(o.root)
+          openings.delete(o)
+        }
+        for (const c of o.clouds) {
+          const out = 1 - (1 - Math.min(1, k)) ** 3
+          c.g.position.set(c.x * out, 0.35 * k, c.z * out)
+          c.g.scale.setScalar(Math.max(0.001, c.big * Math.sin(pi * Math.min(1, 0.25 + k * 0.75))))
+        }
+        continue
+      }
       if (t > 3.4) {
         dispose(o.root)
         openings.delete(o)
@@ -682,6 +778,7 @@ export function world(canvas) {
     const f = walk ? pos : plots[mine]
     const key = [
       state.showcase,
+      state.title,
       state.aerial,
       yaw,
       pitch,
@@ -711,7 +808,25 @@ export function world(canvas) {
       setFill()
     }
     air.outdoors.value = Number(outside)
-    if (walk && !state.aerial && !state.showcase) {
+    if (state.title) {
+      // The title drifts above the street, with the best houses clear of the writing on the left.
+      scene.fog.density = 0.0085
+      shown = glide = null
+      eye = { x: Infinity, z: 0, walked: 0 }
+      camera = perspective
+      const t = air.time.value * 0.05,
+        c = plots[7],
+        turn = 0.36 + 0.22 * Math.sin(t)
+      camera.fov = aspect < 1 ? 64 : 47
+      camera.position.set(
+        c.x + 16.5 * Math.sin(turn),
+        7.4 + 0.8 * Math.sin(t * 1.3),
+        c.z + 4 + 16.5 * Math.cos(turn),
+      )
+      const side = aspect < 1 ? 0 : 5
+      camera.lookAt(c.x - side * Math.cos(turn), 2.7, c.z + 2 + side * Math.sin(turn))
+      camera.updateProjectionMatrix()
+    } else if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = outside ? 0.021 : 0
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
       if (moved > 3 || eye.inside !== inside) fade()
@@ -772,7 +887,7 @@ export function world(canvas) {
     }
     nature.show({
       outside,
-      grass: state.aerial ? 0 : [0, 0.4, 1][tier],
+      grass: state.aerial && !state.title ? 0 : [0, 0.4, 1][tier],
       view: camera.position,
       focus: f,
       ortho: camera === ortho,
@@ -850,6 +965,8 @@ export function world(canvas) {
     doors,
     unwrap,
     animate,
+    pop,
+    bounce,
     setMood,
     setEffects,
     solids,

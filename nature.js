@@ -2,10 +2,10 @@
 import * as T from 'three'
 import { plots } from './catalog.js'
 import { roads, riverX, bankWidth } from './streets.js'
-import { air, noise, patch, river } from './look.js'
+import { air, heavens, noise, patch, river } from './look.js'
 
 // The part of the world whose ground is drawn from maps: metres from its corner.
-const area = { x: -60, z: -30, w: 120, d: 156 }
+const area = { x: -60, z: -110, w: 120, d: 310 }
 const place = { value: new T.Vector4(area.x, area.z, area.w, area.d) }
 
 function trodden() {
@@ -32,7 +32,7 @@ function trodden() {
     }
     g.lineWidth = bankWidth + spread
     g.beginPath()
-    for (let z = -45; z < 139; z += 0.5) g.lineTo(riverX(z), z)
+    for (let z = -110; z < 200; z += 0.5) g.lineTo(riverX(z), z)
     g.stroke()
     g.fillStyle = g.strokeStyle
     g.beginPath()
@@ -84,7 +84,7 @@ export function createNature(scene) {
     return [riverX(z) + across[k] * s, z - across[k] * lean * s]
   }
   const uv = []
-  for (let z = -45; z < 139; z += 0.5) {
+  for (let z = -110; z < 200; z += 0.5) {
     const [a, b] = [spot(z, 0), spot(z, 1)],
       [c, d] = [spot(z + 0.5, 0), spot(z + 0.5, 1)]
     for (const [[x, y], k] of [
@@ -193,22 +193,8 @@ export function createNature(scene) {
       fragmentShader:
         'varying vec3 dir;uniform float time,night;uniform vec3 sunDir,sunColor,zenith,horizon;' +
         noise +
-        `void main(){vec3 d=normalize(dir);float h=max(0.,d.y);
-        vec3 c=mix(horizon,zenith,pow(h,.55));
-        float s=max(0.,dot(d,normalize(sunDir*vec3(1.,.62,1.))));
-        c+=sunColor*(.32*pow(s,9.)+.5*pow(s,90.))*(1.-.8*night);
-        c=mix(c,vec3(1.,.97,.85),smoothstep(.9975,.9984,s));
-        vec2 p=d.xz/(d.y+.16);float n=fbm(p*1.25+time*vec2(.009,.004)),m=fbm(p*1.25+vec2(.05,.09)+time*vec2(.009,.004));
-        float cover=smoothstep(.5,.68,n)*smoothstep(.02,.16,d.y);
-        vec3 puff=mix(vec3(1.),horizon*.82,smoothstep(-.02,.14,m-n+.05));
-        c=mix(c,mix(puff,zenith*1.6+.05,night*.85),cover*.92);
-        vec2 q=d.xz/(abs(d.y)+.4)*46.;float star=step(.985,hash(floor(q)))*smoothstep(.32,.05,length(fract(q)-.5));
-        c+=star*night*(1.-cover)*smoothstep(.05,.3,d.y)*(.6+.4*sin(time*2.+hash(floor(q))*40.));
-        float a=atan(d.x,d.z);
-        float far=.075+.06*noise(vec2(a*3.,1.))+.025*noise(vec2(a*11.,4.));
-        float close=.035+.045*noise(vec2(a*5.+9.,2.))+.012*noise(vec2(a*23.,7.));
-        c=mix(c,mix(horizon,zenith*.8+vec3(.02,.08,.06),.42),smoothstep(far+.004,far-.004,d.y));
-        c=mix(c,mix(horizon,vec3(.27,.5,.36)*(1.-.75*night),.5),smoothstep(close+.004,close-.004,d.y));
+        heavens +
+        `void main(){vec3 c=heavens(normalize(dir));
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

@@ -1,6 +1,6 @@
 import { surface } from './surfaces.js'
 import * as T from 'three'
-import { crown, foliage, glazing, grove, lampGlass, painted, pond, pool } from './look.js'
+import { foliage, glazing, grove, lampGlass, painted, pond, pool } from './look.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const geometries = {
@@ -21,7 +21,7 @@ Object.assign(geometries, foliage, {
   pool: geometries.box,
 })
 const material = painted(new T.MeshStandardMaterial({ roughness: 1, flatShading: true }))
-const special = { glass: glazing, lamp: lampGlass, water: pond, pool, crown, grove, fir: grove }
+const special = { glass: glazing, lamp: lampGlass, water: pond, pool, crown: grove, grove, fir: grove }
 const shadeCanvas = document.createElement('canvas')
 shadeCanvas.width = shadeCanvas.height = 64
 const ctx = shadeCanvas.getContext('2d')
