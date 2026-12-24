@@ -1598,6 +1598,18 @@ onkeydown = (e) => {
   }
 }
 onkeyup = (e) => activeKeys.delete(e.key.toLowerCase())
+// Phones play sideways. Browsers that can hold the screen that way get a button for it; iPhones cannot.
+const turn = $('#turn button')
+turn.hidden = !document.fullscreenEnabled || !screen.orientation?.lock
+turn.onclick = async () => {
+  try {
+    await document.documentElement.requestFullscreen()
+    await screen.orientation.lock('landscape')
+  } catch {
+    turn.hidden = true
+    if (document.fullscreenElement) document.exitFullscreen()
+  }
+}
 onresize = () => {
   game.resize()
   if (s.aerial && s.fullMap) s.zoom = mapZoom()

@@ -1133,3 +1133,219 @@ button.pin.on {
     gap: 0;
   }
 }
+
+#turn {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+  main,
+  dialog,
+  dialog::backdrop,
+  #toast {
+    visibility: hidden;
+  }
+  #turn {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    gap: 14px;
+    position: fixed;
+    inset: 0;
+    padding: 24px;
+    background: #a6d975;
+    text-align: center;
+    word-break: keep-all;
+  }
+  #turn h2,
+  #turn p {
+    margin: 0;
+  }
+  #turn p {
+    line-height: 1.7;
+  }
+  #turn i {
+    width: 62px;
+    height: 108px;
+    margin: 20px;
+    border: 6px solid var(--ink);
+    border-radius: 14px;
+    background: var(--paper);
+    animation: turn 2.4s ease-in-out infinite;
+  }
+  #turn button:not([hidden]) {
+    padding: 13px 22px;
+    border-radius: 16px;
+    background: var(--green);
+    color: white;
+  }
+  #turn button[hidden] {
+    display: none;
+  }
+}
+@keyframes turn {
+  0%,
+  25% {
+    transform: none;
+  }
+  60%,
+  100% {
+    transform: rotate(-90deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #turn i {
+    animation: none;
+    transform: rotate(-90deg);
+  }
+}
+/* A phone on its side: little height, so controls spread sideways instead of stacking. */
+@media (max-height: 480px) {
+  #brand,
+  .modes,
+  .utilities {
+    top: 8px;
+    height: 42px;
+  }
+  .modes button {
+    height: 34px;
+  }
+  .utilities button {
+    width: 38px;
+    height: 38px;
+  }
+  .tools {
+    top: 58px;
+    flex-direction: row;
+    align-items: flex-start;
+    transform: none;
+  }
+  .right {
+    flex-direction: row-reverse;
+  }
+  .stack button {
+    width: 36px;
+    height: 30px;
+  }
+  .actionBar {
+    bottom: 126px;
+  }
+  #dock.design ~ .actionBar {
+    bottom: 156px;
+  }
+  .levels {
+    top: 56px;
+  }
+  #dock {
+    bottom: 8px;
+  }
+  #dock nav {
+    margin-bottom: 5px;
+  }
+  .walkbar {
+    bottom: 10px;
+    padding: 5px;
+  }
+  .pad {
+    bottom: 12px;
+    left: 14px;
+  }
+  button.pin {
+    width: 30px;
+    height: 30px;
+  }
+  button.pin svg {
+    width: 17px;
+  }
+  .claim {
+    left: auto;
+    right: 12px;
+    bottom: 12px;
+    width: min(215px, 30vw);
+    flex-direction: column;
+    transform: none;
+    white-space: normal;
+    word-break: keep-all;
+    text-align: center;
+    font-size: 14px;
+  }
+  .front {
+    display: grid;
+    grid-template-columns: auto minmax(280px, 340px);
+    align-content: center;
+    gap: 10px 48px;
+    padding: 10px 20px;
+    background: radial-gradient(#fffdf5f2 25%, #fffdf500 78%);
+  }
+  .front .title img {
+    width: 84px;
+  }
+  .front .doors {
+    grid-area: 1 / 2 / 3 / 3;
+    align-self: center;
+    gap: 8px;
+    padding: 12px;
+  }
+  .front .doors button {
+    min-height: 46px;
+  }
+  .front .samples {
+    justify-content: center;
+    align-self: start;
+  }
+  dialog {
+    max-height: 95dvh;
+    padding: 14px 20px;
+  }
+}
+@media (max-height: 480px) and (max-width: 720px) {
+  /* The bar for the chosen item reaches this corner. */
+  main:has(.actionBar) .left .stack:nth-child(2) button:last-child {
+    display: none;
+  }
+  #dock nav {
+    flex-wrap: nowrap;
+    gap: 0;
+  }
+  .tabs,
+  .filters {
+    width: auto;
+  }
+  #dock nav .tabs button svg {
+    display: none;
+  }
+  #dock nav .tabs button {
+    padding: 0 6px;
+  }
+  #dock nav .filters button[title='검색'] {
+    margin-left: 0;
+  }
+  .front {
+    grid-template-columns: auto minmax(0, 300px);
+    justify-content: center;
+    column-gap: 20px;
+  }
+  .front .samples button {
+    padding: 8px 9px;
+    font-size: 12px;
+  }
+}
+@media (max-height: 480px) and (max-width: 640px) {
+  .pad {
+    bottom: 72px;
+  }
+  .levels button {
+    padding: 6px;
+  }
+  .levels button svg {
+    display: none;
+  }
+  button.pin {
+    width: 27px;
+    height: 27px;
+  }
+  .claim {
+    width: 150px;
+    padding: 10px;
+    font-size: 13px;
+  }
+}
