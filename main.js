@@ -146,7 +146,6 @@ const s = {
 }
 const own = () => s.houses[s.mine]
 let names = {},
-  peers = {},
   code = '',
   nickname = '',
   recovery = '',
@@ -292,7 +291,6 @@ function changeMode(walk) {
   activeKeys.clear()
   if (walk) visit(s.mine)
   else {
-    if (online) send({ type: 'move', x: plots[s.mine].x, z: plots[s.mine].z + 3.5 })
     render()
   }
 }
@@ -348,7 +346,6 @@ function visit(i) {
   s.pitch = 0.117
   s.zoom = 1
   walkingTo = null
-  sendPosition()
   render()
 }
 function goToFloor(i, level) {
@@ -362,7 +359,6 @@ function goToFloor(i, level) {
   s.pitch = -0.16
   s.zoom = 0.85
   walkingTo = null
-  sendPosition()
   render()
 }
 function enter() {
@@ -384,7 +380,6 @@ function enter() {
   s.pitch = -0.21
   s.zoom = 0.85
   walkingTo = null
-  sendPosition()
   render()
 }
 const canVisit = (i) => !!s.houses[i] && (!!teacher || i === s.mine || s.houses[i].open)
@@ -1085,7 +1080,6 @@ function action(id, arg) {
       s.pos = { x: plots[12].x + 1, z: plots[12].z + 5.4 }
       s.yaw = Math.PI - 0.3
       s.pitch = -0.21
-      sendPosition()
       render()
       break
     case 'plot':
@@ -1610,13 +1604,12 @@ onresize = () => {
   render()
 }
 let last = 0,
-  refreshAt = { x: 0, z: 0 },
-  lastSend = 0
+  refreshAt = { x: 0, z: 0 }
 function step(now) {
   requestAnimationFrame(step)
   if (s.walk && !s.aerial && !s.showcase)
     game.doors(
-      [{ ...s.pos, level: s.inside === null ? 0 : s.level }, ...Object.values(peers)],
+      { ...s.pos, level: s.inside === null ? 0 : s.level },
       Math.min(0.1, (now - last) / 1000),
       s.inside,
       canVisit,
@@ -1738,17 +1731,10 @@ function stepTo(x, z) {
     game.refresh(s)
   }
   game.draw(s)
-  if (performance.now() - lastSend > 105) {
-    sendPosition()
-    lastSend = performance.now()
-  }
   return true
 }
 function send(data) {
   if (socket?.readyState === 1) socket.send(JSON.stringify(data))
-}
-function sendPosition() {
-  if (online) send({ type: 'move', ...s.pos, level: s.inside !== null ? s.level : 0 })
 }
 // Each child on a shared device has their own key and unsaved house, stored by nickname.
 const seat = (kind, roomCode, name) => kind + ':' + roomCode + (name ? ':' + name : '')
@@ -1809,9 +1795,7 @@ function disconnect() {
 }
 function showFront() {
   disconnect()
-  for (const key of Object.keys(peers)) game.person(+key, null)
   names = {}
-  peers = {}
   history = []
   future = []
   code = nickname = teacher = ''
@@ -1827,9 +1811,7 @@ function showFront() {
 }
 // Fill the village with what the room sent. A plot without an owner is an empty lot.
 function settle(data) {
-  for (const key of Object.keys(peers)) game.person(+key, null)
   names = {}
-  peers = {}
   s.houses = plots.map(() => null)
   s.gifts = {}
   for (const p of data.plots) {
@@ -1837,11 +1819,6 @@ function settle(data) {
     s.houses[p.id] = p.house ?? null
     s.gifts[p.id] = p.gift
   }
-  for (const p of data.others ?? [])
-    if (p.x !== undefined) {
-      peers[p.id] = p
-      game.person(p.id, p)
-    }
 }
 let deskTimer
 // Joins and saves both arrive as updates, so gather them before asking for the list again.
@@ -1914,7 +1891,6 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       if (again) {
         if (s.inside !== null && !canVisit(s.inside)) visit(s.inside)
         else render()
-        sendPosition()
         return
       }
       history = []
@@ -1938,13 +1914,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
       else lobby.classroom({ ...desk, code, link: location.origin + '/?room=' + code, list: members })
-    } else if (type === 'move') {
-      peers[id] = data
-      game.person(id, data)
     } else if (type === 'left') {
-      delete peers[id]
-      game.person(id, null)
-      game.draw(s)
       refreshDesk()
     } else if (type === 'update' || type === 'cleared') {
       const before = markup()
@@ -1961,8 +1931,6 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         }
       } else {
         delete names[id]
-        delete peers[id]
-        game.person(id, null)
         s.houses[id] = null
         s.gifts[id] = false
       }

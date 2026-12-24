@@ -254,25 +254,6 @@ function terrain(index, simple, frontX, frontZ) {
   g.userData.solids = footprint(m.parts)
   return g
 }
-function player(id) {
-  const m = new Model()
-  const coat = ['#fa7959', '#5c9fe2', '#ffba31', '#dc88be', '#20b198'][id % 5]
-  m.shadow(0, 0, 0, 1, 0.77)
-  for (let s of [-1, 1]) {
-    m.round('#434c56', 0.117 * s, 0.13, 0, 0.17, 0.26, 0.2)
-    m.round(wood, 0.117 * s, 0.082, 0.046, 0.205, 0.14, 0.28)
-    m.ball('#ffcc9c', s * 0.244, 0.37, 0.01, 0.17, 0.32, 0.18)
-    m.ball(coat, s * 0.244, 0.49, 0.01, 0.19, 0.23, 0.21)
-  }
-  m.shape('pot', coat, 0, 0.42, 0, 0.41, 0.44, 0.45, 0, pi)
-  m.round('#ffce9e', 0, 0.88, 0, 0.65, 0.6, 0.6)
-  for (let s of [-1, 1]) m.ball('#422e2a', 0.135 * s, 0.89, 0.299, 0.069, 0.1, 0.067)
-  m.round('#623723', 0, 1.12, -0.05, 0.71, 0.29, 0.65)
-  m.round('#623723', 0, 0.92, -0.22, 0.71, 0.49, 0.27)
-  m.cyl(coat, 0, 1.23, 0, 0.86, 0.09, 0.86)
-  m.shape('soft', coat, 0, 1.27, 0, 0.66, 0.41, 0.66)
-  return m.group()
-}
 // A staked-out patch of ground with a sign, waiting for its first resident.
 function emptyLot(m) {
   m.box('#c9b06f', 0, 0.02, 0, 6.2, 0.04, 4.7)
@@ -361,8 +342,7 @@ export function world(canvas) {
   const streets = commonGround()
   const forest = woodland()
   scene.add(ground, streets, forest)
-  const nodes = new Map(),
-    people = new Map()
+  const nodes = new Map()
   const grid = new T.GridHelper(12, 24, 0xffffff, 0xffffff)
   grid.position.y = 0.15
   grid.material.transparent = true
@@ -486,8 +466,8 @@ export function world(canvas) {
     )
     if (changed) invalidate()
   }
-  // Doors and gates open for whoever comes close and shut behind them.
-  function doors(walkers, seconds, inside, opens) {
+  // Doors and gates open for the walker and shut behind them.
+  function doors(walker, seconds, inside, opens) {
     for (const [i, node] of nodes) {
       if (!node.leaves?.length || (inside !== null && inside !== i)) continue
       for (const leaf of node.leaves) {
@@ -495,16 +475,17 @@ export function world(canvas) {
           Z = plots[i].z + leaf.center.z,
           level = Math.floor(leaf.center.y / storey + 0.01)
         const reach = leaf.front ? 2.3 : 1.5
-        const guest =
+        const open =
           (!leaf.front || opens(i)) &&
-          walkers.find((p) => (p.level ?? 0) === level && Math.hypot(p.x - X, p.z - Z) < reach)
-        // Front doors open towards the street; others swing away from the person coming.
-        if (guest && !leaf.front && !leaf.angle) {
-          const side = (guest.x - X) * leaf.facing.x + (guest.z - Z) * leaf.facing.z
+          walker.level === level &&
+          Math.hypot(walker.x - X, walker.z - Z) < reach
+        // Front doors open towards the street; others swing away from the walker.
+        if (open && !leaf.front && !leaf.angle) {
+          const side = (walker.x - X) * leaf.facing.x + (walker.z - Z) * leaf.facing.z
           const away = side > 0 ? 1 : -1
           leaf.swing = Math.abs(leaf.swing) * away * Math.sign(leaf.width)
         }
-        const target = guest ? leaf.swing : 0
+        const target = open ? leaf.swing : 0
         if (leaf.angle === target) continue
         const angle = leaf.angle ?? target
         const next = angle + (target - angle) * Math.min(1, seconds * 9)
@@ -722,29 +703,11 @@ export function world(canvas) {
       break
     }
   }
-  function person(id, p) {
-    if (people.has(id) && !p) {
-      dispose(people.get(id))
-      people.delete(id)
-    }
-    if (p) {
-      if (!people.has(id)) {
-        const g = player(id)
-        people.set(id, g)
-        scene.add(g)
-      }
-      const g = people.get(id)
-      g.rotation.y = Math.atan2(p.x - g.position.x, p.z - g.position.z)
-      g.position.set(p.x, Math.max(0.12, bridgeHeight(p.x, p.z)) + (p.level ?? 0) * storey, p.z)
-    }
-    dirty = true
-  }
   return {
     refresh,
     draw,
     resize,
     point,
-    person,
     pickObject,
     project,
     origin,

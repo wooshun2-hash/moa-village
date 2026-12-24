@@ -191,3 +191,25 @@ test('A house is a gift box to classmates until its owner opens it', () => {
   assert.equal(b.last('update').id, b.ready.id)
   assert(!seen(join('하준')).house)
 })
+test('Children walk unseen: classmates never hear where anyone is, only the teacher who left', () => {
+  const { join, teach, room } = village()
+  const teacher = teach(),
+    a = join('민수'),
+    b = join('지우')
+  assert(!('others' in b.ready) && !('others' in teacher.ready))
+  const heard = () => [a, b, teacher].map((c) => c.inbox.length)
+  const before = heard()
+  // Pages opened before this change still send their position.
+  a.say({ type: 'move', x: 3, z: 4, level: 0 })
+  assert.deepEqual(heard(), before)
+  assert(!a.closed)
+  a.close()
+  room.webSocketClose(a)
+  assert.equal(teacher.last('left').id, a.ready.id)
+  assert.equal(b.inbox.length, before[1])
+  teacher.say({ type: 'members' })
+  assert.deepEqual(
+    teacher.last('members').list.map((m) => m.online),
+    [b.ready.id, a.ready.id].sort((x, y) => x - y).map((id) => id === b.ready.id),
+  )
+})

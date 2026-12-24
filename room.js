@@ -130,13 +130,6 @@ export class Room {
       else if (!quiet) client.send(box)
     }
   }
-  // Everyone walking around, leaving out teachers and children still choosing a plot.
-  walkers() {
-    return this.ctx
-      .getWebSockets()
-      .map((c) => c.deserializeAttachment())
-      .filter((p) => p?.id !== undefined)
-  }
   settings() {
     return { mode: this.get('mode') ?? 'order', locked: this.get('locked') === '1' }
   }
@@ -149,7 +142,6 @@ export class Room {
         type: 'ready',
         teacher: true,
         plots: this.residents({ teacher: true }),
-        others: this.walkers(),
         ...this.settings(),
       }),
     )
@@ -163,7 +155,7 @@ export class Room {
     if (['settings', 'evict', 'members'].includes(data.type)) this.members(socket)
   }
   members(socket) {
-    const online = new Set(this.walkers().map((p) => p.id)),
+    const online = new Set(this.ctx.getWebSockets().map((c) => c.deserializeAttachment()?.id)),
       wrapped = this.wrapped()
     const list = this.rows('SELECT id, name FROM plots ORDER BY id').map(({ id, name }) => ({
       id,
@@ -231,14 +223,10 @@ export class Room {
       JSON.stringify(house),
     )
     if (!existing) this.sql.exec('INSERT OR REPLACE INTO wrapped VALUES(?)', id)
-    const others = []
     for (const other of this.ctx.getWebSockets()) {
-      const p = other.deserializeAttachment()
-      if (p?.id === undefined) continue
-      if (p.id === id) {
-        other.serializeAttachment(null)
-        other.close(4003, 'replaced')
-      } else others.push(p)
+      if (other.deserializeAttachment()?.id !== id) continue
+      other.serializeAttachment(null)
+      other.close(4003, 'replaced')
     }
     socket.serializeAttachment({ id, name })
     socket.send(
@@ -246,7 +234,6 @@ export class Room {
         type: 'ready',
         id,
         plots: this.residents({ mine: id }),
-        others,
         recovery: this.recoveryCode(id),
         fresh: !existing,
         // Older rooms have no teacher, so whoever settled first looks after them.
@@ -264,14 +251,6 @@ export class Room {
       if (!player || player.choosing) return this.join(socket, data)
       if (player.teacher) return this.manage(socket, data)
       const { id, name } = player
-      if (
-        data.type === 'move' &&
-        [data.x, data.z].every((n) => Number.isFinite(n) && Math.abs(n) < 130)
-      ) {
-        const pos = { type: 'move', id, name, x: data.x, z: data.z, level: data.level === 1 ? 1 : 0 }
-        socket.serializeAttachment(pos)
-        this.broadcast(pos, socket)
-      }
       if (
         id === home &&
         ['members', 'evict'].includes(data.type) &&
@@ -299,6 +278,10 @@ export class Room {
   }
   webSocketClose(socket) {
     const p = socket.deserializeAttachment()
-    if (p?.id !== undefined) this.broadcast({ type: 'left', id: p.id }, socket)
+    if (p?.id === undefined) return
+    // Children walk the village unseen, so only a teacher's list needs to know who went.
+    for (const client of this.ctx.getWebSockets())
+      if (client !== socket && client.readyState === 1 && client.deserializeAttachment()?.teacher)
+        client.send(JSON.stringify({ type: 'left', id: p.id }))
   }
 }
