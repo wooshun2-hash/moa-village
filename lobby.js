@@ -114,6 +114,7 @@ export function createLobby({ button, modal, safe, read, store }) {
           safe(m.name) +
           '<small>' +
           plots[m.id].name +
+          (m.gift ? ' · 짓는 중' : '') +
           '</small></span><b>' +
           safe(m.code) +
           '</b>' +

@@ -1112,3 +1112,22 @@ button.pin.on {
   display: inline-block;
   margin-right: 8px;
 }
+
+.utilities .reveal {
+  width: auto;
+  padding: 0 16px;
+  gap: 6px;
+  border-radius: 24px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #ffcf5a;
+  color: #5b3b10;
+}
+@media (min-width: 481px) and (max-width: 740px) {
+  .utilities .reveal {
+    width: 49px;
+    padding: 0;
+    font-size: 0;
+    gap: 0;
+  }
+}

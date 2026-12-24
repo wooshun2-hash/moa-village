@@ -85,7 +85,7 @@ test('Only the teacher can list, clear and lock, and secrets stay away from clas
   teacher.say({ type: 'members' })
   assert.deepEqual(
     teacher.last('members').list.find((m) => m.name === '민수'),
-    { id: a.ready.id, name: '민수', code: a.ready.recovery, online: true },
+    { id: a.ready.id, name: '민수', code: a.ready.recovery, online: true, gift: true },
   )
   teacher.say({ type: 'evict', id: a.ready.id, name: '지우' })
   assert(!a.closed)
@@ -119,6 +119,7 @@ test('First come, first served: children choose an empty plot once', () => {
   assert.equal(a.last('ready').id, 17)
   // The other child sees it fill up, and asking for it anyway lets them choose again.
   assert.deepEqual([b.last('update').id, b.last('update').name], [17, '민수'])
+  assert(!b.last('update').house && teacher.last('update').house)
   b.say({ name: '지우', token: b.key, plot: 17 })
   assert(!b.last('ready') && b.last('choose').lost)
   b.say({ name: '지우', token: b.key, plot: 99 })
@@ -146,6 +147,7 @@ test('Rooms from before teachers opened them keep working', () => {
   db.prepare('INSERT INTO plots VALUES(2,?,?,?)').run(key, '선생님', JSON.stringify(starter()))
   const host = join('선생님', key),
     kid = join('민수')
+  assert(kid.ready.plots.find((p) => p.id === 2).house)
   assert(host.ready.host && !kid.ready.host && kid.ready.id === 1)
   host.say({ type: 'evict', id: 2, name: '선생님' })
   assert(!host.closed)
@@ -160,4 +162,32 @@ test('A full village still lets its own children back in', () => {
   assert.equal(join('새 친구').closed, 4001)
   assert.equal(join('친구7').closed, 4002)
   assert.equal(join('친구7', token(), all[7].ready.recovery).ready.id, all[7].ready.id)
+})
+test('A house is a gift box to classmates until its owner opens it', () => {
+  const { join, teach } = village()
+  const teacher = teach(),
+    a = join('민수'),
+    b = join('지우')
+  const seen = (c) => c.ready.plots.find((p) => p.id === a.ready.id)
+  assert(seen(a).house && seen(a).gift)
+  assert.deepEqual(seen(b), { id: a.ready.id, name: '민수', gift: true })
+  const house = { ...starter(3), roof: 6 }
+  const count = b.inbox.length
+  a.say({ type: 'save', house, seq: 1 })
+  // Saving costs classmates nothing, while the teacher keeps up.
+  assert(a.last('saved') && b.inbox.length === count)
+  assert.equal(teacher.last('update').house.roof, 6)
+  assert(!seen(join('서연')).house)
+  a.say({ type: 'wrap', on: false })
+  assert.deepEqual([b.last('update').house.roof, b.last('update').opened], [6, true])
+  assert(!teacher.last('update').gift && a.last('update').opened)
+  a.say({ type: 'save', house: { ...house, roof: 2 }, seq: 2 })
+  assert.equal(b.last('update').house.roof, 2)
+  assert(!b.last('update').opened)
+  a.say({ type: 'wrap', on: true })
+  assert(b.last('update').gift && !b.last('update').house)
+  // Only the owner decides: a classmate's message opens their own box.
+  b.say({ type: 'wrap', on: false })
+  assert.equal(b.last('update').id, b.ready.id)
+  assert(!seen(join('하준')).house)
 })

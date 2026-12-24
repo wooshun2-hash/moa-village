@@ -67,6 +67,7 @@ import {
   ArrowUpRight,
   Copy,
   School,
+  Gift,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -129,6 +130,8 @@ function twoStorey() {
 const initial = read(saveKey, planDemo ? twoStorey() : demo ? modern() : starter())
 const s = {
   mine: home,
+  // Plots whose house is still wrapped up. Only the owner and the teacher have the house itself.
+  gifts: {},
   level: 0,
   walk: false,
   cut: false,
@@ -366,7 +369,13 @@ function enter() {
   if (s.aerial) return visit(teacher ? near : s.mine)
   if (s.inside !== null) return visit(s.inside)
   if (!canVisit(near))
-    return toast(s.houses[near] ? '문을 닫아 둔 집이에요' : '아직 주인이 없는 빈 터예요')
+    return toast(
+      s.houses[near]
+        ? '문을 닫아 둔 집이에요'
+        : s.gifts[near]
+          ? '아직 짓고 있어요. 완성되면 상자가 열려요'
+          : '아직 주인이 없는 빈 터예요',
+    )
   s.showcase = false
   if (s.houses[near].plans) return goToFloor(near, 0)
   s.pos = { x: plots[near].x, z: plots[near].z + (s.houses[near].depth ?? 4.5) / 2 - 0.4 }
@@ -630,6 +639,9 @@ function markup() {
           '저장 정보',
           'float save',
         )) +
+    (code && !teacher && s.gifts[s.mine]
+      ? button('unwrap', Gift, '완성', '집을 완성하고 친구들에게 공개하기', 'float reveal')
+      : '') +
     button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float') +
     button('settings', Settings, '', '설정과 도움말', 'float') +
     '</div>'
@@ -702,7 +714,9 @@ function markup() {
               ? '집에 들어가기'
               : s.houses[near]
                 ? '닫힌 집'
-                : '빈 터',
+                : s.gifts[near]
+                  ? '짓는 중'
+                  : '빈 터',
           '집 방문',
           'primary',
           !canVisit(near),
@@ -761,6 +775,14 @@ function settings() {
         own().open ? 'on' : 'soft',
       ) +
       '</div>' +
+      (code
+        ? '<div class="row">' +
+          (s.gifts[s.mine] ? '선물상자에 가려져 있어요' : '친구들이 볼 수 있어요') +
+          (s.gifts[s.mine]
+            ? button('unwrap', Gift, '완성하기', '완성하기', 'on')
+            : button('wrap', Gift, '다시 포장', '다시 포장하기', 'soft')) +
+          '</div>'
+        : '') +
       '<div class="row">내 집 바꾸기' +
       button('templates', HousePlus, '시작 집 선택', '시작 집 선택', 'soft') +
       '</div>' +
@@ -775,7 +797,7 @@ function welcome() {
   modal(
     '우리 반 마을에 왔어요',
     codeCard() +
-      '<p>다른 기기에서 내 집을 열 때 별명과 함께 써요. 공책에 적고 친구에게는 알려주지 마세요.</p>' +
+      '<p>다른 기기에서 내 집을 열 때 별명과 함께 써요. 공책에 적고 친구에게는 알려주지 마세요.</p><p>짓는 동안 내 집은 친구들에게 선물상자로 보여요. 다 지으면 <b>완성</b>을 눌러 열어요.</p>' +
       (host
         ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.</p>'
         : '') +
@@ -808,7 +830,8 @@ function mapView() {
             '<small>' + p.name + '</small>' + safe(titleFor(i)),
             titleFor(i),
             i === s.mine && !teacher ? 'on' : '',
-            !canVisit(i),
+            // A gift box can be admired from the street, though not opened.
+            !canVisit(i) && !s.gifts[i],
           ),
         )
         .join('') +
@@ -1075,6 +1098,24 @@ function action(id, arg) {
     case 'open':
       change({ ...own(), open: !own().open })
       settings()
+      break
+    case 'unwrap':
+      modal(
+        '집을 완성했나요?',
+        '<p>선물상자가 열리고 친구들이 내 집을 볼 수 있어요. 공개한 뒤에도 계속 고칠 수 있어요.</p>' +
+          button('unwrapped', Gift, '상자 열기', '상자 열기', 'primary wide') +
+          '<br><br>' +
+          button('close', null, '더 지을래요', '더 지을래요', 'soft wide'),
+      )
+      break
+    case 'unwrapped':
+    case 'wrap':
+      dialog.close()
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else {
+        send({ type: 'wrap', on: id === 'wrap' })
+        if (id === 'wrap') toast('다시 포장했어요. 친구들에게는 선물상자로 보여요')
+      }
       break
     case 'templates':
       modal(
@@ -1580,6 +1621,7 @@ function step(now) {
       s.inside,
       canVisit,
     )
+  game.animate(Math.min(0.25, (now - last) / 1000))
   game.draw(s)
   if (choosing) placePins()
   const distance = Math.min(0.14, (now - last) * 0.004)
@@ -1778,6 +1820,7 @@ function showFront() {
   saveStatus = '저장됨'
   s.mine = home
   s.houses = demoHouses(read(saveKey, starter()))
+  s.gifts = {}
   leaveDesign()
   front = true
   overview()
@@ -1788,9 +1831,11 @@ function settle(data) {
   names = {}
   peers = {}
   s.houses = plots.map(() => null)
+  s.gifts = {}
   for (const p of data.plots) {
     names[p.id] = p.name
-    s.houses[p.id] = p.house
+    s.houses[p.id] = p.house ?? null
+    s.gifts[p.id] = p.gift
   }
   for (const p of data.others ?? [])
     if (p.x !== undefined) {
@@ -1905,12 +1950,21 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       const before = markup()
       if (type === 'update') {
         names[id] = data.name
-        s.houses[id] = data.house
+        s.gifts[id] = data.gift
+        // Our own house comes back only to say that the box was opened or closed.
+        if (id !== s.mine || teacher || choosing) s.houses[id] = data.house ?? null
+        if (data.opened) {
+          game.unwrap(id)
+          chime(880)
+          if (id === s.mine && !teacher && !choosing) showcase(id)
+          else toast(data.name + '의 집이 완성됐어요!')
+        }
       } else {
         delete names[id]
         delete peers[id]
         game.person(id, null)
         s.houses[id] = null
+        s.gifts[id] = false
       }
       if (choosing?.spot === id) {
         choosing.spot = null

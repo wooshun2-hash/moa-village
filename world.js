@@ -289,6 +289,46 @@ function emptyLot(m) {
   m.box('#e9573f', 0, 1.3, 0.7, 0.62, 0.34, 0.03, pi / 4)
   m.box('#e9573f', 0, 1.08, 0.7, 0.42, 0.32, 0.03)
 }
+const wraps = [
+  ['#ef6f6c', '#fff1c9'],
+  ['#4fa8dc', '#fff1c9'],
+  ['#f27fb0', '#fff6d6'],
+  ['#a886d8', '#ffd3e0'],
+  ['#ffb545', '#fffaf0'],
+  ['#2fae9b', '#ffd65c'],
+]
+const boxHeight = 3.3
+function giftSide(m, id, w) {
+  const [paper, ribbon] = wraps[id % wraps.length]
+  m.box(paper, 0, boxHeight / 2, 0, w, boxHeight, 0.12)
+  m.box(ribbon, 0, boxHeight / 2, 0.03, 0.62, boxHeight, 0.12)
+  for (let j = 0; j < 8; j++) {
+    const x = ((j % 4) - 1.5) * w * 0.27 + (j > 3 ? 0.35 : -0.2)
+    if (Math.abs(x) > 0.55) m.cyl(ribbon, x, j > 3 ? 2.35 : 0.95, 0.05, 0.36, 0.08, 0.36, 0, pi / 2)
+  }
+}
+function giftLid(m, id) {
+  const [paper, ribbon] = wraps[id % wraps.length]
+  m.round(paper, 0, 0.26, 0, 6.7, 0.52, 5.3)
+  m.box(ribbon, 0, 0.27, 0, 0.64, 0.55, 5.34)
+  m.box(ribbon, 0, 0.27, 0, 6.74, 0.55, 0.64)
+  for (const a of [0.5, pi - 0.5, pi + 0.5, -0.5])
+    m.at(0, 0.62, 0, a, () => m.shape('soft', ribbon, 0.92, 0.25, 0, 1.7, 0.72, 0.8, 0.32))
+  m.shape('soft', ribbon, 0, 0.84, 0, 0.72, 0.62, 0.72)
+}
+const giftSides = [
+  [0, 2.5, 0, 6.3],
+  [3.1, 0, pi / 2, 5],
+  [0, -2.5, pi, 6.3],
+  [-3.1, 0, -pi / 2, 5],
+]
+function giftBox(m, id) {
+  m.shadow(0, 0, 0, 9, 7.4)
+  for (const [x, z, angle, w] of giftSides) m.at(x, 0, z, angle, () => giftSide(m, id, w))
+  m.at(0, boxHeight, 0, 0, () => giftLid(m, id))
+  // Fills the box so it blocks a walker anywhere, not only at its sides.
+  m.box(wraps[id % wraps.length][0], 0, 1, 0, 6, 2, 4.8)
+}
 export function world(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   renderer.shadowMap.enabled = true
@@ -365,6 +405,7 @@ export function world(canvas) {
       const simple = state.aerial ? state.zoom < 0.55 || dist > 23 : dist > 12
       const node = current || {}
       const house = i === mine && preview ? preview : houses[i]
+      const gift = !house && !!state.gifts?.[i]
       const front =
         house?.plans &&
         layout(house.plans[0])
@@ -387,6 +428,7 @@ export function world(canvas) {
       const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
       if (
         node.house === house &&
+        node.gift === gift &&
         node.hideRoof === hideRoof &&
         node.level === level &&
         node.simple === simple &&
@@ -407,7 +449,8 @@ export function world(canvas) {
       node.walk = walk
       if (walk && !simple) m.leaves = []
       node.level = level
-      if (!house) emptyLot(m)
+      if (gift) giftBox(m, i)
+      else if (!house) emptyLot(m)
       else houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
       node.building = m.group()
       node.solids = house ? [] : footprint(m.parts)
@@ -418,6 +461,7 @@ export function world(canvas) {
         return { ...leaf, group, angle: null }
       })
       node.house = house
+      node.gift = gift
       node.hideRoof = hideRoof
       node.building.position.set(x, 0, z)
       scene.add(node.building)
@@ -468,6 +512,63 @@ export function world(canvas) {
         leaf.group.rotation.y = leaf.angle
         if (leaf.angle === target) renderer.shadowMap.needsUpdate = true
         dirty = true
+      }
+    }
+  }
+  // The box springs open: the lid flies off, the sides fall outwards and paper rains down.
+  const openings = new Set()
+  function unwrap(id) {
+    if (!nodes.has(id)) return
+    const root = new T.Group()
+    root.position.set(plots[id].x, 0, plots[id].z)
+    const build = (draw) => {
+      const m = new Model()
+      draw(m)
+      const g = m.group()
+      root.add(g)
+      return g
+    }
+    const lid = build((m) => giftLid(m, id))
+    const sides = giftSides.map(([x, z, angle, w]) => {
+      const g = build((m) => giftSide(m, id, w))
+      g.position.set(x, 0, z)
+      g.rotation.order = 'YXZ'
+      g.rotation.y = angle
+      return g
+    })
+    const colors = wraps.flat()
+    const bits = Array.from({ length: 30 }, (_, i) => {
+      const g = build((m) => m.box(colors[i % colors.length], 0, 0, 0, 0.17, 0.03, 0.26))
+      const a = i * 2.4
+      const speed = 1.2 + (i % 7) * 0.45
+      return { g, x: Math.cos(a) * speed, z: Math.sin(a) * speed, up: 5.5 + (i % 5) * 0.8 }
+    })
+    scene.add(root)
+    openings.add({ root, lid, sides, bits, age: 0 })
+  }
+  function animate(seconds) {
+    for (const o of openings) {
+      o.age += seconds
+      const t = o.age
+      dirty = true
+      if (t > 3.4) {
+        dispose(o.root)
+        openings.delete(o)
+        continue
+      }
+      o.lid.position.set(t * 1.6, boxHeight + 9 * t - 4.2 * t * t, 0)
+      o.lid.rotation.set(t * 1.5, t, t * 2.2)
+      o.lid.scale.setScalar(Math.max(0.001, 1 - Math.max(0, t - 1.3) * 1.4))
+      const fall = Math.max(0, Math.min(1, (t - 0.25) / 0.8))
+      for (const g of o.sides) {
+        g.rotation.x = (pi / 2) * fall * fall
+        g.scale.setScalar(Math.max(0.001, 1 - Math.max(0, t - 1.9) * 1.2))
+      }
+      for (const [i, b] of o.bits.entries()) {
+        const y = Math.max(0.06, 2 + b.up * t - 3.6 * t * t)
+        b.g.position.set(b.x * t, y, b.z * t)
+        b.g.rotation.set(t * 5 + i, i, t * 4)
+        b.g.scale.setScalar(Math.max(0.001, Math.min(1, (3.4 - t) * 2)))
       }
     }
   }
@@ -649,6 +750,8 @@ export function world(canvas) {
     origin,
     overlay,
     doors,
+    unwrap,
+    animate,
     solids,
     woods: forest.userData.solids,
   }

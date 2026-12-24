@@ -60,6 +60,8 @@ export class Room {
     // Kept apart from plots so that rooms made before recovery codes need no migration.
     sql.exec('CREATE TABLE IF NOT EXISTS recovery (id INTEGER PRIMARY KEY, code TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
+    // Houses still being built. Classmates only learn that a gift box stands there.
+    sql.exec('CREATE TABLE IF NOT EXISTS wrapped (id INTEGER PRIMARY KEY)')
     this.misses = []
   }
   rows(query, ...params) {
@@ -102,12 +104,31 @@ export class Room {
     }
     return false
   }
-  residents() {
-    return this.rows('SELECT * FROM plots ORDER BY id').map((r) => ({
-      id: r.id,
-      name: r.name,
-      house: JSON.parse(r.house),
-    }))
+  wrapped() {
+    return new Set(this.rows('SELECT id FROM wrapped').map((r) => r.id))
+  }
+  // The village as a teacher sees it, or as the child on plot `mine` does.
+  residents({ teacher = false, mine } = {}) {
+    const wrapped = this.wrapped()
+    return this.rows('SELECT * FROM plots ORDER BY id').map(({ id, name, house }) => {
+      const gift = wrapped.has(id)
+      return gift && !teacher && id !== mine
+        ? { id, name, gift }
+        : { id, name, gift, house: JSON.parse(house) }
+    })
+  }
+  // Tell the others about a house. While it is a gift, classmates hear only that the box is there,
+  // and hear nothing at all of ordinary saves.
+  show({ id, name, house }, except, { quiet = false, opened = false } = {}) {
+    const gift = this.wrapped().has(id)
+    const full = JSON.stringify({ type: 'update', id, name, gift, house, opened })
+    const box = JSON.stringify({ type: 'update', id, name, gift })
+    for (const client of this.ctx.getWebSockets()) {
+      const viewer = client.deserializeAttachment()
+      if (client === except || client.readyState !== 1 || !viewer) continue
+      if (!gift || viewer.teacher) client.send(full)
+      else if (!quiet) client.send(box)
+    }
   }
   // Everyone walking around, leaving out teachers and children still choosing a plot.
   walkers() {
@@ -127,7 +148,7 @@ export class Room {
       JSON.stringify({
         type: 'ready',
         teacher: true,
-        plots: this.residents(),
+        plots: this.residents({ teacher: true }),
         others: this.walkers(),
         ...this.settings(),
       }),
@@ -142,12 +163,14 @@ export class Room {
     if (['settings', 'evict', 'members'].includes(data.type)) this.members(socket)
   }
   members(socket) {
-    const online = new Set(this.walkers().map((p) => p.id))
+    const online = new Set(this.walkers().map((p) => p.id)),
+      wrapped = this.wrapped()
     const list = this.rows('SELECT id, name FROM plots ORDER BY id').map(({ id, name }) => ({
       id,
       name,
       code: this.recoveryCode(id),
       online: online.has(id),
+      gift: wrapped.has(id),
     }))
     socket.send(JSON.stringify({ type: 'members', list, ...this.settings() }))
   }
@@ -156,6 +179,7 @@ export class Room {
     if (!this.rows('SELECT id FROM plots WHERE id=? AND name=?', id, name).length) return
     this.sql.exec('DELETE FROM plots WHERE id=?', id)
     this.sql.exec('DELETE FROM recovery WHERE id=?', id)
+    this.sql.exec('DELETE FROM wrapped WHERE id=?', id)
     for (const client of this.ctx.getWebSockets())
       if (client.deserializeAttachment()?.id === id) {
         client.serializeAttachment(null)
@@ -206,6 +230,7 @@ export class Room {
       name,
       JSON.stringify(house),
     )
+    if (!existing) this.sql.exec('INSERT OR REPLACE INTO wrapped VALUES(?)', id)
     const others = []
     for (const other of this.ctx.getWebSockets()) {
       const p = other.deserializeAttachment()
@@ -216,14 +241,11 @@ export class Room {
       } else others.push(p)
     }
     socket.serializeAttachment({ id, name })
-    const plots = rows
-      .filter((r) => r.id !== id)
-      .map((r) => ({ id: r.id, name: r.name, house: JSON.parse(r.house) }))
     socket.send(
       JSON.stringify({
         type: 'ready',
         id,
-        plots: [...plots, { id, name, house }],
+        plots: this.residents({ mine: id }),
         others,
         recovery: this.recoveryCode(id),
         fresh: !existing,
@@ -232,7 +254,7 @@ export class Room {
         token: existing?.token ?? data.token,
       }),
     )
-    this.broadcast({ type: 'update', id, name, house }, socket)
+    this.show({ id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
     if (typeof raw !== 'string' || raw.length > 24000) return socket.close(4004, 'size')
@@ -262,7 +284,14 @@ export class Room {
           return socket.send(JSON.stringify({ type: 'rejected', seq: data.seq }))
         this.sql.exec('UPDATE plots SET house=? WHERE id=?', JSON.stringify(data.house), id)
         socket.send(JSON.stringify({ type: 'saved', seq: data.seq }))
-        this.broadcast({ type: 'update', id, name, house: data.house }, socket)
+        this.show({ id, name, house: data.house }, socket, { quiet: true })
+      }
+      if (data.type === 'wrap' && typeof data.on === 'boolean') {
+        if (data.on === this.wrapped().has(id)) return
+        if (data.on) this.sql.exec('INSERT INTO wrapped VALUES(?)', id)
+        else this.sql.exec('DELETE FROM wrapped WHERE id=?', id)
+        const house = JSON.parse(this.rows('SELECT house FROM plots WHERE id=?', id)[0].house)
+        this.show({ id, name, house }, undefined, { opened: !data.on })
       }
     } catch {
       socket.close(4004, 'data')
