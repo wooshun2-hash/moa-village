@@ -105,7 +105,9 @@ export class Room {
         socket.serializeAttachment(pos)
         this.broadcast(pos, socket)
       }
-      if (data.type === 'save' && validHouse(data.house)) {
+      if (data.type === 'save') {
+        if (!validHouse(data.house))
+          return socket.send(JSON.stringify({ type: 'rejected', seq: data.seq }))
         this.sql.exec('UPDATE plots SET house=? WHERE id=?', JSON.stringify(data.house), id)
         socket.send(JSON.stringify({ type: 'saved', seq: data.seq }))
         this.broadcast({ type: 'update', id, name, house: data.house }, socket)

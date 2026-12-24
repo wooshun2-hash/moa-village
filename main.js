@@ -60,11 +60,18 @@ import {
 } from 'lucide'
 import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
 import { world } from './world.js'
+import { keepInYard, reach, resizeHouse } from './yard.js'
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('#game'),
   dialog = $('dialog')
 const game = world(canvas)
-const read = (key, fallback) => JSON.parse(localStorage.getItem('moa:' + key) ?? 'null') ?? fallback
+function read(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem('moa:' + key) ?? 'null') ?? fallback
+  } catch {
+    return fallback
+  }
+}
 function store(key, v) {
   try {
     localStorage.setItem('moa:' + key, JSON.stringify(v))
@@ -529,7 +536,7 @@ function actions() {
 function stack(...buttons) {
   return '<div class="float stack">' + buttons.join('') + '</div>'
 }
-function render() {
+function markup() {
   const brand =
     '<button id="brand" class="float" data-do="join"><img alt="" src="/house.png"><h1>모아마을</h1><span class="group"><i class="dot"></i>' +
     (code ? safe(code) : demo ? '샘플 마을' : '혼자 놀기') +
@@ -627,13 +634,17 @@ function render() {
           )
           .join('') +
         '</div>'
-  $('main').innerHTML =
+  return (
     brand +
     mode +
     utils +
     (s.aerial || s.showcase ? '' : label) +
     right +
     (s.walk ? walkbar : left + dock() + actions())
+  )
+}
+function render() {
+  $('main').innerHTML = markup()
   if (variant || query || favorites || room >= 0 || tab > 0)
     $('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   update()
@@ -1262,7 +1273,7 @@ function tap(e) {
       change(h)
     }
   } else if (selection?.item.room >= 0) {
-    if (Math.abs(x) > 5.75 || Math.abs(z) > 5.25) return toast('내 집과 마당 안에 놓아 주세요')
+    if (Math.abs(x) > reach.x || Math.abs(z) > reach.z) return toast('내 집과 마당 안에 놓아 주세요')
     selection.x = x
     selection.z = z
     preview()
@@ -1306,16 +1317,7 @@ canvas.onpointermove = (e) => {
     const b = localPoint(e)
     const width = Math.max(4, Math.min(9, 2 * Math.abs(b.x)))
     const depth = Math.max(3, Math.min(7, 2 * Math.abs(b.z)))
-    const h = own(),
-      sx = width / (h.width ?? 6),
-      sz = depth / (h.depth ?? 4.5)
-    const parts = h.parts.map((p) => {
-      if (lookup[p.id].type === 'garden')
-        return { ...p, z: Math.abs(p.z - 2.67) < 0.01 ? depth / 2 + 0.42 : p.z }
-      return { ...p, x: p.x * sx, z: p.z * sz }
-    })
-    const walls = h.walls.map((w) => ({ ...w, x: w.x * sx, z: w.z * sz, dx: w.dx * sx, dz: w.dz * sz }))
-    s.preview = { ...h, width, depth, parts, walls }
+    s.preview = resizeHouse(own(), width, depth)
     $('.actionBar').firstChild.textContent =
       width + '칸 × ' + depth + '칸 · 넓이 ' + width * depth + '칸²'
     update()
@@ -1575,7 +1577,7 @@ function connect(roomCode, name) {
       saveStatus = '저장됨'
       const pending = read('pending:' + code, null)
       if (pending) {
-        s.houses[id] = pending
+        s.houses[id] = keepInYard(pending)
         sync()
       }
       changeMode(false)
@@ -1589,14 +1591,22 @@ function connect(roomCode, name) {
       game.person(id, null)
       game.draw(s)
     } else if (type === 'update') {
+      const before = markup()
       names[id] = data.name
       s.houses[id] = data.house
       if (s.inside === id && (!data.house.open || (s.level && !data.house.plans?.[1].edges.length)))
         visit(id)
-      else render()
-    } else if (type === 'saved' && data.seq === seq) {
-      store('pending:' + code, null)
-      saveStatus = '저장됨'
+      // Replacing the buttons mid-press would swallow the tap, so leave them unless they changed.
+      else if (markup() !== before) render()
+      else update()
+    } else if ((type === 'saved' || type === 'rejected') && data.seq === seq) {
+      if (type === 'saved') {
+        store('pending:' + code, null)
+        saveStatus = '저장됨'
+      } else {
+        saveStatus = '저장 안 됨'
+        toast('집을 저장하지 못했어요. 방금 바꾼 것을 되돌려 보세요')
+      }
       if ($('#status')) $('#status').textContent = saveStatus
     }
   }
