@@ -72,6 +72,7 @@ function read(key, fallback) {
     return fallback
   }
 }
+const forget = (key) => localStorage.removeItem('moa:' + key)
 function store(key, v) {
   try {
     localStorage.setItem('moa:' + key, JSON.stringify(v))
@@ -135,6 +136,10 @@ let names = {},
   peers = {},
   code = '',
   nickname = '',
+  recovery = '',
+  host = false,
+  members = [],
+  joining = null,
   socket,
   online = false,
   seq = 0
@@ -210,7 +215,7 @@ function sync() {
     store(saveKey, own())
     return
   }
-  store('pending:' + code, own())
+  store(seat('pending', code, nickname), own())
   saveStatus = online ? '저장 중' : '재연결 대기'
   if (online) send({ type: 'save', house: own(), seq: ++seq })
 }
@@ -679,7 +684,52 @@ function settings() {
       '</div>' +
       '<p><b>집 짓기</b><br>부품을 골라 색과 모양을 바꿔 봐요. 가구는 바닥을 눌러 위치를 정하고 놓기를 누르세요. 왼쪽 층 버튼으로 실내를 볼 수 있어요.</p>' +
       '<p><b>마을 산책</b><br>화면을 끌어 둘러보고 방향키나 WASD로 걸어요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>' +
-      button('save', CloudCheck, '저장 정보', '저장 정보', 'soft wide'),
+      button('save', CloudCheck, '저장 정보', '저장 정보', 'soft wide') +
+      (host ? '<br><br>' + button('members', Users, '우리 반 관리', '우리 반 관리', 'soft wide') : ''),
+  )
+}
+const codeCard = () => '<p>내 복구 코드</p><strong class="code">' + safe(recovery) + '</strong>'
+function welcome() {
+  modal(
+    '우리 반 마을에 왔어요',
+    codeCard() +
+      '<p>다른 기기에서 내 집을 열 때 별명과 함께 써요. 공책에 적고 친구에게는 알려주지 마세요.</p>' +
+      (host
+        ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.</p>'
+        : '') +
+      button('close', Check, '적어 뒀어요', '적어 뒀어요', 'primary wide'),
+  )
+}
+function recoverForm(roomCode, name, message = '') {
+  joining = { roomCode, name }
+  modal(
+    '내 집 찾기',
+    '<p>' +
+      (message || '이 마을에 ‘' + safe(name) + '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.') +
+      '</p><form id="recoverForm"><label>복구 코드<input name="recover" required maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리"></label><p>코드를 모르면 마을을 만든 사람(선생님)에게 물어보세요.</p><button class="wide primary">내 집 열기</button></form><br>' +
+      button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'soft wide'),
+  )
+}
+function memberList() {
+  modal(
+    '우리 반 관리',
+    '<p>복구 코드를 잊은 친구에게 알려주세요. 이 화면은 친구들에게 보이지 않게 해 주세요.</p>' +
+      members
+        .map(
+          (m) =>
+            '<div class="row member"><span><i class="dot ' +
+            (m.online ? '' : 'off') +
+            '"></i>' +
+            safe(m.name) +
+            '</span><b>' +
+            safe(m.code) +
+            '</b>' +
+            (m.id === s.mine
+              ? '<span>관리자</span>'
+              : button('evict:' + m.id, Trash2, '비우기', m.name + '의 자리 비우기', 'soft')) +
+            '</div>',
+        )
+        .join(''),
   )
 }
 function mapView() {
@@ -738,7 +788,7 @@ function joinForm() {
       safe(code) +
       '"></label><label>별명<input name="name" required maxlength="10" placeholder="친구들이 알아볼 이름" value="' +
       safe(nickname) +
-      '"></label><p>같은 방 코드를 입력하면 한 마을에서 만나요. 처음 쓰는 코드는 새 마을이 돼요.</p><button class="wide primary">마을 입장</button></form>' +
+      '"></label><p>같은 방 코드를 입력하면 한 마을에서 만나요. 처음 쓰는 코드는 새 마을이 되고, 만든 사람이 관리자가 돼요. 선생님이 먼저 입장하세요.</p><button class="wide primary">마을 입장</button></form>' +
       (code ? button('solo', null, '혼자 놀기로 돌아가기', '혼자 놀기', 'wide') : ''),
   )
 }
@@ -846,11 +896,42 @@ function action(id, arg) {
               safe(nickname) +
               '<br>' +
               saveStatus +
-              '<br>같은 브라우저로 이 방에 돌아오면 내 집을 이어서 지을 수 있어요.'
+              '<br>이 브라우저로 돌아오면 바로 이어서 지어요. 다른 기기에서는 별명과 복구 코드를 입력하세요.</p>' +
+              codeCard() +
+              '<p>'
             : '내 집은 이 브라우저에 자동 저장돼요. 우리 반에 입장하면 학급용 집을 따로 지을 수 있어요.') +
           '</p>' +
           button('join', Users, '우리 반 마을', '우리 반 마을', 'primary wide'),
       )
+      break
+    case 'members':
+      if (!online) toast('다시 연결된 뒤에 열어 주세요')
+      else send({ type: 'members' })
+      break
+    case 'evict': {
+      const m = members.find((m) => m.id === n)
+      modal(
+        '자리 비우기',
+        '<p><b>' +
+          safe(m.name) +
+          '</b>의 집을 지우고 자리를 비워요. 지운 집은 되돌릴 수 없어요.</p>' +
+          button('members', null, '취소', '취소', 'soft wide') +
+          '<br><br>' +
+          button('evicted:' + n, Trash2, '집을 지우고 비우기', '집을 지우고 비우기', 'wide'),
+      )
+      break
+    }
+    case 'evicted':
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else send({ type: 'evict', id: n, name: members.find((m) => m.id === n).name })
+      break
+    case 'newcomer':
+      dialog.close()
+      connect(joining.roomCode, joining.name)
+      break
+    case 'rename':
+      dialog.close()
+      connect(joining.roomCode, joining.name, { from: joining.from })
       break
     case 'sound':
       sound = !sound
@@ -1200,16 +1281,17 @@ document.addEventListener('click', (e) => {
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
   const data = new FormData(e.target)
+  dialog.close()
   if (e.target.id === 'searchForm') {
     browse(0)
     query = data.get('term').trim()
     render()
+  } else if (e.target.id === 'recoverForm') {
+    connect(joining.roomCode, joining.name, { recover: data.get('recover') })
   } else {
     const name = data.get('name').trim()
-    if (!name) return
-    connect(data.get('code').toUpperCase(), name)
+    if (name) enterRoom(data.get('code').toUpperCase(), name)
   }
-  dialog.close()
 })
 
 function localPoint(e) {
@@ -1530,25 +1612,55 @@ function send(data) {
 function sendPosition() {
   if (online) send({ type: 'move', ...s.pos, level: s.inside !== null ? s.level : 0 })
 }
-function connect(roomCode, name) {
+// Each child on a shared device has their own key and unsaved house, stored by nickname.
+const seat = (kind, roomCode, name) => kind + ':' + roomCode + (name ? ':' + name : '')
+// Older versions kept one key per room, whoever was playing.
+function claimOldSeat(roomCode, name) {
+  for (const kind of ['key', 'pending']) {
+    const old = read(seat(kind, roomCode), null)
+    if (old && !read(seat(kind, roomCode, name), null)) store(seat(kind, roomCode, name), old)
+    forget(seat(kind, roomCode))
+  }
+}
+function enterRoom(roomCode, name) {
+  const from = roomCode === code ? nickname : read(seat('key', roomCode), null) ? '' : null
+  if (from === null || from === name || read(seat('key', roomCode, name), null)) return connect(roomCode, name)
+  joining = { roomCode, name, from }
+  modal(
+    '누구의 집인가요?',
+    '<p>이 기기에는 ' +
+      (from ? '‘' + safe(from) + '’의 집' : '이 마을에서 쓰던 집') +
+      '이 있어요.</p>' +
+      button('newcomer', Users, '나는 다른 친구예요', '나는 다른 친구예요', 'primary wide') +
+      '<br><br>' +
+      button(
+        'rename',
+        House,
+        from ? '내 별명만 바꿀래요' : '그 집을 이어서 지을래요',
+        '이어서 짓기',
+        'soft wide',
+      ),
+  )
+}
+// from: take over the seat this device holds under another nickname. recover: a code typed by the child.
+function connect(roomCode, name, { from, recover } = {}) {
   if (socket) {
     socket.onclose = null
     socket.close()
   }
   online = false
-  const key = 'key:' + roomCode
   const token = read(
-    key,
+    seat('key', roomCode, from ?? name),
     Array.from(crypto.getRandomValues(new Uint8Array(18)), (n) => n.toString(16).padStart(2, '0')).join(
       '',
     ),
   )
-  store(key, token)
+  if (from === undefined) store(seat('key', roomCode, name), token)
   const ws = new WebSocket(
     (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room/' + roomCode,
   )
   socket = ws
-  ws.onopen = () => send({ name, token })
+  ws.onopen = () => send({ name, token, recover })
   ws.onmessage = (e) => {
     if (socket !== ws) return
     const data = JSON.parse(e.data)
@@ -1558,6 +1670,12 @@ function connect(roomCode, name) {
       nickname = name
       s.mine = id
       online = true
+      recovery = data.recovery
+      host = data.host
+      store(seat('key', code, name), data.token)
+      const unsaved = read(seat('pending', code, from ?? name), null)
+      if (from !== undefined) for (const kind of ['key', 'pending']) forget(seat(kind, code, from))
+      from = recover = undefined
       store('room', { code, name })
       for (const key of Object.keys(peers)) game.person(+key, null)
       names = {}
@@ -1575,14 +1693,17 @@ function connect(roomCode, name) {
       history = []
       future = []
       saveStatus = '저장됨'
-      const pending = read('pending:' + code, null)
-      if (pending) {
-        s.houses[id] = keepInYard(pending)
+      if (unsaved) {
+        s.houses[id] = keepInYard(unsaved)
         sync()
       }
       changeMode(false)
 
       toast(code + ' 마을에 입장했어요')
+      if (data.fresh) welcome()
+    } else if (type === 'members') {
+      members = data.list
+      memberList()
     } else if (type === 'move') {
       peers[id] = data
       game.person(id, data)
@@ -1590,18 +1711,26 @@ function connect(roomCode, name) {
       delete peers[id]
       game.person(id, null)
       game.draw(s)
-    } else if (type === 'update') {
+    } else if (type === 'update' || type === 'cleared') {
       const before = markup()
-      names[id] = data.name
-      s.houses[id] = data.house
-      if (s.inside === id && (!data.house.open || (s.level && !data.house.plans?.[1].edges.length)))
+      if (type === 'update') {
+        names[id] = data.name
+        s.houses[id] = data.house
+      } else {
+        delete names[id]
+        delete peers[id]
+        game.person(id, null)
+        s.houses[id] = starter(id % 8)
+      }
+      if (s.inside === id && type === 'cleared') visit(id)
+      else if (s.inside === id && (!data.house.open || (s.level && !data.house.plans?.[1].edges.length)))
         visit(id)
       // Replacing the buttons mid-press would swallow the tap, so leave them unless they changed.
       else if (markup() !== before) render()
       else update()
     } else if ((type === 'saved' || type === 'rejected') && data.seq === seq) {
       if (type === 'saved') {
-        store('pending:' + code, null)
+        forget(seat('pending', code, nickname))
         saveStatus = '저장됨'
       } else {
         saveStatus = '저장 안 됨'
@@ -1615,18 +1744,24 @@ function connect(roomCode, name) {
     if (e.code >= 4000) {
       const message =
         {
-          4001: '이 마을은 30명이 모두 입장했어요',
+          4001: '이 마을은 30명이 모두 입장했어요. 관리자에게 자리를 비워 달라고 해 주세요',
           4002: '다른 별명을 사용해 주세요',
           4003: '다른 창에서 접속했어요',
+          4005: '관리자가 내 자리를 비웠어요',
+          4006: '복구 코드가 달라요',
+          4007: '복구 코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요',
         }[e.code] || '입장 정보를 확인해 주세요'
       toast(message)
-      if (code && roomCode !== code) {
+      if (e.code === 4002 && from === undefined) recoverForm(roomCode, name)
+      if (e.code === 4006 || e.code === 4007) recoverForm(roomCode, name, message + '.')
+      if (code && (roomCode !== code || name !== nickname)) {
         connect(code, nickname)
         return
       }
-      localStorage.removeItem('moa:room')
+      forget('room')
       if (code) {
         code = ''
+        host = false
         s.mine = home
         s.houses[home] = read('home', starter())
         changeMode(false)
@@ -1636,7 +1771,7 @@ function connect(roomCode, name) {
     saveStatus = '다시 연결 중'
     render()
     setTimeout(() => {
-      if (socket === ws) connect(roomCode, name)
+      if (socket === ws) connect(roomCode, name, { from, recover })
     }, 2500)
   }
 }
@@ -1658,4 +1793,5 @@ else if (demo && route.get('view') === 'visit') {
 if (planDemo && route.get('view') === 'design') action('design')
 requestAnimationFrame(step)
 const previous = read('room', null)
+if (previous) claimOldSeat(previous.code, previous.name)
 if (previous && !demo) connect(previous.code, previous.name)

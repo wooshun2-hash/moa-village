@@ -1,6 +1,11 @@
 import { fittings } from './collection.js'
 import { validPlans, stairFits } from './plan.js'
-import { starter, lookup } from './catalog.js'
+import { starter, lookup, home } from './catalog.js'
+
+// No I, O, 0 or 1, so a child can copy a code from paper. 32 letters keep the draw even.
+const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const newCode = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(6)), (n) => letters[n % 32]).join('')
 function validHouse(h) {
   const coord = (n) => Number.isFinite(n) && Math.abs(n) <= 6
   const color = (c) => c == null || (typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c))
@@ -46,6 +51,48 @@ export class Room {
     sql.exec(
       'CREATE TABLE IF NOT EXISTS plots (id INTEGER PRIMARY KEY, token TEXT UNIQUE, name TEXT, house TEXT)',
     )
+    // Kept apart from plots so that rooms made before recovery codes need no migration.
+    sql.exec('CREATE TABLE IF NOT EXISTS recovery (id INTEGER PRIMARY KEY, code TEXT NOT NULL)')
+    this.misses = []
+  }
+  recoveryCode(id) {
+    const [row] = this.sql.exec('SELECT code FROM recovery WHERE id=?', id).toArray()
+    if (row) return row.code
+    const code = newCode()
+    this.sql.exec('INSERT INTO recovery VALUES(?,?)', id, code)
+    return code
+  }
+  // Ten wrong codes a minute for the whole room keeps guessing hopeless.
+  recover(socket, rows, name, code) {
+    const now = Date.now()
+    this.misses = this.misses.filter((t) => now - t < 60000)
+    if (this.misses.length >= 10) return void socket.close(4007, 'wait')
+    const row = rows.find((r) => r.name === name)
+    if (row && typeof code === 'string' && code.trim().toUpperCase() === this.recoveryCode(row.id)) return row
+    this.misses.push(now)
+    socket.close(4006, 'recover')
+  }
+  // Whoever opened the room holds the first plot and looks after it.
+  members(socket) {
+    const online = new Set(this.ctx.getWebSockets().map((c) => c.deserializeAttachment()?.id))
+    const list = this.sql
+      .exec('SELECT id, name FROM plots ORDER BY id')
+      .toArray()
+      .map(({ id, name }) => ({ id, name, code: this.recoveryCode(id), online: online.has(id) }))
+    socket.send(JSON.stringify({ type: 'members', list }))
+  }
+  evict(id, name) {
+    // The name guards against clearing a plot that changed hands after the list was drawn.
+    if (id === home || !this.sql.exec('SELECT id FROM plots WHERE id=? AND name=?', id, name).toArray()[0])
+      return
+    this.sql.exec('DELETE FROM plots WHERE id=?', id)
+    this.sql.exec('DELETE FROM recovery WHERE id=?', id)
+    for (const client of this.ctx.getWebSockets())
+      if (client.deserializeAttachment()?.id === id) {
+        client.serializeAttachment(null)
+        client.close(4005, 'cleared')
+      }
+    this.broadcast({ type: 'cleared', id })
   }
   broadcast(data, except) {
     const message = JSON.stringify(data)
@@ -57,20 +104,23 @@ export class Room {
     if (!/^[a-f0-9-]{36}$/.test(data.token) || typeof data.name !== 'string' || !data.name.trim())
       return socket.close(4000, 'name')
     const rows = this.sql.exec('SELECT * FROM plots ORDER BY id').toArray()
-    const existing = rows.find((r) => r.token === data.token)
+    const name = data.name.trim().slice(0, 10)
+    const recovered = data.recover != null && this.recover(socket, rows, name, data.recover)
+    if (data.recover != null && !recovered) return
+    const existing = recovered || rows.find((r) => r.token === data.token)
+    // Checked before room is made, so a returning child is asked for a code even in a full village.
+    if (rows.some((r) => r.id !== existing?.id && r.name === name)) return socket.close(4002, 'nickname')
     const id =
       existing?.id ??
       [2, 1, 3, 0, 4, ...Array.from({ length: 25 }, (_, i) => i + 5)].find(
         (n) => !rows.some((r) => r.id === n),
       )
     if (id === undefined) return socket.close(4001, 'full')
-    const name = data.name.trim().slice(0, 10)
-    if (rows.some((r) => r.id !== id && r.name === name)) return socket.close(4002, 'nickname')
     const house = existing ? JSON.parse(existing.house) : starter(id === 2 ? 0 : id % 8)
     this.sql.exec(
       'INSERT OR REPLACE INTO plots VALUES(?,?,?,?)',
       id,
-      data.token,
+      existing?.token ?? data.token,
       name,
       JSON.stringify(house),
     )
@@ -87,7 +137,18 @@ export class Room {
     const plots = rows
       .filter((r) => r.id !== id)
       .map((r) => ({ id: r.id, name: r.name, house: JSON.parse(r.house) }))
-    socket.send(JSON.stringify({ type: 'ready', id, plots: [...plots, { id, name, house }], others }))
+    socket.send(
+      JSON.stringify({
+        type: 'ready',
+        id,
+        plots: [...plots, { id, name, house }],
+        others,
+        recovery: this.recoveryCode(id),
+        fresh: !existing,
+        host: id === home,
+        token: existing?.token ?? data.token,
+      }),
+    )
     this.broadcast({ type: 'update', id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
@@ -104,6 +165,11 @@ export class Room {
         const pos = { type: 'move', id, name, x: data.x, z: data.z, level: data.level === 1 ? 1 : 0 }
         socket.serializeAttachment(pos)
         this.broadcast(pos, socket)
+      }
+      if (id === home && data.type === 'members') this.members(socket)
+      if (id === home && data.type === 'evict') {
+        this.evict(data.id, data.name)
+        this.members(socket)
       }
       if (data.type === 'save') {
         if (!validHouse(data.house))

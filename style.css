@@ -909,3 +909,24 @@ dialog .soft {
 .blueprint * {
   pointer-events: none;
 }
+.code {
+  display: block;
+  padding: 14px;
+  border-radius: 14px;
+  background: #e9f3ec;
+  text-align: center;
+  font-size: 30px;
+  letter-spacing: 0.2em;
+  user-select: text;
+}
+.member span,
+.member b {
+  flex: 1;
+}
+.member b {
+  letter-spacing: 0.1em;
+  user-select: text;
+}
+.dot.off {
+  background: #c3cbc6;
+}
