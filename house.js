@@ -293,10 +293,10 @@ export function sample(m, item, c) {
       object(m, item, c)
   }
 }
-export function houseModel(m, house, cut, inside, quadrant = 0, level = 0) {
+export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false) {
   const width = house.width ?? 6,
     depth = house.depth ?? 4.5
-  if (house.plans) architecture(m, house, cut, inside, level, { walls, roofs, roof, doorPart })
+  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, roofs, roof, doorPart })
   else {
     const base = m.frame
     m.frame = base.clone().scale(new Vector3(width / 6, 1, depth / 4.5))
@@ -434,6 +434,8 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0) {
       ? onFloor(house.plans[p.level ?? 0], p.x, p.z)
       : Math.abs(p.x) < width / 2 && Math.abs(p.z) < depth / 2 + 0.05
     if (indoors && !cut) continue
+    // Trees and fences would cover the ground being built on.
+    if (clear && !indoors) continue
     const item = lookup[p.id]
     if (m.simple && item.type !== 'garden' && item.room !== 5) continue
     const ceiling = item.group === 5 && item.i >= 8

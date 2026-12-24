@@ -305,6 +305,9 @@ export function world(canvas) {
   grid.material.transparent = true
   grid.material.opacity = 0.37
   scene.add(grid)
+  const marks = new T.Group()
+  scene.add(marks)
+  const markBox = new T.BoxGeometry()
   let dirty = true,
     lastKey = ''
   function invalidate() {
@@ -357,6 +360,7 @@ export function world(canvas) {
       }
       const hideRoof = walk ? inside === i : i === mine && cut
       const level = hideRoof && house.plans ? state.level : 0
+      const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
       if (
         node.house === house &&
@@ -364,7 +368,8 @@ export function world(canvas) {
         node.level === level &&
         node.simple === simple &&
         node.interior === (inside === i) &&
-        node.quadrant === quadrant
+        node.quadrant === quadrant &&
+        node.clear === clear
       )
         return
       changed = true
@@ -374,8 +379,9 @@ export function world(canvas) {
       node.simple = simple
       node.interior = inside === i
       node.quadrant = quadrant
+      node.clear = clear
       node.level = level
-      houseModel(m, house, hideRoof, walk && inside === i, quadrant, level)
+      houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
       node.building = m.group()
       node.house = house
       node.hideRoof = hideRoof
@@ -397,7 +403,7 @@ export function world(canvas) {
     grid.visible = !walk && !!state.grid
     grid.position.set(
       plots[mine].x,
-      0.149 + (cut && houses[mine].plans ? state.level * storey : 0),
+      0.149 + (cut && (preview ?? houses[mine]).plans ? state.level * storey : 0),
       plots[mine].z,
     )
     if (changed) invalidate()
@@ -446,7 +452,7 @@ export function world(canvas) {
     } else {
       scene.fog.density = 0
       camera = ortho
-      const custom = !walk && state.houses[mine].plans
+      const custom = !walk && (state.preview ?? state.houses[mine]).plans
       const height = state.showcase
         ? Math.max(15.85, 16 / aspect) / zoom
         : state.aerial
@@ -516,6 +522,29 @@ export function world(canvas) {
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     return ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -level), new T.Vector3())
   }
+  const origin = (id) => plots[id]
+  function project(id, x, y, z) {
+    const at = new T.Vector3(plots[id].x + x, y, plots[id].z + z).project(camera)
+    return { x: ((at.x + 1) / 2) * innerWidth, y: ((1 - at.y) / 2) * innerHeight }
+  }
+  // See-through boxes drawn over the house while building. Positions are relative to a plot.
+  function overlay(id, boxes) {
+    if (!boxes.length && !marks.children.length) return
+    for (const m of marks.children) m.material.dispose()
+    marks.clear()
+    marks.position.set(plots[id].x, 0, plots[id].z)
+    for (const { x, y, z, w, h, d, c, solid } of boxes) {
+      const m = new T.Mesh(
+        markBox,
+        new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6, depthTest: !!solid }),
+      )
+      m.position.set(x, y, z)
+      m.scale.set(w, h, d)
+      m.renderOrder = 5
+      marks.add(m)
+    }
+    dirty = true
+  }
   function pickObject(x, y, id) {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
@@ -544,5 +573,5 @@ export function world(canvas) {
     }
     dirty = true
   }
-  return { refresh, draw, resize, point, person, pickObject }
+  return { refresh, draw, resize, point, person, pickObject, project, origin, overlay }
 }

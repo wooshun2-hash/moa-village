@@ -68,7 +68,8 @@ export class Room {
     this.misses = this.misses.filter((t) => now - t < 60000)
     if (this.misses.length >= 10) return void socket.close(4007, 'wait')
     const row = rows.find((r) => r.name === name)
-    if (row && typeof code === 'string' && code.trim().toUpperCase() === this.recoveryCode(row.id)) return row
+    if (row && typeof code === 'string' && code.trim().toUpperCase() === this.recoveryCode(row.id))
+      return row
     this.misses.push(now)
     socket.close(4006, 'recover')
   }
@@ -83,7 +84,10 @@ export class Room {
   }
   evict(id, name) {
     // The name guards against clearing a plot that changed hands after the list was drawn.
-    if (id === home || !this.sql.exec('SELECT id FROM plots WHERE id=? AND name=?', id, name).toArray()[0])
+    if (
+      id === home ||
+      !this.sql.exec('SELECT id FROM plots WHERE id=? AND name=?', id, name).toArray()[0]
+    )
       return
     this.sql.exec('DELETE FROM plots WHERE id=?', id)
     this.sql.exec('DELETE FROM recovery WHERE id=?', id)

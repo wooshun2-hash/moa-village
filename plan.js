@@ -305,19 +305,191 @@ export function stairOpening(cells, s) {
       }
   return result
 }
-export function addStair(plans, s) {
+const unitsOf = (w) => Array.from({ length: w.len * 2 }, (_, j) => w.id + j * (w.v ? stride : 1))
+// An empty upper floor starts as the outline of the floor below.
+export function withUpper(plans) {
   const [lower, upper] = plans
+  if (upper.edges.length) return plans
+  const edges = layout(lower)
+    .segments.filter((w) => w.normal)
+    .flatMap(unitsOf)
+  const windows = lower.windows.filter((id) => edges.includes(id) && edges.includes(nextEdge(id)))
+  return [lower, { edges, doors: [], windows }]
+}
+export function addStair(plans, s) {
+  const [lower, upper] = withUpper(plans)
   const next = [{ ...lower, stair: s }, upper]
-  if (!upper.edges.length) {
-    const exterior = layout(lower).segments.filter((w) => w.normal)
-    const edges = exterior.flatMap((w) =>
-      Array.from({ length: w.len * 2 }, (_, j) => w.id + j * (w.v ? stride : 1)),
-    )
-    next[1] = {
-      edges,
-      doors: [],
-      windows: lower.windows.filter((id) => edges.includes(id) && edges.includes(nextEdge(id))),
-    }
-  }
   return stairFits(next, s) ? next : null
+}
+// The valid stair whose middle is closest to a point, facing the preferred way if it can.
+export function nearestStair(plans, x, z, turn, reach = 3.5) {
+  const pair = withUpper(plans)
+  for (let k = 0; k < 4; k++) {
+    const [dx, dz] = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ][(turn + k) % 4]
+    const near = []
+    for (let i = Math.ceil(x - 7); i <= x + 7; i++)
+      for (let j = Math.ceil(z - 7); j <= z + 7; j++) {
+        const gap = Math.hypot(i + dx * 2.5 - x, j + dz * 2.5 - z)
+        if (gap <= reach) near.push({ gap, s: { x: i, z: j, dx, dz } })
+      }
+    const best = near.sort((a, b) => a.gap - b.gap).find(({ s }) => stairFits(pair, s))
+    if (best) return { stair: best.s, turn: (turn + k) % 4 }
+  }
+  return null
+}
+
+function wallsAt(walls, x, z) {
+  return [
+    x > 0 && edge(x - 1, z),
+    x < cols && edge(x, z),
+    z > 0 && edge(x, z - 1, true),
+    z < rows && edge(x, z, true),
+  ].filter((id) => id !== false && walls.has(id))
+}
+const ends = (id) => {
+  const { x, z, dx, dz } = coords(id)
+  return [
+    [x, z],
+    [dx, dz],
+  ]
+}
+const isV = (id) => id >= offset
+// The straight stretch of wall through an edge. It can stop where another wall meets it.
+export function wallRun(p, id, stopAtCorners = false) {
+  const walls = new Set(p.edges),
+    run = [id],
+    pace = isV(id) ? stride : 1
+  for (const dir of [-1, 1])
+    for (let at = id; ;) {
+      const [x, z] = ends(at)[dir === 1 ? 1 : 0]
+      const met = wallsAt(walls, x, z)
+      const next = at + dir * pace
+      if (!met.includes(next) || (stopAtCorners && met.some((e) => isV(e) !== isV(id)))) break
+      run.push(next)
+      at = next
+    }
+  return run.sort((a, b) => a - b)
+}
+export function roomWalls(a, b) {
+  const x = Math.min(a.x, b.x),
+    u = Math.max(a.x, b.x),
+    z = Math.min(a.z, b.z),
+    w = Math.max(a.z, b.z)
+  if (u - x < 2 || w - z < 2) return []
+  return [
+    ...line({ x, z }, { x: u, z }),
+    ...line({ x, z: w }, { x: u, z: w }),
+    ...line({ x, z }, { x, z: w }),
+    ...line({ x: u, z }, { x: u, z: w }),
+  ]
+}
+// Places a door or window can go: two free wall units in a row with no wall meeting them midway.
+export function openingSlots(p, kind) {
+  const walls = new Set(p.edges)
+  const holes = new Map(
+    [...p.doors, ...p.windows].flatMap((id) => [id, nextEdge(id)].map((e) => [e, id])),
+  )
+  return p.edges.filter((id) => {
+    const b = nextEdge(id)
+    if (!walls.has(b)) return false
+    const [x, z] = ends(id)[1]
+    if (wallsAt(walls, x, z).some((e) => isV(e) !== isV(id))) return false
+    // An existing opening can be swapped for the other kind, but never cut in half.
+    const [h, g] = [holes.get(id), holes.get(b)]
+    return (h === undefined && g === undefined) || (h === id && g === id && !p[kind].includes(id))
+  })
+}
+// Slide a whole wall sideways, stretching or trimming the walls attached to it.
+function pushOnce(p, run, dir) {
+  const v = isV(run[0]),
+    pace = dir * (v ? 1 : stride)
+  const { x, z } = coords(run[0])
+  if (v ? x + dir < 0 || x + dir > cols : z + dir < 0 || z + dir > rows) return null
+  const walls = new Set(p.edges)
+  if (run.some((id) => walls.has(id + pace))) return null
+  for (const id of run) walls.delete(id)
+  const joints = new Map(run.flatMap(ends).map(([a, b]) => [a + ',' + b, [a, b]]))
+  const kept = new Set(walls)
+  for (const [a, b] of joints.values()) {
+    const link = v ? edge(dir > 0 ? a : a - 1, b) : edge(a, dir > 0 ? b : b - 1, true)
+    const others = wallsAt(walls, a, b).filter((e) => e !== link)
+    if (walls.has(link) && !others.length) kept.delete(link)
+    if (!walls.has(link) && others.length) kept.add(link)
+  }
+  const moved = new Set(run)
+  const shift = (id) => (moved.has(id) ? id + pace : id)
+  for (const id of run) kept.add(id + pace)
+  const stays = (id) => kept.has(id) && kept.has(nextEdge(id))
+  return {
+    ...p,
+    edges: [...kept],
+    doors: p.doors.map(shift).filter(stays),
+    windows: p.windows.map(shift).filter(stays),
+  }
+}
+// Push one half-tile at a time and stop at the last arrangement that still works.
+export function pushWall(p, id, amount, works = () => true) {
+  const dir = Math.sign(amount)
+  let run = wallRun(p, id),
+    at = 0
+  for (; at < Math.abs(amount); at++) {
+    const next = pushOnce(p, run, dir)
+    if (!next || !works(next)) break
+    p = next
+    run = run.map((e) => e + dir * (isV(id) ? 1 : stride))
+  }
+  return { plan: p, id: id + at * dir * (isV(id) ? 1 : stride), moved: at * dir }
+}
+// Outer walls on the far side of the camera can stand full height without hiding a room.
+const farCache = new WeakMap()
+export function farWalls(p, quadrant) {
+  const q = ((quadrant % 4) + 4) % 4
+  if (!farCache.has(p)) farCache.set(p, [])
+  const known = farCache.get(p)
+  if (known[q]) return known[q]
+  const { cells, segments } = layout(p)
+  const facing = { v: q < 2 ? 1 : -1, h: q === 0 || q === 3 ? 1 : -1 }
+  const result = new Set()
+  for (const w of segments) {
+    if (!w.normal || w.normal === (w.v ? facing.v : facing.h)) continue
+    const units = unitsOf(w)
+    const open = units.every((id) => {
+      let { x, z } = coords(id)
+      // Edge coordinates name the cell after the wall; step back when outside is before it.
+      if (w.normal < 0) w.v ? x-- : z--
+      for (; x >= 0 && z >= 0 && x < cols && z < rows; w.v ? (x += w.normal) : (z += w.normal))
+        if (cells.has(edge(x, z))) return false
+      return true
+    })
+    if (open) for (const id of units) result.add(id)
+  }
+  return (known[q] = result)
+}
+// After walls move, furniture stays in the house and yard items stay in the yard.
+export function keepSides(parts, before, after, inYard) {
+  return parts.map((p) => {
+    const level = p.level ?? 0
+    const was = onFloor(before[level], p.x, p.z)
+    if (was === onFloor(after[level], p.x, p.z) || (!was && !inYard(p))) return p
+    const { cells } = layout(after[level])
+    let best = p,
+      gap = Infinity
+    for (let i = 0; i < cols; i++)
+      for (let j = 0; j < rows; j++) {
+        if (cells.has(edge(i, j)) !== was) continue
+        const x = i / 2 - 4.75,
+          z = j / 2 - 3.75,
+          d = Math.hypot(x - p.x, z - p.z)
+        if (d < gap) {
+          gap = d
+          best = { ...p, x, z }
+        }
+      }
+    return best
+  })
 }

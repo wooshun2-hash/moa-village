@@ -1,4 +1,4 @@
-import { openPlanner } from './planner.js'
+import { createBuilder, hints } from './builder.js'
 import {
   stairRoute,
   stairPosition,
@@ -57,10 +57,15 @@ import {
   BrickWall,
   HousePlus,
   Camera,
+  Hand,
+  Square,
+  PanelsTopLeft,
+  ArrowUpRight,
+  Copy,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
 import { world } from './world.js'
-import { keepInYard, reach, resizeHouse } from './yard.js'
+import { keepInYard, reach } from './yard.js'
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('#game'),
   dialog = $('dialog')
@@ -206,7 +211,18 @@ function chime(freq = 510) {
   osc.start()
   osc.stop(audio.currentTime + 0.14)
 }
+const builder = createBuilder({ game, s, own, change, render, toast })
+const buildTools = [
+  ['pick', Hand, '옮기기'],
+  ['room', Square, '방'],
+  ['wall', BrickWall, '벽'],
+  ['doors', DoorOpen, '문'],
+  ['windows', PanelsTopLeft, '창문'],
+  ['stair', ArrowUpRight, '계단'],
+  ['erase', Eraser, '지우개'],
+]
 function update() {
+  if (s.design) return builder.refresh()
   game.refresh(s)
   game.draw(s)
 }
@@ -238,6 +254,7 @@ function reset() {
   variant = false
 }
 function changeMode(walk) {
+  leaveDesign()
   s.showcase = false
   s.level = 0
   if (!walk) {
@@ -388,6 +405,26 @@ function catalogue() {
   const ordered = [...start, ...reps.values(), ...all]
   return Array.from(new Map(ordered.map((item) => [item.id, item])).values())
 }
+function leaveDesign() {
+  s.design = false
+  builder.clear()
+  builder.paint()
+}
+function designDock() {
+  const empty = s.level && !builder.plans[1].edges.length
+  return (
+    '<section id="dock" class="design"><nav><b>' +
+    hints[builder.tool] +
+    '</b>' +
+    (empty ? button('copyFloor', Copy, '1층 모양 그대로', '1층 모양 그대로 올리기', 'stylebtn') : '') +
+    button('finish', Check, '완료', '설계 끝내기', 'primary') +
+    '</nav><div class="kit">' +
+    buildTools
+      .map(([id, icon, name]) => button('use:' + id, icon, name, name, builder.tool === id ? 'on' : ''))
+      .join('') +
+    '</div></section>'
+  )
+}
 function dock() {
   const n = innerWidth < 530 ? 4 : innerWidth < 760 ? 5 : innerWidth < 970 ? 6 : 8
   const all = catalogue(),
@@ -451,7 +488,7 @@ function dock() {
     (tab === 5
       ? button('outdoorMenu', Blocks, '품목별', '외관 품목별로 찾기', 'stylebtn')
       : button('shelves', Blocks, '품목별', '품목별로 찾기', 'stylebtn')) +
-    (tab === 1 ? button('plan', HousePlus, '평면', '벽과 층 설계', 'stylebtn') : '') +
+    (tab === 1 ? button('design', HousePlus, '방 만들기', '방과 벽 만들기', 'stylebtn') : '') +
     (tab === 5
       ? button('showcase', Camera, '감상', '외관 감상', 'stylebtn')
       : button(
@@ -481,12 +518,26 @@ function dock() {
   )
 }
 function actions() {
+  if (s.design) {
+    const stairs = builder.tool === 'stair' || builder.picked?.kind === 'stair'
+    if (!stairs && !builder.picked) return ''
+    return (
+      '<div class="actionBar float">' +
+      (stairs ? button('spin', RotateCw, '방향 바꾸기') : '') +
+      (builder.picked
+        ? button(
+            'dropPicked',
+            Trash2,
+            { wall: '벽', doors: '문', windows: '창문', stair: '계단' }[builder.picked.kind] + ' 지우기',
+          )
+        : '') +
+      '</div>'
+    )
+  }
   if (tool)
     return (
       '<div class="actionBar float">' +
       {
-        footprint: '중심에서 모서리까지 끌어 집 크기를 정해요',
-        wall: '바닥을 드래그해 칸막이를 그려요',
         erase: '지울 물건이나 칸막이를 눌러요',
         move: '옮길 물건을 눌러요',
       }[tool] +
@@ -570,10 +621,10 @@ function markup() {
     stack(button('ccw', RotateCcw, '', '왼쪽으로 회전'), button('cw', RotateCw, '', '오른쪽으로 회전')) +
     button('center', Scan, '', '시점 초기화', 'float circle') +
     '</div>'
-  const floorHouse = s.walk ? s.houses[s.inside] : own()
+  const floorHouse = s.walk ? s.houses[s.inside] : s.design ? builder : own()
   const label = floorHouse?.plans
     ? '<div class="levels float">' +
-      (!s.walk ? button('outside', House, '외관', '외관', !s.cut ? 'on' : '') : '') +
+      (!s.walk && !s.design ? button('outside', House, '외관', '외관', !s.cut ? 'on' : '') : '') +
       [0, 1]
         .map((i) =>
           button(
@@ -586,7 +637,7 @@ function markup() {
           ),
         )
         .join('') +
-      (!s.walk ? button('design', BrickWall, '벽 그리기') : '') +
+      (!s.walk && !s.design ? button('design', HousePlus, '방 만들기') : '') +
       '</div>'
     : '<div class="hero">' +
       svg(MapPin) +
@@ -598,15 +649,17 @@ function markup() {
       button('undo', Undo2, '', '실행 취소', '', !history.length),
       button('redo', Redo2, '', '다시 실행', '', !future.length),
     ) +
-    stack(
-      button('cut', Layers, '', s.cut ? '지붕 보기' : '실내 보기', s.cut ? 'on' : ''),
-      button('grid', Grid2X2, '', '격자', s.grid ? 'on' : ''),
-      button('plan', BrickWall, '', '벽과 층 설계', tool === 'wall' || tool === 'footprint' ? 'on' : ''),
-    ) +
-    stack(
-      button('move', Move, '', '물건 옮기기', tool === 'move' ? 'on' : ''),
-      button('erase', Eraser, '', '지우기', tool === 'erase' ? 'on' : ''),
-    ) +
+    (s.design
+      ? ''
+      : stack(
+          button('cut', Layers, '', s.cut ? '지붕 보기' : '실내 보기', s.cut ? 'on' : ''),
+          button('grid', Grid2X2, '', '격자', s.grid ? 'on' : ''),
+          button('design', HousePlus, '', '방과 벽 만들기'),
+        ) +
+        stack(
+          button('move', Move, '', '물건 옮기기', tool === 'move' ? 'on' : ''),
+          button('erase', Eraser, '', '지우기', tool === 'erase' ? 'on' : ''),
+        )) +
     '</div>'
   const walkbar = s.aerial
     ? '<div class="walkbar float">' +
@@ -645,7 +698,7 @@ function markup() {
     utils +
     (s.aerial || s.showcase ? '' : label) +
     right +
-    (s.walk ? walkbar : left + dock() + actions())
+    (s.walk ? walkbar : left + (s.design ? designDock() : dock()) + actions())
   )
 }
 function render() {
@@ -705,7 +758,8 @@ function recoverForm(roomCode, name, message = '') {
   modal(
     '내 집 찾기',
     '<p>' +
-      (message || '이 마을에 ‘' + safe(name) + '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.') +
+      (message ||
+        '이 마을에 ‘' + safe(name) + '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.') +
       '</p><form id="recoverForm"><label>복구 코드<input name="recover" required maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리"></label><p>코드를 모르면 마을을 만든 사람(선생님)에게 물어보세요.</p><button class="wide primary">내 집 열기</button></form><br>' +
       button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'soft wide'),
   )
@@ -1032,44 +1086,43 @@ function action(id, arg) {
       break
     case 'design':
       dialog.close()
-      activeKeys.clear()
-      openPlanner(own(), s.level, (plans, level) => {
-        s.level = level
-        s.cut = true
-        s.yaw = 0.24
-        s.zoom = 1
-        change({ ...own(), plans, walls: [] })
-      })
+      reset()
+      builder.use('pick')
+      s.design = true
+      s.cut = true
+      s.grid = true
+      s.zoom = 1
+      render()
       break
-    case 'plan':
-      if (own().plans) return action('design')
-      modal(
-        '벽과 층 설계',
-        button('design', BrickWall, '1층 · 2층 벽 그리기', '벽 그리기', 'primary wide') +
-          '<p>벽을 닫으면 바닥이 생겨요. 벽을 눌러 문과 창문을 달아 보세요. 기존 집은 반 칸 격자에 맞춰 옮겨져요.</p><p>현재 집 크기 · 가로 ' +
-          (own().width ?? 6) +
-          '칸 × 세로 ' +
-          (own().depth ?? 4.5) +
-          '칸</p><div class="row">' +
-          button('footprint', HousePlus, '집 크기 조절', '집 크기 조절', 'soft') +
-          button('wall', BrickWall, '칸막이 그리기', '칸막이 그리기', 'soft') +
-          '</div><p>문, 창문, 계단을 놓으려면 벽 그리기를 선택하세요.</p>' +
-          button('empty', Trash2, '실내와 정원 비우기', '실내와 정원 비우기', 'soft wide'),
-      )
+    case 'finish':
+      leaveDesign()
+      reset()
+      s.grid = false
+      if (!own().plans) s.level = 0
+      render()
+      break
+    case 'use':
+      builder.use(arg)
+      if (arg === 'stair') s.level = 0
+      render()
+      break
+    case 'spin':
+      builder.turn()
+      render()
+      break
+    case 'dropPicked':
+      builder.erase()
+      render()
+      break
+    case 'copyFloor':
+      builder.copy()
+      render()
       break
     case 'move':
-    case 'footprint':
-    case 'wall':
     case 'erase': {
-      dialog.close()
       const next = tool === id ? '' : id
       reset()
       tool = next
-      if (tool === 'wall' || tool === 'footprint') {
-        s.cut = true
-        s.grid = true
-        s.yaw = 0
-      }
       render()
       break
     }
@@ -1313,6 +1366,7 @@ function hitWall(x, z, wall, r = 0.18) {
   )
 }
 function tap(e) {
+  if (s.design) return
   if (s.showcase) return
   if (s.aerial) {
     const p = game.point(e.clientX, e.clientY, 1.5)
@@ -1367,12 +1421,13 @@ function tap(e) {
   }
 }
 canvas.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
   drag = {
     anchor: s.aerial ? game.point(e.clientX, e.clientY, 0) : null,
     x: e.clientX,
     y: e.clientY,
-    start: localPoint(e),
+    building: s.design && builder.start(e),
     pitch: s.pitch,
     yaw: s.yaw,
     moved: false,
@@ -1380,11 +1435,16 @@ canvas.onpointerdown = (e) => {
   walkingTo = null
 }
 canvas.onpointermove = (e) => {
-  if (!drag) return
+  if (!e.isPrimary) return
+  if (!drag) {
+    if (s.design && e.pointerType !== 'touch') builder.hover(e)
+    return
+  }
   const dx = e.clientX - drag.x,
     dy = e.clientY - drag.y
   if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return
   drag.moved = true
+  if (drag.building) return builder.move(e)
   if (s.aerial && drag.anchor) {
     const cursor = game.point(e.clientX, e.clientY, 0)
     if (!cursor) return
@@ -1395,28 +1455,7 @@ canvas.onpointermove = (e) => {
     game.draw(s)
     return
   }
-  if (tool === 'footprint') {
-    const b = localPoint(e)
-    const width = Math.max(4, Math.min(9, 2 * Math.abs(b.x)))
-    const depth = Math.max(3, Math.min(7, 2 * Math.abs(b.z)))
-    s.preview = resizeHouse(own(), width, depth)
-    $('.actionBar').firstChild.textContent =
-      width + '칸 × ' + depth + '칸 · 넓이 ' + width * depth + '칸²'
-    update()
-  } else if (tool === 'wall') {
-    const a = drag.start,
-      b = localPoint(e)
-    if (!b) return
-    if (Math.abs(b.x - a.x) > Math.abs(b.z - a.z)) b.z = a.z
-    else b.x = a.x
-    if (
-      Math.max(Math.abs(a.x), Math.abs(b.x)) > (own().width ?? 6) / 2 ||
-      Math.max(Math.abs(a.z), Math.abs(b.z)) > (own().depth ?? 4.5) / 2
-    )
-      return
-    s.preview = { ...own(), walls: [...own().walls, { ...a, dx: b.x, dz: b.z }] }
-    update()
-  } else {
+  {
     s.yaw = drag.yaw - dx * 0.008
     s.pitch = Math.min(
       1.32,
@@ -1426,13 +1465,14 @@ canvas.onpointermove = (e) => {
   }
 }
 canvas.onpointerup = (e) => {
-  if (!drag) return
-  if ((tool === 'wall' || tool === 'footprint') && s.preview) change(s.preview)
+  if (!drag || !e.isPrimary) return
+  if (drag.building) builder.finish(e, drag.moved)
   else if (!drag.moved) tap(e)
   else if (s.aerial) update()
   drag = null
 }
 canvas.onpointercancel = () => {
+  if (drag?.building) builder.cancel()
   drag = null
 }
 canvas.onwheel = (e) => {
@@ -1452,8 +1492,11 @@ for (const event of ['pointerup', 'pointercancel'])
   document.addEventListener(event, () => steps.forEach((k) => activeKeys.delete(k)))
 onblur = () => activeKeys.clear()
 onkeydown = (e) => {
-  if (dialog.open || document.querySelector('.planner[open]')) return
+  if (dialog.open) return
   const key = e.key.toLowerCase()
+  if (s.design && (key === 'delete' || key === 'backspace')) action('dropPicked')
+  if (s.design && key === 'r') action('spin')
+  if (s.design && key === 'escape') return action(builder.tool === 'pick' ? 'finish' : 'use', 'pick')
   if (key === 'escape') {
     reset()
     render()
@@ -1624,7 +1667,8 @@ function claimOldSeat(roomCode, name) {
 }
 function enterRoom(roomCode, name) {
   const from = roomCode === code ? nickname : read(seat('key', roomCode), null) ? '' : null
-  if (from === null || from === name || read(seat('key', roomCode, name), null)) return connect(roomCode, name)
+  if (from === null || from === name || read(seat('key', roomCode, name), null))
+    return connect(roomCode, name)
   joining = { roomCode, name, from }
   modal(
     '누구의 집인가요?',

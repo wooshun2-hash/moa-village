@@ -1,6 +1,6 @@
 import { entrance, windowTrim } from './exterior.js'
 import { Vector3 } from 'three'
-import { onFloor, stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
+import { farWalls, onFloor, stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
 import { white, wood, pi } from './shapes.js'
 
 // Both faces share recessed glass between the wall segments.
@@ -33,7 +33,7 @@ export function insetDoor(m, h, width, doorPart) {
   m.at(0, 0, -0.06, 0, () => doorPart(m, h.door, h.tint.door))
   m.frame = prev
 }
-export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doorPart }) {
+export function architecture(m, h, cut, inside, level, quadrant, { walls, roofs, roof, doorPart }) {
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
   const color = h.tint.wall || walls[h.wall],
@@ -49,7 +49,7 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
     if (cut && !inside && i > level) continue
     const { cells, segments } = layout(p)
     const floors = rectangles(i && cut ? stairOpening(cells, stairs) : cells)
-    const low = cut && !inside && level === i
+    const far = cut && !inside && level === i && farWalls(p, quadrant)
     m.at(0, i * storey, 0, 0, () => {
       for (const { x, z, w, d } of floors) {
         if (!i) m.shadow(x, 0, z, w + 1.6, d + 1.4)
@@ -89,7 +89,8 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
             )
         })
       }
-      for (const { x, z, v, normal, type, len } of segments) {
+      for (const { id, x, z, v, normal, type, len } of segments) {
+        const low = far && !far.has(id)
         const angle = v ? (normal < 0 ? -pi / 2 : pi / 2) : normal < 0 ? pi : 0
         m.at(x, 0.12, z, angle, () => {
           const height = low ? 0.64 : 2.82
@@ -135,7 +136,7 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
                 for (let n = 0; n < 4; n++)
                   m.box('#b67d51', -len / 2 + 0.18 + n * 0.12, 1.39, 0.12, 0.068, 2.72, 0.09)
             } else {
-              if (low) m.box('#78c6d1', 0, height + 0.03, 0, 0.95, 0.12, 0.225)
+              m.at(0, height + 0.24, 0, 0, () => sash(m, h, len, 0.5))
             }
           } else {
             if (!low) panel(2.53, 0.58)
@@ -146,7 +147,7 @@ export function architecture(m, h, cut, inside, level, { walls, roofs, roof, doo
               entrance(m, h, 0.699)
             } else {
               m.box('#dc9d5e', 0, 0.025, 0, 1, 0.05, 0.28)
-              if (inside)
+              if (inside || low)
                 m.at(-0.427, 0, 0, -pi * 0.46, () => {
                   m.box(
                     h.tint.door || '#ad7147',

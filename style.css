@@ -792,80 +792,6 @@ dialog .soft {
   }
 }
 
-.planner {
-  width: min(740px, 96vw);
-  padding: 18px 22px;
-  max-height: 96dvh;
-}
-.planner :is(header, section, footer),
-.planner header div {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.planner header div {
-  background: #eff2e9;
-  border-radius: 14px;
-  padding: 4px;
-}
-.planner span {
-  flex: 1;
-}
-.planner section {
-  margin: 10px 0;
-}
-.planner section button:not(.on) {
-  background: #edf1e9;
-}
-.planner .blueprint {
-  display: block;
-  width: 100%;
-  height: min(59dvh, 70vw);
-  background: #ecf5ea;
-  border-radius: 16px;
-  cursor: crosshair;
-  touch-action: none;
-}
-.planner aside {
-  font-size: 14px;
-  text-align: center;
-  padding: 10px;
-  color: #536b5d;
-}
-.planner [hidden] {
-  display: none;
-}
-.planner footer button:first-child {
-  color: #b65736;
-}
-.planner footer button.on {
-  min-width: 110px;
-}
-@media (max-width: 600px) {
-  .planner {
-    padding: 12px;
-  }
-  .planner button {
-    padding: 8px;
-    font-size: 13px;
-  }
-  .planner h2 {
-    font-size: 20px;
-  }
-  .planner section button:nth-child(-n + 5) svg,
-  .planner footer svg {
-    display: none;
-  }
-  .planner section,
-  .planner footer {
-    gap: 2px;
-    flex-wrap: wrap;
-  }
-  .planner footer button.on {
-    min-width: 54px;
-  }
-}
-
 .levels {
   display: flex;
   align-items: center;
@@ -896,19 +822,10 @@ dialog .soft {
   }
 }
 
-.planner button {
-  transition: none;
-}
-.planner button.on {
-  background: var(--green);
-}
 #toast:empty {
   display: none;
 }
 
-.blueprint * {
-  pointer-events: none;
-}
 .code {
   display: block;
   padding: 14px;
@@ -929,4 +846,72 @@ dialog .soft {
 }
 .dot.off {
   background: #c3cbc6;
+}
+
+#dock.design nav {
+  gap: 10px;
+  min-height: 42px;
+}
+#dock.design nav b {
+  flex: 1;
+  font-size: 15px;
+  line-height: 1.45;
+}
+#dock.design nav button {
+  padding: 9px 16px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+.kit {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.kit button {
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 2px 10px;
+  border-radius: 16px;
+  background: #edf1e9;
+  font-size: 14px;
+}
+.kit button svg {
+  width: 26px;
+  height: 26px;
+}
+.kit button.on {
+  background: var(--green);
+  color: #fff;
+}
+#measure {
+  position: fixed;
+  display: none;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: #22483ee6;
+  color: #fff;
+  font-size: 15px;
+  transform: translate(-50%, -150%);
+  pointer-events: none;
+  white-space: nowrap;
+}
+#measure.show {
+  display: block;
+}
+@media (max-width: 600px) {
+  .kit {
+    gap: 4px;
+  }
+  .kit button {
+    font-size: 12px;
+    padding: 9px 0 7px;
+  }
+  .kit button svg {
+    width: 21px;
+    height: 21px;
+  }
+  #dock.design nav b {
+    font-size: 13px;
+  }
 }
