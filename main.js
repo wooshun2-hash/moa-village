@@ -2,7 +2,8 @@ import { createBuilder, hints } from './builder.js'
 import { createLobby } from './lobby.js'
 import { advance, bumps } from './walk.js'
 import { furnitureSolids } from './solids.js'
-import { intoRiver } from './streets.js'
+import { createSound } from './sound.js'
+import { bridgeHeight, clearOfStreets, intoRiver, riverX } from './streets.js'
 import {
   stairRoute,
   stairPosition,
@@ -166,8 +167,7 @@ let history = [],
   saved = read('favorites', []),
   sound = read('sound', true),
   mood = read('mood', 'day'),
-  effects = read('effects', 'auto'),
-  audio
+  effects = read('effects', 'auto')
 let pages = 1,
   tab = 0,
   page = 0,
@@ -192,7 +192,7 @@ const svg = (icon) => createElement(icon).outerHTML
 const safe = (str) => String(str).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 function button(action, icon, label = '', title = label, cls = '', disabled = false) {
   return (
-    '<button data-do="' +
+    '<button type="button" data-do="' +
     action +
     '" class="' +
     cls +
@@ -214,18 +214,7 @@ function toast(text) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => ($('#toast').className = ''), 2400)
 }
-function chime(freq = 510) {
-  if (!sound || !window.AudioContext) return
-  audio ??= new AudioContext()
-  const osc = audio.createOscillator(),
-    gain = audio.createGain()
-  osc.frequency.value = freq
-  gain.gain.setValueAtTime(0.038, audio.currentTime)
-  gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.13)
-  osc.connect(gain).connect(audio.destination)
-  osc.start()
-  osc.stop(audio.currentTime + 0.14)
-}
+const noises = createSound(() => sound)
 game.setMood(mood)
 game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
@@ -241,6 +230,7 @@ const buildTools = [
 ]
 function update() {
   if (s.design) return builder.refresh()
+  s.title = front
   game.refresh(s)
   game.draw(s)
 }
@@ -263,7 +253,26 @@ function change(h) {
   sync()
   reset()
   render()
-  chime(720)
+  feel(history.at(-1), h)
+}
+// Let the hands know what changed: new and moved things hop, a new roof or wall shakes the house.
+function feel(before, h) {
+  const old = new Map(before.parts.map((p) => [JSON.stringify(p), p]))
+  const fresh = h.parts.map((p, i) => [p, i]).filter(([p]) => !old.has(JSON.stringify(p)))
+  const same = JSON.stringify({ ...before, parts: 0 }) === JSON.stringify({ ...h, parts: 0 })
+  if (h.parts.length < before.parts.length || h.walls.length < before.walls.length)
+    return noises.play('erase')
+  noises.play(same && fresh.length ? 'place' : 'build')
+  if (s.design) return
+  if (!same) game.bounce(s.mine)
+  else if (fresh.length < 4)
+    for (const [p, i] of fresh)
+      game.pop(s.mine, i, {
+        x: p.x,
+        y: (p.level ?? 0) * storey,
+        z: p.z,
+        size: lookup[p.id].room === 5 ? 1.2 : 0.7,
+      })
 }
 function reset() {
   selection = null
@@ -305,8 +314,10 @@ function titleFor(i) {
 }
 function mapZoom() {
   const aspect = innerWidth / innerHeight
-  return Math.max(33, 40 / aspect) / Math.max(124, 108 / aspect)
+  return Math.max(33, 40 / aspect) / (lying() ? Math.max(94, 124 / aspect) : Math.max(124, 108 / aspect))
 }
+// The village is longer than it is wide, so on a wide screen the map lies on its side.
+const lying = () => innerWidth > innerHeight * 1.2
 function overview(full = false) {
   s.showcase = false
   reset()
@@ -318,8 +329,8 @@ function overview(full = false) {
   s.fullMap = full
   s.zoom = full ? mapZoom() : 1
   s.pitch = full ? 1.04 : 0.77
-  s.yaw = full ? 0 : 0.24
-  s.pos = full ? { x: 0, z: 46 } : { x: 0, z: 10 }
+  s.yaw = full ? (lying() ? -Math.PI / 2 : 0) : 0.24
+  s.pos = full ? { x: 0, z: choosing && lying() ? 31 : 47 } : { x: 0, z: 10 }
   render()
 }
 function showcase(i) {
@@ -619,7 +630,12 @@ function markup() {
     '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>모아마을</h1><span class="group"><i class="dot"></i>' +
     (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기') +
     '</span></button>'
-  if (choosing) return brand + lobby.pins(names, choosing.spot) + lobby.claimBar(choosing.spot)
+  if (choosing)
+    return (
+      brand +
+      lobby.pins(names, choosing.spot) +
+      lobby.claimBar(choosing.spot, plots.filter((_, i) => !names[i]).length)
+    )
   const mode =
     '<div class="float modes">' +
     (teacher
@@ -748,7 +764,8 @@ function render() {
     $('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   update()
 }
-function modal(title, content) {
+function modal(title, content, look = '') {
+  dialog.className = look
   dialog.innerHTML =
     '<header class="row"><h2>' + title + '</h2>' + button('close', X, '', '닫기') + '</header>' + content
   if (!dialog.open) dialog.showModal()
@@ -807,24 +824,35 @@ function settings() {
 const codeCard = () => '<p>내 복구 코드</p><strong class="code">' + safe(recovery) + '</strong>'
 function welcome() {
   modal(
-    '우리 반 마을에 왔어요',
-    codeCard() +
-      '<p>다른 기기에서 내 집을 열 때 별명과 함께 써요. 공책에 적고 친구에게는 알려주지 마세요.</p><p>짓는 동안 내 집은 친구들에게 선물상자로 보여요. 다 지으면 <b>완성</b>을 눌러 열어요.</p>' +
+    '내 땅이 생겼어요!',
+    '<div class="twin"><div class="deed"><b>' +
+      safe(nickname) +
+      '의 집</b><span>' +
+      plots[s.mine].name +
+      '</span><small>복구 코드</small><strong>' +
+      safe(recovery) +
+      '</strong></div><div><p><b>공책에 적어 두세요.</b> 다른 기기에서 내 집을 열 때 필요해요. 친구에게는 비밀!</p><p>짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면 <b>완성</b>을 눌러 짠 하고 공개해요.</p>' +
       (host
         ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.</p>'
         : '') +
-      button('close', Check, '적어 뒀어요', '적어 뒀어요', 'primary wide'),
+      button('close', null, '적었어요, 집 지으러 가기', '적어 뒀어요', 'go') +
+      '</div></div>',
+    'pair',
   )
 }
 function recoverForm(roomCode, name, message = '') {
   joining = { roomCode, name }
   modal(
     '내 집 찾기',
-    '<p>' +
+    '<div class="twin"><div><p>' +
       (message ||
         '이 마을에 ‘' + safe(name) + '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.') +
-      '</p><form id="recoverForm"><label>복구 코드<input name="recover" required maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리"></label><p>코드를 모르면 선생님에게 물어보세요.</p><button class="wide primary">내 집 열기</button></form><br>' +
-      button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'soft wide'),
+      '</p><p>코드를 모르면 선생님에게 물어보세요.</p></div><form id="recoverForm">' +
+      lobby.slots('recover', '', 'minlength="6" maxlength="6" aria-label="복구 코드"') +
+      '<button class="go">내 집 열기</button>' +
+      button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'plain') +
+      '</form></div>',
+    'pair',
   )
 }
 function mapView() {
@@ -959,8 +987,33 @@ function action(id, arg) {
       }
       break
     case 'join':
-      lobby.joinForm(joining?.roomCode)
+      dialog.close()
+      if (!front) showFront()
+      if (joining) lobby.go('name', { code: joining.roomCode, name: '' })
+      else lobby.go('code')
+      joining = null
+      render()
       break
+    case 'toTitle':
+      lobby.go('title')
+      render()
+      break
+    case 'toCode':
+      lobby.go('code', { code: '' })
+      render()
+      break
+    case 'digit': {
+      const input = $('#codeForm input')
+      if (arg === 'abc') {
+        input.inputMode = 'text'
+        input.blur()
+        input.focus()
+        break
+      }
+      input.value = arg === 'back' ? input.value.slice(0, -1) : (input.value + arg).slice(0, 10)
+      typed(input)
+      break
+    }
     case 'teacher':
       lobby.teacherForm()
       break
@@ -983,7 +1036,17 @@ function action(id, arg) {
       break
     case 'claim':
       choosing.spot = n
+      // Fly down for a closer look, leaving room for the card at the side.
+      s.fullMap = false
+      s.zoom = 1.15
+      s.pitch = 0.8
+      s.yaw = 0.3
+      s.pos = { x: plots[n].x + (lying() ? 5 : 0), z: plots[n].z + 1 }
       render()
+      break
+    case 'unclaim':
+      choosing.spot = null
+      overview(true)
       break
     case 'settle':
       send({ name: choosing.name, token: choosing.token, plot: choosing.spot })
@@ -1162,9 +1225,11 @@ function action(id, arg) {
       break
     case 'undo':
       historyStep(history, future)
+      noises.play('erase')
       break
     case 'redo':
       historyStep(future, history)
+      noises.play('place')
       break
     case 'grid':
       s.grid = !s.grid
@@ -1429,11 +1494,40 @@ function action(id, arg) {
       break
   }
 }
+// Six digits is a whole code, so carry on without another press.
+function typed(input) {
+  lobby.type(input)
+  if (input.name !== 'code' || !/^\d{6}$/.test(input.value)) return
+  const { value } = input
+  setTimeout(() => {
+    if (front && lobby.at().step === 'code' && lobby.at().code === value) toName()
+  }, 320)
+}
+function toName() {
+  lobby.go('name')
+  render()
+  $('#nameForm input').focus()
+}
+document.addEventListener('input', (e) => {
+  if (e.target.closest('.slots')) typed(e.target)
+  else if (e.target.closest('#nameForm')) lobby.at().name = e.target.value
+})
+$('main').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const { code: roomCode, name } = lobby.at()
+  if (e.target.id === 'codeForm') return toName()
+  if (!name.trim()) return
+  if (!roomCode) return action('toCode')
+  e.target.querySelector('input').blur()
+  lobby.go('name', { busy: true })
+  render()
+  enterRoom(roomCode, name.trim())
+})
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
   if (!key) return
   action(...key.split(':'))
-  if (!key.startsWith('step')) chime()
+  if (!/^(step|apply|undo|redo)/.test(key)) noises.play('click')
 })
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -1450,9 +1544,6 @@ dialog.addEventListener('submit', (e) => {
     })
   else if (e.target.id === 'recoverForm') {
     connect(joining.roomCode, joining.name, { recover: data.get('recover') })
-  } else {
-    const name = data.get('name').trim()
-    if (name) enterRoom(data.get('code').toUpperCase(), name)
   }
 })
 
@@ -1644,17 +1735,34 @@ onresize = () => {
   if (s.aerial && s.fullMap) s.zoom = mapZoom()
   render()
 }
+function underfoot() {
+  const { x, z } = s.pos
+  if (s.inside !== null || bridgeHeight(x, z)) return 'wood'
+  return clearOfStreets(x, z, 0) ? 'grass' : 'path'
+}
 let last = 0,
+  strode = 0,
+  listenAt = 0,
   refreshAt = { x: 0, z: 0 }
 function step(now) {
   requestAnimationFrame(step)
-  if (s.walk && !s.aerial && !s.showcase)
-    game.doors(
+  if (s.walk && !s.aerial && !s.showcase) {
+    const swung = game.doors(
       { ...s.pos, level: s.inside === null ? 0 : s.level },
       Math.min(0.1, (now - last) / 1000),
       s.inside,
       canVisit,
     )
+    if (swung) noises.play('door')
+  }
+  if (now > listenAt) {
+    listenAt = now + 400
+    noises.around({
+      outdoors: s.walk && !s.aerial && s.inside === null && !front,
+      night: mood === 'night',
+      water: s.walk ? Math.abs(s.pos.x - riverX(s.pos.z)) : 99,
+    })
+  }
   game.animate(Math.min(0.25, (now - last) / 1000), dialog.open)
   game.draw(s)
   if (choosing) placePins()
@@ -1663,10 +1771,10 @@ function step(now) {
   if (!s.walk || s.aerial || s.showcase || dialog.open || (!activeKeys.size && !walkingTo)) return
   const has = (a, b) => Number(activeKeys.has(a) || activeKeys.has(b))
   const right = has('d', 'arrowright') - has('a', 'arrowleft'),
-    front = has('w', 'arrowup') - has('s', 'arrowdown')
+    ahead = has('w', 'arrowup') - has('s', 'arrowdown')
   const { pos, yaw, inside } = s
-  let dx = right * Math.cos(yaw) - front * Math.sin(yaw),
-    dz = -right * Math.sin(yaw) - front * Math.cos(yaw)
+  let dx = right * Math.cos(yaw) - ahead * Math.sin(yaw),
+    dz = -right * Math.sin(yaw) - ahead * Math.cos(yaw)
   if (walkingTo) {
     dx = walkingTo.x - pos.x
     dz = walkingTo.z - pos.z
@@ -1678,6 +1786,11 @@ function step(now) {
   }
   const moved = advance(pos, (dx * distance) / len, (dz * distance) / len, stepTo)
   if (walkingTo && moved < 0.35) walkingTo = null
+  strode += moved * distance
+  if (strode > 0.85) {
+    strode = 0
+    noises.step(underfoot())
+  }
 }
 // Take one step, or go through the door it touches. False means something is in the way.
 function stepTo(x, z) {
@@ -1844,10 +1957,12 @@ function showFront() {
   choosing = null
   saveStatus = '저장됨'
   s.mine = home
+  joining = null
   s.houses = demoHouses(read(saveKey, starter()))
   s.gifts = {}
   leaveDesign()
   front = true
+  lobby.go('title')
   overview()
 }
 // Fill the village with what the room sent. A plot without an owner is an empty lot.
@@ -1966,7 +2081,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         if (id !== s.mine || teacher || choosing) s.houses[id] = data.house ?? null
         if (data.opened) {
           game.unwrap(id)
-          chime(880)
+          noises.play('unwrap')
           if (id === s.mine && !teacher && !choosing) showcase(id)
           else toast(data.name + '의 집이 완성됐어요!')
         }
@@ -2011,12 +2126,18 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
 function refused(reason, roomCode, name, from, teacherKey) {
   if (code || choosing) showFront()
   socket = null
-  const again = (message) => lobby.joinForm(roomCode, name, message)
+  if (!front && reason !== 4003) showFront()
+  // Back to the step that can put it right.
+  const again = (message, step = 'name') => {
+    lobby.go(step, { code: step === 'name' ? roomCode : '', name, message })
+    render()
+  }
+  lobby.at().busy = false
   const wrong =
     reason === 4007
       ? '코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요.'
       : '코드가 달라요. 다시 확인해 주세요.'
-  if (reason === 4001) again('마을에 빈 필지가 없어요. 선생님에게 말해 주세요.')
+  if (reason === 4001) again('마을에 빈 땅이 없어요. 선생님에게 말해 주세요.', 'code')
   else if (reason === 4002 && from !== undefined) again('다른 친구가 쓰는 별명이에요.')
   else if (reason === 4002) recoverForm(roomCode, name)
   else if (reason === 4003) toast('다른 기기에서 내 집을 열었어요')
@@ -2028,8 +2149,8 @@ function refused(reason, roomCode, name, from, teacherKey) {
     teacherKey ? lobby.keyForm(roomCode, wrong) : recoverForm(roomCode, name, wrong)
   else if (reason === 4008) {
     forget('room')
-    again('그런 마을이 없어요. 방 코드를 확인하세요.')
-  } else if (reason === 4009) again('선생님이 새 학생 입장을 막아 두었어요.')
+    again('그런 마을이 없어요. 방 코드를 확인하세요.', 'code')
+  } else if (reason === 4009) again('선생님이 새 학생 입장을 막아 두었어요.', 'code')
   else toast('입장하지 못했어요. 다시 해 주세요')
 }
 function placePins() {
@@ -2061,5 +2182,8 @@ if (previous && !previous.teacher) claimOldSeat(previous.code, previous.name)
 if (!demo) {
   showFront()
   const invited = route.get('room')?.toUpperCase()
-  if (invited && (previous?.teacher || invited !== previous?.code)) lobby.joinForm(invited)
+  if (invited && (previous?.teacher || invited !== previous?.code)) {
+    lobby.go('name', { code: invited })
+    render()
+  }
 }
