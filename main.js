@@ -69,6 +69,11 @@ import {
   Copy,
   School,
   Gift,
+  Palette,
+  Flower2,
+  Lightbulb,
+  Sofa,
+  Sparkles,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -306,6 +311,79 @@ function changeMode(walk) {
   else {
     render()
   }
+}
+// Stickers a visitor can leave on a finished house. The room stores only the number.
+const compliments = [
+  [Palette, '색이 예뻐요'],
+  [Flower2, '마당이 멋져요'],
+  [Sofa, '방이 아늑해요'],
+  [Lightbulb, '생각이 기발해요'],
+  [Sparkles, '정성이 느껴져요'],
+  [Heart, '여기 살고 싶어요'],
+]
+const praises = new Map()
+const praisesOf = (i) => praises.get(i) ?? new Map()
+function stick(id, by, kind) {
+  if (!praises.has(id)) praises.set(id, new Map())
+  if (kind === null) praises.get(id).delete(by)
+  else praises.get(id).set(by, kind)
+}
+const me = () => (teacher ? -1 : s.mine)
+const finished = (i) => !!s.houses[i] && !s.gifts[i]
+const visitor = (by) => (by === -1 ? '선생님' : (names[by] ?? '친구'))
+// Finished houses in the class that this visitor has not praised yet, nearest first.
+function unpraised() {
+  const from = plots[near] ?? plots[s.mine]
+  const far = (i) => (plots[i].x - from.x) ** 2 + (plots[i].z - from.z) ** 2
+  return plots
+    .map((_, i) => i)
+    .filter((i) => i !== me() && finished(i) && !praisesOf(i).has(me()))
+    .sort((a, b) => far(a) - far(b))
+}
+function praiseCard(i) {
+  const given = praisesOf(i)
+  const own = i === me()
+  const left = unpraised().filter((n) => n !== i)
+  modal(
+    own ? '받은 칭찬 ' + given.size : safe(names[i]) + '의 집 칭찬하기',
+    (own && !given.size
+      ? '<p>아직 받은 칭찬이 없어요. 친구들 집에 먼저 놀러 가 볼까요?</p>'
+      : '<div class="praise">' +
+        compliments
+          .map(([icon, words], kind) => {
+            const by = [...given].filter(([, k]) => k === kind).map(([v]) => visitor(v))
+            const text =
+              '<b>' + words + '</b>' + (by.length ? '<small>' + safe(by.join(', ')) + '</small>' : '')
+            return own
+              ? by.length
+                ? '<div>' + svg(icon) + '<span>' + text + '</span></div>'
+                : ''
+              : '<button type="button" data-do="stick:' +
+                  kind +
+                  '" aria-pressed="' +
+                  (given.get(me()) === kind) +
+                  '">' +
+                  svg(icon) +
+                  '<span>' +
+                  text +
+                  '</span></button>'
+          })
+          .join('') +
+        '</div>') +
+      (left.length
+        ? button(
+            'nextHouse',
+            Footprints,
+            '다음 집 구경 가기 · ' + left.length + '곳 남음',
+            '다음 집 구경 가기',
+            'go',
+          )
+        : unpraised().length
+          ? ''
+          : '<p class="hint">지금 완성된 집은 모두 칭찬했어요!</p>'),
+    'praises',
+  )
+  dialog.dataset.house = i
 }
 function titleFor(i) {
   if (i === s.mine && !teacher) return demo && s.houses[i].wall === 1 ? '모던 하우스' : '내 집'
@@ -656,7 +734,9 @@ function markup() {
         )) +
     (code && !teacher && s.gifts[s.mine]
       ? button('unwrap', Gift, '완성', '집을 완성하고 친구들에게 공개하기', 'float reveal')
-      : '') +
+      : code && !teacher
+        ? button('praised', Heart, String(praisesOf(s.mine).size), '받은 칭찬', 'float hearts')
+        : '') +
     button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float') +
     button('settings', Settings, '', '설정과 도움말', 'float') +
     '</div>'
@@ -717,6 +797,7 @@ function markup() {
         button('map', MapIcon, '마을 지도') +
         button('street', Footprints, '집 앞으로') +
         button('enter', DoorOpen, '집 안으로', '집 방문', 'primary', !canVisit(near)) +
+        praiseButton() +
         '</div>'
       : '<div class="walkbar float">' +
         button('map', MapIcon, '마을 지도') +
@@ -741,6 +822,7 @@ function markup() {
           : teacher
             ? ''
             : button('visit', House, '내 집')) +
+        praiseButton() +
         '</div>' +
         '<div class="pad">' +
         [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
@@ -756,6 +838,18 @@ function markup() {
     (s.aerial || s.showcase ? '' : label) +
     right +
     (s.walk ? walkbar : left + (s.design ? designDock() : dock()) + actions())
+  )
+}
+function praiseButton() {
+  const i = s.inside ?? near
+  if (!code || !finished(i) || i === me()) return ''
+  const n = praisesOf(i).size
+  return button(
+    'praise',
+    Heart,
+    '칭찬' + (n ? ' ' + n : ''),
+    '이 집 칭찬하기',
+    praisesOf(i).has(me()) ? 'given' : '',
   )
 }
 function render() {
@@ -1310,6 +1404,27 @@ function action(id, arg) {
       s.yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
       game.draw(s)
       break
+    case 'praise':
+      praiseCard(s.inside ?? near)
+      break
+    case 'praised':
+      praiseCard(s.mine)
+      break
+    case 'stick': {
+      const house = Number(dialog.dataset.house)
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else {
+        noises.play('praise')
+        send({ type: 'praise', id: house, kind: praisesOf(house).get(me()) === n ? null : n })
+      }
+      break
+    }
+    case 'nextHouse': {
+      const [next] = unpraised().filter((i) => i !== Number(dialog.dataset.house))
+      dialog.close()
+      if (next !== undefined) visit(next)
+      break
+    }
     case 'showcase':
       showcase(s.walk ? near : s.mine)
       break
@@ -1970,6 +2085,8 @@ function settle(data) {
   names = {}
   s.houses = plots.map(() => null)
   s.gifts = {}
+  praises.clear()
+  for (const p of data.praises ?? []) stick(...p)
   for (const p of data.plots) {
     names[p.id] = p.name
     s.houses[p.id] = p.house ?? null
@@ -2070,6 +2187,15 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
       else lobby.classroom({ ...desk, code, link: location.origin + '/?room=' + code, list: members })
+    } else if (type === 'praise') {
+      stick(id, data.by, data.kind)
+      if (data.kind !== null) game.cheer(id)
+      if (id === me() && data.kind !== null) {
+        noises.play('praise')
+        toast(visitor(data.by) + ': ' + compliments[data.kind][1])
+      }
+      if (dialog.open && dialog.className === 'praises') praiseCard(Number(dialog.dataset.house))
+      render()
     } else if (type === 'left') {
       refreshDesk()
     } else if (type === 'update' || type === 'cleared') {
@@ -2087,6 +2213,8 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         }
       } else {
         delete names[id]
+        praises.delete(id)
+        for (const given of praises.values()) given.delete(id)
         s.houses[id] = null
         s.gifts[id] = false
       }

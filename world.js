@@ -627,6 +627,36 @@ export function world(canvas) {
     scene.add(root)
     openings.add({ root, clouds, age: 0 })
   }
+  const heartShape = new T.Shape()
+  heartShape.moveTo(0, -0.24)
+  heartShape.bezierCurveTo(-0.44, 0.06, -0.3, 0.36, 0, 0.14)
+  heartShape.bezierCurveTo(0.3, 0.36, 0.44, 0.06, 0, -0.24)
+  const heart = new T.ExtrudeGeometry(heartShape, {
+      depth: 0.05,
+      bevelThickness: 0.04,
+      bevelSize: 0.03,
+      bevelSegments: 2,
+    }),
+    heartPaint = new T.MeshLambertMaterial({ color: '#ff5d6c', emissive: '#a3172a' })
+  // Hearts rise from a house that was just praised.
+  function cheer(id) {
+    if (!tier) return
+    const root = new T.Group()
+    root.position.set(plots[id].x, 2.4, plots[id].z)
+    const hearts = Array.from({ length: 10 }, (_, i) => {
+      const g = new T.Mesh(heart, heartPaint)
+      root.add(g)
+      const a = i * 2.4
+      return {
+        g,
+        x: Math.cos(a) * (1 + (i % 4) * 0.7),
+        z: Math.sin(a) * (1 + (i % 4) * 0.7),
+        wait: i * 0.07,
+      }
+    })
+    scene.add(root)
+    openings.add({ root, hearts, age: 0 })
+  }
   const squash = new T.Matrix4(),
     whole = new T.Matrix4()
   function settle(seconds) {
@@ -708,6 +738,19 @@ export function world(canvas) {
       o.age += seconds
       const t = o.age
       dirty = true
+      if (o.hearts) {
+        if (t > 2.4) {
+          scene.remove(o.root)
+          openings.delete(o)
+        }
+        for (const h of o.hearts) {
+          const k = Math.max(0, Math.min(1, (t - h.wait) / 1.6))
+          h.g.position.set(h.x + Math.sin(t * 4 + h.wait * 30) * 0.12, 3.2 * k, h.z)
+          h.g.rotation.y = Math.sin(t * 2.4 + h.wait * 20) * 0.6 + t
+          h.g.scale.setScalar(Math.max(0.001, Math.sin(pi * k) ** 0.6))
+        }
+        continue
+      }
       if (o.clouds) {
         const k = t / 0.7
         if (k >= 1) {
@@ -967,6 +1010,7 @@ export function world(canvas) {
     animate,
     pop,
     bounce,
+    cheer,
     setMood,
     setEffects,
     solids,

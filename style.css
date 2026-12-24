@@ -112,12 +112,12 @@ h2,
 .entry,
 .hero {
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 h1 {
   margin: 4px 0 0;
   font-size: 22px;
-  letter-spacing: -0.045em;
+  letter-spacing: 0;
 }
 #brand img {
   height: 46px;
@@ -415,7 +415,7 @@ dialog::backdrop {
 }
 h2 {
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   font-size: 25px;
   margin: 0;
   flex: 1;
@@ -982,7 +982,7 @@ form + .soft,
   font-size: clamp(48px, 10vh, 72px);
   font-weight: 800;
   line-height: 1.1;
-  letter-spacing: -0.055em;
+  letter-spacing: 0;
 }
 .front h2 {
   flex: none;
@@ -1059,7 +1059,7 @@ form + .soft,
   outline: none;
   font-size: clamp(26px, 5vh, 34px);
   font-weight: 700;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   user-select: text;
 }
 #nameForm input:focus {
@@ -1198,7 +1198,7 @@ dialog.room[open] {
 }
 .invite img {
   width: 100%;
-  max-width: 230px;
+  max-width: min(230px, 25vh);
   aspect-ratio: 1;
 }
 .invite small {
@@ -1238,7 +1238,7 @@ dialog.room[open] {
   margin: 0;
   font-size: 24px;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .roster h3 small {
   font-weight: 600;
@@ -1284,7 +1284,7 @@ dialog.room[open] {
 }
 .nobody b {
   font-size: 22px;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
   color: #17251d;
 }
 .nobody p {
@@ -1299,7 +1299,7 @@ dialog.room[open] {
 }
 .deed b {
   font-size: 22px;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.02em;
 }
 .deed span {
   font-weight: 500;
@@ -1317,28 +1317,6 @@ dialog.room[open] {
 }
 .wrong {
   color: #b5442c;
-}
-.invite {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-.invite img {
-  width: 100%;
-  max-width: 210px;
-  aspect-ratio: 1;
-  border-radius: 18px;
-  background: #fff;
-}
-.invite > small {
-  margin-top: 10px;
-}
-.invite strong {
-  font-size: 58px/1;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  margin: 4px 0 8px;
-  user-select: text;
 }
 .members {
   overflow: auto;
@@ -1569,6 +1547,62 @@ button.pin:active:not(:disabled) {
   margin-right: 8px;
 }
 
+/* Praise stickers */
+.praise {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.praise > * {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  min-height: 64px;
+  padding: 10px 16px;
+  border-radius: 16px;
+  background: #eef2ef;
+  text-align: left;
+}
+.praise svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  color: #17805a;
+}
+.praise span {
+  min-width: 0;
+}
+.praise b,
+.praise small {
+  display: block;
+}
+.praise small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #5d6c63;
+}
+.praise > div small {
+  white-space: normal;
+}
+.praise [aria-pressed='true'] {
+  background: #dff3e0;
+  box-shadow: inset 0 0 0 2px #17805a;
+}
+.utilities .hearts {
+  width: auto;
+  border-radius: 24px;
+  padding: 0 14px;
+  gap: 6px;
+  font-weight: 700;
+}
+.utilities .hearts svg,
+.walkbar .given svg {
+  color: #e5484d;
+  fill: #e5484d;
+}
 .utilities .reveal {
   width: auto;
   padding: 0 16px;
@@ -1824,6 +1858,21 @@ dialog[open] {
   }
   .choices svg {
     height: 48px;
+  }
+  dialog.praises {
+    width: min(640px, 94vw);
+  }
+  .praise {
+    grid-template-columns: repeat(3, 1fr);
+    margin: 6px 0 12px;
+  }
+  .praise > * {
+    gap: 8px;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .praise svg {
+    width: 20px;
   }
   #openForm .choices {
     margin: 10px 0;
