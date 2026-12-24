@@ -75,7 +75,9 @@ export function createLobby({ button, modal, safe, read, store }) {
   const title = () => {
     const last = read('room', null)
     return (
-      '<header><h1>모아마을</h1><p>우리 반이 함께 짓는 마을</p></header>' +
+      '<div class="petals">' +
+      '<i></i>'.repeat(9) +
+      '</div><h1><img src="/logo.svg" alt="우리 반 마을"></h1>' +
       button('teacher', School, '선생님', '선생님 · 방 만들기', 'desk-door') +
       '<div class="start">' +
       (last

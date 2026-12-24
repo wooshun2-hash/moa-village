@@ -705,7 +705,7 @@ function stack(...buttons) {
 function markup() {
   if (front) return lobby.front()
   const brand =
-    '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>모아마을</h1><span class="group"><i class="dot"></i>' +
+    '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>우리 반 마을</h1><span class="group"><i class="dot"></i>' +
     (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기') +
     '</span></button>'
   if (choosing)
