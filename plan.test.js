@@ -28,6 +28,7 @@ import {
   farWalls,
   keepSides,
   nextEdge,
+  roofWings,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
   for (const width of [4, 6, 7.5, 9]) {
@@ -182,4 +183,49 @@ test('Furniture stays inside and garden items stay outside when a wall moves', (
   assert(b === parts[1] && c === parts[2])
   const [d, , f] = keepSides(parts, [p, blank()], [large, blank()], tree)
   assert(d === parts[0] && !onFloor(large, f.x, f.z))
+})
+
+const cellsOf = (...boxes) => {
+  const cells = new Set()
+  for (const [a, b, c, d] of boxes)
+    for (let x = a; x < c; x++) for (let z = b; z < d; z++) cells.add(edge(x, z))
+  return cells
+}
+const under = (w, x, z) => {
+  const [along, across] = w.turned ? [z - w.z, x - w.x] : [x - w.x, z - w.z]
+  return Math.abs(along) < w.len / 2 && Math.abs(across) < w.span / 2
+}
+test('An L gets two ridges and a U three, each side wing running into the one it grows from', () => {
+  const ell = roofWings(cellsOf([2, 2, 18, 8], [11, 8, 18, 14]))
+  assert.deepEqual(
+    ell.map((w) => w.turned),
+    [false, true],
+  )
+  assert.deepEqual(ell[0].joined, [false, false])
+  assert.equal(ell[1].joined.filter(Boolean).length, 1)
+  assert.equal(ell[1].parent, 0)
+  const u = roofWings(cellsOf([2, 1, 18, 6], [2, 6, 7, 14], [13, 6, 18, 14]))
+  assert.equal(u.length, 3)
+  assert.equal(u.flatMap((w) => w.joined).filter(Boolean).length, 2)
+  // The courtyard stays open to the sky.
+  assert(!u.some((w) => under(w, 0, 2)))
+})
+test('Roof wings cover every outline exactly', () => {
+  let seed = 9
+  const pick = (n) => (seed = (seed * 16807) % 2147483647) % n
+  for (let run = 0; run < 150; run++) {
+    const cells = cellsOf(
+      ...Array.from({ length: 1 + pick(5) }, () => {
+        const a = pick(17),
+          b = pick(13)
+        return [a, b, Math.min(20, a + 2 + pick(12)), Math.min(16, b + 2 + pick(10))]
+      }),
+    )
+    const wings = roofWings(cells)
+    for (let x = 0; x < 20; x++)
+      for (let z = 0; z < 16; z++) {
+        const covered = wings.some((w) => under(w, x / 2 - 4.75, z / 2 - 3.75))
+        assert.equal(covered, cells.has(edge(x, z)), run + ': ' + x + ',' + z)
+      }
+  }
 })

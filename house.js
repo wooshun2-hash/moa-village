@@ -2,21 +2,14 @@ import { fitting, entrance, windowTrim } from './exterior.js'
 import { architecture, sash, insetDoor } from './architecture.js'
 import { onFloor, storey } from './plan.js'
 import { extraModel } from './extras.js'
+import { attic, roof, roofs } from './roof.js'
 import { Vector3 } from 'three'
 import { pi, wood, dark, white, gold, flowers } from './shapes.js'
 import { lookup } from './catalog.js'
 import { object } from './objects.js'
 const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#ffefcd', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
-const roofs = ['#db5132', '#e9dfce', '#449ace', '#404960', '#e8a542', '#487767', '#ab6c3e', '#8761ac']
 const frames = ['#8b4928', '#445660', '#f2eee1', '#82412a', '#9f6237', '#744632', '#faf8cd', '#fff2db']
 const doors = ['#299f94', '#528492', '#eb664b', '#a45b30', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
-function attic(m, y, z) {
-  m.shape('disk', dark, 0, y, z, 0.94, 0.12, 0.94, 0, pi / 2)
-  m.shape('disk', '#69bcd6', 0, y, z + 0.075, 0.78, 0.12, 0.78, 0, pi / 2)
-  m.shape('ring', white, 0, y, z + 0.15, 0.92, 0.92, 0.92)
-  m.box(white, 0, y, z + 0.15, 0.075, 0.77, 0.05)
-  m.box(white, 0, y, z + 0.15, 0.77, 0.075, 0.05)
-}
 function windowPart(m, i, tint, interior = false) {
   const w = [1.17, 1.68, 1.55, 1.48, 1.17, 1.2, 1.45, 1.13][i],
     h = i === 1 ? 1.94 : 1.22
@@ -95,149 +88,6 @@ function doorLeaf(m, i, c, w, h, arch) {
     m.box('#000000', (j * w) / 5, arch ? 0.52 : 0.3, 0.169, 0.008, arch ? 1 : 0.55, 0.005)
   m.ball(gold, 0.43, 0.92, 0.255, 0.17, 0.17, 0.17)
 }
-function roof(m, i, tint) {
-  const c = tint || roofs[i]
-  if (i === 1) {
-    m.box('#343e41', 0, 0.02, 0, 6.65, 0.24, 5.25)
-    m.box(c, 0, 0.24, 0, 6.83, 0.28, 5.42)
-    for (const side of [-1, 1]) {
-      m.box(c, 0, 0.53, side * 2.54, 6.58, 0.36, 0.16)
-      m.box(c, side * 3.22, 0.53, 0, 0.16, 0.36, 5.22)
-    }
-    // Timber roof deck with a shady pergola and planted parapet.
-    for (let j = 0; j < 16; j++)
-      m.box(j % 2 ? '#cf9462' : '#e5ac74', -0.98, 0.41, (j - 7.5) * 0.235, 3.11, 0.055, 0.225)
-    for (const x of [-2.58, 0.61])
-      for (const z of [-1.86, 1.22]) m.box('#454649', x, 1.23, z, 0.106, 1.65, 0.106)
-    for (const x of [-2.58, 0.61]) m.box('#313d41', x, 2.06, -0.32, 0.15, 0.17, 3.72)
-    for (let j = 0; j < 12; j++) m.box('#af6843', -0.99, 2.17, -1.99 + j * 0.306, 3.64, 0.12, 0.174)
-    for (let j = 0; j < 11; j++) {
-      const x = -2.5 + j * 0.3
-      m.ball(j % 2 ? '#74ac45' : '#4c904b', x, 2.219, -1.92, 0.53, 0.274, 0.48)
-      if (j % 3 === 0) m.ball('#ffb089', x, 2.34, -1.87, 0.154, 0.146, 0.154)
-    }
-    for (const x of [-1.65, -0.38]) {
-      m.round('#fff5d5', x, 0.66, -0.8, 1.04, 0.37, 1.06)
-      m.round('#f7ecd1', x, 0.94, -1.26, 1.05, 0.74, 0.24)
-      m.round('#40b39e', x, 0.99, -1.02, 0.61, 0.4, 0.16)
-    }
-    m.cyl('#734634', -1, 0.68, 0.44, 0.76, 0.45, 0.76)
-    for (let j = 0; j < 9; j++) {
-      m.box('#444e50', 2.83, 0.68, -1.86 + j * 0.45, 0.48, 0.48, 0.48)
-      m.ball(j % 2 ? '#7fbd4b' : '#568e50', 2.83, 0.99, -1.86 + j * 0.45, 0.64, 0.47, 0.62)
-    }
-    return
-  }
-  const rise = [2.06, 0, 1.03, 1.67, 1.42, 3.05, 1.94, 2.62][i]
-  if ([3, 4, 6].includes(i)) {
-    const steps = i === 4 ? 10 : 16
-    for (let j = 0; j < steps; j++) {
-      const p = j / steps
-      const y = 0.15 + rise * (1 - p) ** 1.48
-      const w = 3.7 + p * 4.4,
-        d = 0.58 + p * 5.91
-      m.round(c, 0, y, 0, w, i === 4 ? 0.59 : 0.29, d)
-      if (i === 3 && !m.simple) {
-        for (const side of [-1, 1]) {
-          for (let n = -12; n <= 12; n++)
-            m.cyl(
-              '#566077',
-              (w * n) / 25,
-              y + 0.12,
-              side * (d / 2 - 0.08),
-              0.095,
-              0.36,
-              0.095,
-              0,
-              pi / 2 + side * 0.42,
-            )
-        }
-      }
-    }
-    if (i === 4 && !m.simple)
-      for (let j = -12; j <= 12; j++)
-        for (const side of [-1, 1]) {
-          m.box('#c68a3b', j * 0.29, 0.232, side * 2.945, 0.048, 0.38, 0.04)
-          m.ball('#f4c66b', j * 0.29, 0.074, side * 2.91, 0.277, 0.267, 0.192)
-        }
-    if (i === 3)
-      for (const a of [-1, 1]) {
-        m.round('#363d53', a * 2.09, rise + 0.382, 0, 0.48, 0.28, 0.485, a * 0.39)
-        for (let j = -12; j <= 12; j++)
-          m.cyl('#65728a', j * 0.306, 0.256, a * 3.067, 0.176, 0.163, 0.176, 0, pi / 2)
-      }
-    m.round(i === 3 ? '#343c52' : c, 0, rise + 0.28, 0, 4.21, 0.34, 0.47)
-    return
-  }
-  const span = 2.86
-  const theta = Math.atan(rise / span),
-    len = Math.hypot(rise, span)
-  for (let j = 0; j < 26; j++)
-    m.box(
-      i === 5 ? wood : white,
-      0,
-      (rise * (j + 0.5)) / 26,
-      0,
-      6.04,
-      rise / 26 + 0.012,
-      Math.min(4.6, 2 * span * (1 - j / 26)),
-    )
-  for (const side of [-1, 1]) {
-    m.at(side * 3.04, 0, 0, (side * pi) / 2, () => {
-      if (rise > 1.5) attic(m, 0.65, 0)
-    })
-    m.at(0, 0, 0, side === 1 ? 0 : pi, () => {
-      m.box(dark, 0, rise / 2, span / 2, 7, 0.23, len, 0, theta)
-      {
-        m.box(c, 0, rise / 2 + 0.13, span / 2, 7.03, 0.18, len + 0.12, 0, theta)
-        if (i === 2) {
-          for (let j = -16; j <= 16; j++)
-            m.box('#83c2dd', j * 0.21, rise / 2 + 0.24, span / 2, 0.07, 0.09, len, 0, theta)
-        } else if (!m.simple) {
-          for (let j = 0; j < 9; j++) {
-            const p = (j + 0.5) / 9
-            for (let k = -7; k <= 7; k++) {
-              let color = c
-              if (!tint && i === 0)
-                color = ['#ed6941', '#e75d32', '#e96036', '#d9502b', '#f47744'][Math.floor(m.rand() * 5)]
-              m.round(
-                color,
-                k * 0.47,
-                rise * (1 - p) + 0.26,
-                span * p,
-                0.477,
-                0.19,
-                len / 9 + 0.092,
-                0,
-                theta - 0.115,
-              )
-            }
-          }
-        }
-        m.box(wood, 0, 0.01, span, 7.13, 0.18, 0.19)
-        for (const k of [-1, 1])
-          m.box(white, k * 3.54, rise / 2 + 0.07, span / 2, 0.135, 0.255, len + 0.23, 0, theta)
-      }
-    })
-  }
-  m.round(i === 3 ? dark : c, 0, rise + 0.29, 0, i === 3 ? 5 : 7.12, 0.29, 0.39)
-  if ([0, 5, 7].includes(i)) {
-    m.at(-2.05, 0, -0.61, 0, () => {
-      m.box('#c15736', 0, rise + 0.23, 0, 0.74, 1.75, 0.7)
-      for (let k = 0; k < 5; k++)
-        m.box('#f6925c', k % 2 ? 0.17 : -0.17, rise - 0.23 + k * 0.26, 0.355, 0.31, 0.135, 0.04)
-      m.round(dark, 0, rise + 1.14, 0, 0.92, 0.25, 0.87)
-      m.round('#ffc58c', 0, rise + 1.23, 0, 0.98, 0.17, 0.93)
-      m.box('#6d3928', 0, rise + 1.32, 0, 0.62, 0.04, 0.58)
-    })
-    m.at(0.18, 0, 1.8, 0, () => {
-      for (let j = 0; j < 16; j++) m.box(white, 0, 0.26 + j * 0.099, 0, 2.32 - j * 0.148, 0.12, 1.7)
-      for (const k of [-1, 1]) m.box(wood, k * 0.68, 1.03, 0.05, 2.37, 0.21, 1.95, -k * 0.84)
-      for (const k of [-1, 1]) m.box(c, k * 0.68, 1.17, 0.05, 2.45, 0.18, 1.99, -k * 0.84)
-      attic(m, 0.77, 0.85)
-    })
-  }
-}
 function outerWall(m, i, c, width) {
   m.box(c || walls[i], width / 4 + 0.36, 1.4, 0, width / 2 - 0.72, 2.8, 0.17)
   m.box(c || walls[i], -(width / 4 + 0.36), 1.4, 0, width / 2 - 0.72, 2.8, 0.17)
@@ -301,7 +151,7 @@ export function sample(m, item, c) {
 export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false) {
   const width = house.width ?? 6,
     depth = house.depth ?? 4.5
-  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, roofs, roof, doorPart })
+  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, doorPart })
   else {
     const base = m.frame
     m.frame = base.clone().scale(new Vector3(width / 6, 1, depth / 4.5))
