@@ -85,3 +85,15 @@ export function bridgeHeight(x, z) {
 export function deckHeight(distance, halfLength) {
   return 0.045 + 0.23 * (1 - (distance / halfLength) ** 2)
 }
+// Water off the bridges, and the railings along them.
+export function intoRiver(x, z) {
+  for (const { x: X, z: Z, angle, halfLength } of crossings) {
+    const dx = x - X,
+      dz = z - Z
+    const along = Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle)),
+      across = Math.abs(dx * Math.sin(angle) + dz * Math.cos(angle))
+    if (along > halfLength || across > roadWidth / 2 + 0.13) continue
+    return across > roadWidth / 2 - 0.27
+  }
+  return Math.abs(x - riverX(z)) < 1.45
+}

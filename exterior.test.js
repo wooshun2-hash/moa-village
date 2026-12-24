@@ -7,7 +7,7 @@ import { Room } from './room.js'
 
 function save(house) {
   const messages = []
-  const room = new Room({ getWebSockets: () => [] }, { exec() {} })
+  const room = new Room({ getWebSockets: () => [] }, { exec: () => ({ toArray: () => [] }) })
   room.webSocketMessage(
     {
       deserializeAttachment: () => ({ id: 1, name: '모아' }),

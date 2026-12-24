@@ -20,6 +20,14 @@ import {
   stairOpening,
   stairFits,
   stairRoute,
+  roomWalls,
+  openingSlots,
+  wallRun,
+  pushWall,
+  nearestStair,
+  farWalls,
+  keepSides,
+  nextEdge,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
   for (const width of [4, 6, 7.5, 9]) {
@@ -91,4 +99,87 @@ test('U-shaped courtyard stays open to the outside', () => {
     p = drawWall(p, line({ x, z }, { x: u, z: v }))
   }
   assert.equal(layout(p).cells.size, 16 * 11 - 8 * 7)
+})
+
+const room = (x, z, u, w) => drawWall(blank(), roomWalls({ x, z }, { x: u, z: w }))
+const area = (p) => layout(p).cells.size
+test('Dragging a wall resizes the room, carries its openings and keeps it closed', () => {
+  let p = opening(room(4, 4, 12, 10), edge(6, 10), 'doors')
+  const out = pushWall(p, edge(5, 10), 3)
+  assert.equal(out.moved, 3)
+  assert.equal(area(out.plan), 8 * 9)
+  assert.deepEqual(out.plan.doors, [edge(6, 13)])
+  const back = pushWall(out.plan, out.id, -3).plan
+  assert.deepEqual([...back.edges].sort(), [...p.edges].sort())
+  // It stops before swallowing the room and at the edge of the plot.
+  assert.equal(area(pushWall(p, edge(5, 10), -20).plan), 8)
+  assert.equal(pushWall(p, edge(5, 10), 20).moved, 6)
+  assert.equal(area(pushWall(p, edge(4, 5, true), -2).plan), 10 * 6)
+  assert.equal(pushWall(p, edge(5, 10), 5, (q) => area(q) < 60).moved, 1)
+})
+test('Partitions stretch with the wall they meet', () => {
+  const p = drawWall(room(4, 4, 12, 10), line({ x: 8, z: 4 }, { x: 8, z: 10 }))
+  assert.equal(wallRun(p, edge(5, 10)).length, 8)
+  assert.equal(wallRun(p, edge(5, 10), true).length, 4)
+  for (const n of [2, -2]) {
+    const q = pushWall(p, edge(5, 10), n).plan
+    assert.equal(area(q), 8 * (6 + n))
+    assert.equal(wallRun(q, edge(8, 5, true)).length, 6 + n)
+  }
+  // Moving the partition itself leaves the outside alone.
+  const q = pushWall(p, edge(8, 5, true), 2).plan
+  assert.equal(area(q), area(p))
+  assert.equal(q.edges.length, p.edges.length)
+})
+test('Doors and windows only snap to clear wall', () => {
+  let p = drawWall(room(4, 4, 12, 10), line({ x: 8, z: 4 }, { x: 8, z: 10 }))
+  p = opening(p, edge(4, 10), 'windows')
+  const slots = openingSlots(p, 'doors')
+  assert(slots.includes(edge(4, 10)) && !openingSlots(p, 'windows').includes(edge(4, 10)))
+  assert(!slots.includes(edge(5, 10)) && slots.includes(edge(6, 10)))
+  assert(!slots.includes(edge(7, 10)) && !slots.includes(edge(11, 10)))
+  for (const id of slots) {
+    const q = opening(p, id, 'doors')
+    assert(validPlans([q, blank()]))
+    assert(q.edges.includes(nextEdge(id)))
+  }
+})
+test('Stairs find a place near the pointer and turn when they have to', () => {
+  const plans = [room(4, 4, 16, 8), blank()]
+  const hit = nearestStair(plans, 10, 6, 0)
+  assert(hit && hit.stair.dx !== 0)
+  assert(addStair(plans, hit.stair))
+  assert.equal(nearestStair([room(4, 4, 8, 7), blank()], 6, 5, 0), null)
+})
+test('Only far outer walls with nothing behind them stand tall', () => {
+  const p = room(4, 4, 12, 10)
+  for (const [q, back] of [
+    [0, [edge(5, 4), edge(4, 5, true)]],
+    [1, [edge(5, 10), edge(4, 5, true)]],
+    [2, [edge(5, 10), edge(12, 5, true)]],
+    [3, [edge(5, 4), edge(12, 5, true)]],
+  ]) {
+    const far = farWalls(p, q)
+    assert.equal(far.size, 14)
+    assert(back.every((id) => far.has(id)))
+    assert.equal(farWalls(p, q - 4), far)
+  }
+  const court = drawWall(room(1, 1, 5, 12), roomWalls({ x: 9, z: 1 }, { x: 14, z: 12 }))
+  assert(!farWalls(court, 0).has(edge(9, 4, true)) && farWalls(court, 0).has(edge(1, 4, true)))
+})
+test('Furniture stays inside and garden items stay outside when a wall moves', () => {
+  const p = room(4, 4, 12, 10),
+    small = pushWall(p, edge(5, 10), -3).plan,
+    large = pushWall(p, edge(5, 10), 3).plan
+  const tree = (part) => part.id === 'garden0'
+  const parts = [
+    { id: 'furniture0', x: 0, z: 0.7 },
+    { id: 'furniture0', x: 0, z: -1 },
+    { id: 'garden0', x: 0, z: 1.5 },
+  ]
+  const [a, b, c] = keepSides(parts, [p, blank()], [small, blank()], tree)
+  assert(onFloor(small, a.x, a.z))
+  assert(b === parts[1] && c === parts[2])
+  const [d, , f] = keepSides(parts, [p, blank()], [large, blank()], tree)
+  assert(d === parts[0] && !onFloor(large, f.x, f.z))
 })

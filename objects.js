@@ -291,7 +291,20 @@ export function object(m, item, tint) {
             0.36,
           )
     if (k === 5) {
-      railing(1.81, 1.31 * h)
+      const y = 1.31 * h,
+        n = count + 2
+      for (const side of [-1, 1]) {
+        m.box(frame, side * 0.905, y / 2, 0, 0.14, y, 0.16)
+        m.ball(c, side * 0.905, y + 0.05, 0, 0.24, 0.23, 0.24)
+        m.leaf(side * 0.905, side * -0.9, side * pi * 0.46, () => {
+          m.box(frame, side * -0.45, y * 0.77, 0, 0.9, 0.12, 0.12)
+          m.box(frame, side * -0.45, 0.2, 0, 0.9, 0.11, 0.11)
+          for (let j = 0; j < n; j++) {
+            const x = ((j + 0.5) / n - 0.5) * 1.81
+            if (x < 0.01 === side < 0) m.box(c, x - side * 0.905, y * 0.5, 0, 0.12, y * 0.79, 0.08)
+          }
+        })
+      }
       box(c, 0, 1.37 * h, 0, 2.2, 0.17, 0.53)
     }
     if (k === 6 || k === 7) {

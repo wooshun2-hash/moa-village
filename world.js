@@ -1,5 +1,6 @@
 import { layout } from './plan.js'
 import { stairPosition, storey } from './plan.js'
+import { footprint } from './walk.js'
 import * as T from 'three'
 import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
 import { plots } from './catalog.js'
@@ -147,7 +148,11 @@ function woodland() {
     grove(i * 10, 109 + 2 * Math.cos(i), 630 + i)
     grove(i * 10, -20 + 3 * Math.sin(i), 660 + i)
   }
-  for (const m of sectors.values()) forest.add(m.group())
+  forest.userData.solids = []
+  for (const m of sectors.values()) {
+    forest.add(m.group())
+    forest.userData.solids.push(...footprint(m.parts).filter((b) => b.x0 < 47 && b.x1 > -47))
+  }
   return forest
 }
 function terrain(index, simple, frontX, frontZ) {
@@ -245,26 +250,65 @@ function terrain(index, simple, frontX, frontZ) {
           0.53,
         )
   }
-  return m.group()
+  const g = m.group()
+  g.userData.solids = footprint(m.parts)
+  return g
 }
-function player(id) {
-  const m = new Model()
-  const coat = ['#fa7959', '#5c9fe2', '#ffba31', '#dc88be', '#20b198'][id % 5]
-  m.shadow(0, 0, 0, 1, 0.77)
-  for (let s of [-1, 1]) {
-    m.round('#434c56', 0.117 * s, 0.13, 0, 0.17, 0.26, 0.2)
-    m.round(wood, 0.117 * s, 0.082, 0.046, 0.205, 0.14, 0.28)
-    m.ball('#ffcc9c', s * 0.244, 0.37, 0.01, 0.17, 0.32, 0.18)
-    m.ball(coat, s * 0.244, 0.49, 0.01, 0.19, 0.23, 0.21)
+// A staked-out patch of ground with a sign, waiting for its first resident.
+function emptyLot(m) {
+  m.box('#c9b06f', 0, 0.02, 0, 6.2, 0.04, 4.7)
+  m.box('#d9c17d', 0, 0.035, 0, 5.7, 0.04, 4.2)
+  for (const x of [-3.1, 3.1])
+    for (const z of [-2.35, 2.35]) {
+      m.box(wood, x, 0.3, z, 0.13, 0.6, 0.13)
+      m.ball('#ff7a5c', x, 0.64, z, 0.2, 0.2, 0.2)
+    }
+  for (const z of [-2.35, 2.35]) m.box(white, 0, 0.44, z, 6.2, 0.035, 0.035)
+  for (const x of [-3.1, 3.1]) m.box(white, x, 0.44, 0, 0.035, 0.035, 4.7)
+  for (const x of [-0.42, 0.42]) m.box(wood, x, 0.6, 0.6, 0.11, 1.2, 0.11)
+  m.round('#fff1cc', 0, 1.18, 0.62, 1.5, 0.82, 0.13)
+  m.box('#e9573f', 0, 1.3, 0.7, 0.62, 0.34, 0.03, pi / 4)
+  m.box('#e9573f', 0, 1.08, 0.7, 0.42, 0.32, 0.03)
+}
+const wraps = [
+  ['#ef6f6c', '#fff1c9'],
+  ['#4fa8dc', '#fff1c9'],
+  ['#f27fb0', '#fff6d6'],
+  ['#a886d8', '#ffd3e0'],
+  ['#ffb545', '#fffaf0'],
+  ['#2fae9b', '#ffd65c'],
+]
+const boxHeight = 3.3
+function giftSide(m, id, w) {
+  const [paper, ribbon] = wraps[id % wraps.length]
+  m.box(paper, 0, boxHeight / 2, 0, w, boxHeight, 0.12)
+  m.box(ribbon, 0, boxHeight / 2, 0.03, 0.62, boxHeight, 0.12)
+  for (let j = 0; j < 8; j++) {
+    const x = ((j % 4) - 1.5) * w * 0.27 + (j > 3 ? 0.35 : -0.2)
+    if (Math.abs(x) > 0.55) m.cyl(ribbon, x, j > 3 ? 2.35 : 0.95, 0.05, 0.36, 0.08, 0.36, 0, pi / 2)
   }
-  m.shape('pot', coat, 0, 0.42, 0, 0.41, 0.44, 0.45, 0, pi)
-  m.round('#ffce9e', 0, 0.88, 0, 0.65, 0.6, 0.6)
-  for (let s of [-1, 1]) m.ball('#422e2a', 0.135 * s, 0.89, 0.299, 0.069, 0.1, 0.067)
-  m.round('#623723', 0, 1.12, -0.05, 0.71, 0.29, 0.65)
-  m.round('#623723', 0, 0.92, -0.22, 0.71, 0.49, 0.27)
-  m.cyl(coat, 0, 1.23, 0, 0.86, 0.09, 0.86)
-  m.shape('soft', coat, 0, 1.27, 0, 0.66, 0.41, 0.66)
-  return m.group()
+}
+function giftLid(m, id) {
+  const [paper, ribbon] = wraps[id % wraps.length]
+  m.round(paper, 0, 0.26, 0, 6.7, 0.52, 5.3)
+  m.box(ribbon, 0, 0.27, 0, 0.64, 0.55, 5.34)
+  m.box(ribbon, 0, 0.27, 0, 6.74, 0.55, 0.64)
+  for (const a of [0.5, pi - 0.5, pi + 0.5, -0.5])
+    m.at(0, 0.62, 0, a, () => m.shape('soft', ribbon, 0.92, 0.25, 0, 1.7, 0.72, 0.8, 0.32))
+  m.shape('soft', ribbon, 0, 0.84, 0, 0.72, 0.62, 0.72)
+}
+const giftSides = [
+  [0, 2.5, 0, 6.3],
+  [3.1, 0, pi / 2, 5],
+  [0, -2.5, pi, 6.3],
+  [-3.1, 0, -pi / 2, 5],
+]
+function giftBox(m, id) {
+  m.shadow(0, 0, 0, 9, 7.4)
+  for (const [x, z, angle, w] of giftSides) m.at(x, 0, z, angle, () => giftSide(m, id, w))
+  m.at(0, boxHeight, 0, 0, () => giftLid(m, id))
+  // Fills the box so it blocks a walker anywhere, not only at its sides.
+  m.box(wraps[id % wraps.length][0], 0, 1, 0, 6, 2, 4.8)
 }
 export function world(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
@@ -298,13 +342,15 @@ export function world(canvas) {
   const streets = commonGround()
   const forest = woodland()
   scene.add(ground, streets, forest)
-  const nodes = new Map(),
-    people = new Map()
+  const nodes = new Map()
   const grid = new T.GridHelper(12, 24, 0xffffff, 0xffffff)
   grid.position.y = 0.15
   grid.material.transparent = true
   grid.material.opacity = 0.37
   scene.add(grid)
+  const marks = new T.Group()
+  scene.add(marks)
+  const markBox = new T.BoxGeometry()
   let dirty = true,
     lastKey = ''
   function invalidate() {
@@ -339,13 +385,14 @@ export function world(canvas) {
       const simple = state.aerial ? state.zoom < 0.55 || dist > 23 : dist > 12
       const node = current || {}
       const house = i === mine && preview ? preview : houses[i]
+      const gift = !house && !!state.gifts?.[i]
       const front =
-        house.plans &&
+        house?.plans &&
         layout(house.plans[0])
           .segments.filter((o) => o.type === 'door' && !o.v && o.normal === 1)
           .sort((a, b) => b.z - a.z)[0]
       const frontX = front?.x ?? 0,
-        frontZ = front?.z ?? (house.depth ?? 4.5) / 2
+        frontZ = front?.z ?? (house?.depth ?? 4.5) / 2
       if (!current || node.simple !== simple || frontX !== node.frontX || frontZ !== node.frontZ) {
         node.frontX = frontX
         node.frontZ = frontZ
@@ -356,15 +403,19 @@ export function world(canvas) {
         nodes.set(i, node)
       }
       const hideRoof = walk ? inside === i : i === mine && cut
-      const level = hideRoof && house.plans ? state.level : 0
+      const level = hideRoof && house?.plans ? state.level : 0
+      const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
       if (
         node.house === house &&
+        node.gift === gift &&
         node.hideRoof === hideRoof &&
         node.level === level &&
         node.simple === simple &&
         node.interior === (inside === i) &&
-        node.quadrant === quadrant
+        node.quadrant === quadrant &&
+        node.clear === clear &&
+        node.walk === walk
       )
         return
       changed = true
@@ -374,10 +425,23 @@ export function world(canvas) {
       node.simple = simple
       node.interior = inside === i
       node.quadrant = quadrant
+      node.clear = clear
+      node.walk = walk
+      if (walk && !simple) m.leaves = []
       node.level = level
-      houseModel(m, house, hideRoof, walk && inside === i, quadrant, level)
+      if (gift) giftBox(m, i)
+      else if (!house) emptyLot(m)
+      else houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
       node.building = m.group()
+      node.solids = house ? [] : footprint(m.parts)
+      node.leaves = (m.leaves ?? []).map((leaf) => {
+        const group = m.group(leaf.parts)
+        group.position.copy(leaf.hinge)
+        node.building.add(group)
+        return { ...leaf, group, angle: null }
+      })
       node.house = house
+      node.gift = gift
       node.hideRoof = hideRoof
       node.building.position.set(x, 0, z)
       scene.add(node.building)
@@ -397,11 +461,100 @@ export function world(canvas) {
     grid.visible = !walk && !!state.grid
     grid.position.set(
       plots[mine].x,
-      0.149 + (cut && houses[mine].plans ? state.level * storey : 0),
+      0.149 + (cut && (preview ?? houses[mine])?.plans ? state.level * storey : 0),
       plots[mine].z,
     )
     if (changed) invalidate()
   }
+  // Doors and gates open for the walker and shut behind them.
+  function doors(walker, seconds, inside, opens) {
+    for (const [i, node] of nodes) {
+      if (!node.leaves?.length || (inside !== null && inside !== i)) continue
+      for (const leaf of node.leaves) {
+        const X = plots[i].x + leaf.center.x,
+          Z = plots[i].z + leaf.center.z,
+          level = Math.floor(leaf.center.y / storey + 0.01)
+        const reach = leaf.front ? 2.3 : 1.5
+        const open =
+          (!leaf.front || opens(i)) &&
+          walker.level === level &&
+          Math.hypot(walker.x - X, walker.z - Z) < reach
+        // Front doors open towards the street; others swing away from the walker.
+        if (open && !leaf.front && !leaf.angle) {
+          const side = (walker.x - X) * leaf.facing.x + (walker.z - Z) * leaf.facing.z
+          const away = side > 0 ? 1 : -1
+          leaf.swing = Math.abs(leaf.swing) * away * Math.sign(leaf.width)
+        }
+        const target = open ? leaf.swing : 0
+        if (leaf.angle === target) continue
+        const angle = leaf.angle ?? target
+        const next = angle + (target - angle) * Math.min(1, seconds * 9)
+        leaf.angle = Math.abs(next - target) < 0.01 ? target : next
+        leaf.group.rotation.y = leaf.angle
+        if (leaf.angle === target) renderer.shadowMap.needsUpdate = true
+        dirty = true
+      }
+    }
+  }
+  // The box springs open: the lid flies off, the sides fall outwards and paper rains down.
+  const openings = new Set()
+  function unwrap(id) {
+    if (!nodes.has(id)) return
+    const root = new T.Group()
+    root.position.set(plots[id].x, 0, plots[id].z)
+    const build = (draw) => {
+      const m = new Model()
+      draw(m)
+      const g = m.group()
+      root.add(g)
+      return g
+    }
+    const lid = build((m) => giftLid(m, id))
+    const sides = giftSides.map(([x, z, angle, w]) => {
+      const g = build((m) => giftSide(m, id, w))
+      g.position.set(x, 0, z)
+      g.rotation.order = 'YXZ'
+      g.rotation.y = angle
+      return g
+    })
+    const colors = wraps.flat()
+    const bits = Array.from({ length: 30 }, (_, i) => {
+      const g = build((m) => m.box(colors[i % colors.length], 0, 0, 0, 0.17, 0.03, 0.26))
+      const a = i * 2.4
+      const speed = 1.2 + (i % 7) * 0.45
+      return { g, x: Math.cos(a) * speed, z: Math.sin(a) * speed, up: 5.5 + (i % 5) * 0.8 }
+    })
+    scene.add(root)
+    openings.add({ root, lid, sides, bits, age: 0 })
+  }
+  function animate(seconds) {
+    for (const o of openings) {
+      o.age += seconds
+      const t = o.age
+      dirty = true
+      if (t > 3.4) {
+        dispose(o.root)
+        openings.delete(o)
+        continue
+      }
+      o.lid.position.set(t * 1.6, boxHeight + 9 * t - 4.2 * t * t, 0)
+      o.lid.rotation.set(t * 1.5, t, t * 2.2)
+      o.lid.scale.setScalar(Math.max(0.001, 1 - Math.max(0, t - 1.3) * 1.4))
+      const fall = Math.max(0, Math.min(1, (t - 0.25) / 0.8))
+      for (const g of o.sides) {
+        g.rotation.x = (pi / 2) * fall * fall
+        g.scale.setScalar(Math.max(0.001, 1 - Math.max(0, t - 1.9) * 1.2))
+      }
+      for (const [i, b] of o.bits.entries()) {
+        const y = Math.max(0.06, 2 + b.up * t - 3.6 * t * t)
+        b.g.position.set(b.x * t, y, b.z * t)
+        b.g.rotation.set(t * 5 + i, i, t * 4)
+        b.g.scale.setScalar(Math.max(0.001, Math.min(1, (3.4 - t) * 2)))
+      }
+    }
+  }
+  // What stands around a plot that is not part of the house: trees, bushes, benches, signs.
+  const solids = (i) => [...(nodes.get(i)?.plot.userData.solids ?? []), ...(nodes.get(i)?.solids ?? [])]
   function draw(state) {
     const { walk, inside, pos, mine, yaw, pitch, zoom, cut } = state
     const aspect = innerWidth / innerHeight
@@ -446,7 +599,7 @@ export function world(canvas) {
     } else {
       scene.fog.density = 0
       camera = ortho
-      const custom = !walk && state.houses[mine].plans
+      const custom = !walk && (state.preview ?? state.houses[mine])?.plans
       const height = state.showcase
         ? Math.max(15.85, 16 / aspect) / zoom
         : state.aerial
@@ -516,6 +669,29 @@ export function world(canvas) {
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     return ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 1, 0), -level), new T.Vector3())
   }
+  const origin = (id) => plots[id]
+  function project(id, x, y, z) {
+    const at = new T.Vector3(plots[id].x + x, y, plots[id].z + z).project(camera)
+    return { x: ((at.x + 1) / 2) * innerWidth, y: ((1 - at.y) / 2) * innerHeight }
+  }
+  // See-through boxes drawn over the house while building. Positions are relative to a plot.
+  function overlay(id, boxes) {
+    if (!boxes.length && !marks.children.length) return
+    for (const m of marks.children) m.material.dispose()
+    marks.clear()
+    marks.position.set(plots[id].x, 0, plots[id].z)
+    for (const { x, y, z, w, h, d, c, solid } of boxes) {
+      const m = new T.Mesh(
+        markBox,
+        new T.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.6, depthTest: !!solid }),
+      )
+      m.position.set(x, y, z)
+      m.scale.set(w, h, d)
+      m.renderOrder = 5
+      marks.add(m)
+    }
+    dirty = true
+  }
   function pickObject(x, y, id) {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
@@ -527,22 +703,19 @@ export function world(canvas) {
       break
     }
   }
-  function person(id, p) {
-    if (people.has(id) && !p) {
-      dispose(people.get(id))
-      people.delete(id)
-    }
-    if (p) {
-      if (!people.has(id)) {
-        const g = player(id)
-        people.set(id, g)
-        scene.add(g)
-      }
-      const g = people.get(id)
-      g.rotation.y = Math.atan2(p.x - g.position.x, p.z - g.position.z)
-      g.position.set(p.x, Math.max(0.12, bridgeHeight(p.x, p.z)) + (p.level ?? 0) * storey, p.z)
-    }
-    dirty = true
+  return {
+    refresh,
+    draw,
+    resize,
+    point,
+    pickObject,
+    project,
+    origin,
+    overlay,
+    doors,
+    unwrap,
+    animate,
+    solids,
+    woods: forest.userData.solids,
   }
-  return { refresh, draw, resize, point, person, pickObject }
 }
