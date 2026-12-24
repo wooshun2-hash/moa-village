@@ -219,16 +219,16 @@ export function createNature(scene) {
         }
       built.value.needsUpdate = true
     },
-    show({ outside, grass: amount, view, focus, ortho }) {
-      ground.visible = true
-      water.visible = outside
+    show({ outside, grass: amount, view, focus, ortho, staged }) {
+      ground.visible = !staged
+      water.visible = outside && !staged
       dome.visible = !ortho
       dome.position.copy(view)
-      grass.visible = outside && amount > 0
+      grass.visible = outside && !staged && amount > 0
       tuft.instanceCount = Math.round(most * amount)
       reach.value = ortho ? 34 : 26
       centre.value.set(focus.x, focus.z)
-      life.show(outside, focus, ortho)
+      life.show(outside && !staged, focus, ortho)
     },
     life,
   }

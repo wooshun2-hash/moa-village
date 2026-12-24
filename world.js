@@ -365,8 +365,11 @@ export function world(canvas) {
     fill.groundColor.set(outside ? earth : '#ffe0cd')
     fill.intensity = outside ? strength : room[mood]
   }
+  let asked = 'day'
   function setMood(name) {
-    mood = moods[name] ? name : 'day'
+    asked = moods[name] ? name : 'day'
+    // The model on the title always stands in daylight.
+    mood = staged ? 'day' : asked
     const { sun: light, sky, dir, exposure } = moods[mood]
     sun.color.set(light[0])
     sun.intensity = light[1]
@@ -376,7 +379,7 @@ export function world(canvas) {
     air.horizon.value.set(sky[1])
     air.sunDir.value.set(...dir).normalize()
     air.night.value = Number(mood === 'night')
-    scene.background.set(sky[1])
+    scene.background.set(staged ? table : sky[1])
     scene.fog.color.set(sky[1])
     renderer.toneMappingExposure = exposure
     invalidate()
@@ -422,11 +425,64 @@ export function world(canvas) {
     renderer.shadowMap.needsUpdate = true
   }
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, [1.25, 1, 1.5][tier]))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, staged ? 2 : [1.25, 1, 1.5][tier]))
     renderer.setSize(innerWidth, innerHeight, false)
     perspective.aspect = innerWidth / innerHeight
     perspective.updateProjectionMatrix()
     invalidate()
+  }
+  // The title shows single houses as models on a plain table.
+  const models = [2, 7, 12, 11],
+    table = '#f3efe4',
+    block = new T.Group()
+  let staged = false,
+    model = 0,
+    changeAt = 0
+  for (const [height, y, color] of [
+    [0.45, -0.45, '#8cc862'],
+    [0.8, -1.25, '#c99a6b'],
+  ]) {
+    const a = 6.4,
+      b = a - 1.2
+    const outline = new T.Shape()
+    outline.moveTo(-b, -a)
+    outline.lineTo(b, -a)
+    outline.quadraticCurveTo(a, -a, a, -b)
+    outline.lineTo(a, b)
+    outline.quadraticCurveTo(a, a, b, a)
+    outline.lineTo(-b, a)
+    outline.quadraticCurveTo(-a, a, -a, b)
+    outline.lineTo(-a, -b)
+    outline.quadraticCurveTo(-a, -a, -b, -a)
+    const slab = new T.Mesh(
+      new T.ExtrudeGeometry(outline, { depth: height, bevelEnabled: false }),
+      new T.MeshLambertMaterial({ color }),
+    )
+    slab.rotation.x = -pi / 2
+    slab.position.y = y
+    slab.receiveShadow = true
+    block.add(slab)
+  }
+  for (let i = 0; i < 4; i++) {
+    const stone = new T.Mesh(
+      new T.BoxGeometry(1.35, 0.08, 0.52),
+      new T.MeshLambertMaterial({ color: '#f1e3c2' }),
+    )
+    stone.position.set(i % 2 ? 0.08 : -0.06, 0.03, 3.5 + i * 0.72)
+    stone.receiveShadow = true
+    block.add(stone)
+  }
+  scene.add(block)
+  function setStage(on) {
+    block.visible = on
+    if (on) block.position.set(plots[models[model]].x, 0, plots[models[model]].z)
+    if (on === staged) return
+    staged = on
+    setMood(asked)
+    streets.visible = forest.visible = !on
+    for (const node of nodes.values()) node.building.visible = node.plot.visible = !on
+    changeAt = air.time.value + 6
+    resize()
   }
   setMood('day')
   setTier(2)
@@ -733,6 +789,13 @@ export function world(canvas) {
       owed = 0
       timed = { frames: 0, seconds: 0 }
     }
+    if (staged && air.time.value > changeAt) {
+      changeAt = air.time.value + 6
+      model = (model + 1) % models.length
+      setStage(true)
+      renderer.shadowMap.needsUpdate = true
+      bounce(models[model])
+    }
     settle(seconds)
     for (const o of openings) {
       o.age += seconds
@@ -818,7 +881,8 @@ export function world(canvas) {
   function draw(state) {
     const { walk, inside, pos, mine, yaw, pitch, zoom, cut } = state
     const aspect = innerWidth / innerHeight
-    const f = walk ? pos : plots[mine]
+    setStage(!!state.title)
+    const f = staged ? plots[models[model]] : walk ? pos : plots[mine]
     const key = [
       state.showcase,
       state.title,
@@ -835,7 +899,13 @@ export function world(canvas) {
     ].join()
     if (key === lastKey && !dirty && !glide) return
     if (cut && !walk && nodes.get(mine)?.quadrant !== Math.floor(yaw / (pi / 2))) refresh(state)
-    if (state.showcase || (!walk && !cut)) {
+    if (staged) {
+      for (const [id, node] of nodes) {
+        node.building.visible = id === models[model]
+        node.plot.visible = false
+      }
+      streets.visible = forest.visible = false
+    } else if (state.showcase || (!walk && !cut)) {
       for (const [id, node] of nodes) {
         const dx = plots[id].x - f.x,
           dz = plots[id].z - f.z
@@ -852,16 +922,24 @@ export function world(canvas) {
     }
     air.outdoors.value = Number(outside)
     if (state.title) {
-      // The title floats in the open sky over the river, drifting slowly across the village.
-      scene.fog.density = 0.0085
+      // One house after another on a little block of ground, clear of the writing beside it.
+      scene.fog.density = 0
       shown = glide = null
-      eye = { x: Infinity, z: 0, walked: 0 }
-      camera = perspective
-      const t = air.time.value * 0.06,
-        across = Math.sin(t) * 2.2
-      camera.fov = aspect < 1 ? 66 : 50
-      camera.position.set(9 + across, 9 + 0.5 * Math.sin(t * 1.4), 49.5)
-      camera.lookAt(-10 + across * 0.4, aspect < 1 ? 5 : 6.6, 24)
+      eye = null
+      camera = ortho
+      const c = plots[models[model]],
+        turn = 0.62 + 0.16 * Math.sin(air.time.value * 0.35),
+        tall = aspect < 1,
+        view = tall ? Math.max(34, 19.5 / aspect) : Math.max(17, 18.4 / (0.55 * aspect)),
+        side = tall ? 0 : 0.21 * view * aspect
+      Object.assign(ortho, {
+        left: (-view * aspect) / 2 - side,
+        right: (view * aspect) / 2 - side,
+        top: view / 2,
+        bottom: -view / 2,
+      })
+      ortho.position.set(c.x + 60 * Math.sin(turn), 44, c.z + 60 * Math.cos(turn))
+      ortho.lookAt(c.x, tall ? -0.6 : 1.7, c.z)
       camera.updateProjectionMatrix()
     } else if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = outside ? 0.021 : 0
@@ -924,10 +1002,11 @@ export function world(canvas) {
     }
     nature.show({
       outside,
-      grass: state.aerial && !state.title ? 0 : [0, 0.4, 1][tier],
+      grass: state.aerial ? 0 : [0, 0.4, 1][tier],
       view: camera.position,
       focus: f,
       ortho: camera === ortho,
+      staged,
     })
     const wide = state.aerial && zoom < 0.7
     const target = wide ? new T.Vector3(0, 0, 45) : new T.Vector3(f.x, 0, f.z)
