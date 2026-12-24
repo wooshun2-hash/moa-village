@@ -148,18 +148,25 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, roofs,
             } else {
               m.box('#dc9d5e', 0, 0.025, 0, 1, 0.05, 0.28)
               if (inside || low)
-                m.at(-0.427, 0, 0, -pi * 0.46, () => {
-                  m.box(
-                    h.tint.door || '#ad7147',
-                    0.435,
-                    low ? 0.31 : 1.06,
-                    0,
-                    0.87,
-                    low ? 0.62 : 2.12,
-                    0.074,
-                  )
-                  m.ball('#ffcd58', 0.76, low ? 0.48 : 1, 0.071, 0.096, 0.096, 0.096)
-                })
+                m.leaf(
+                  -0.427,
+                  0.87,
+                  -pi * 0.46,
+                  () => {
+                    m.box(
+                      h.tint.door || '#ad7147',
+                      0.435,
+                      low ? 0.31 : 1.06,
+                      0,
+                      0.87,
+                      low ? 0.62 : 2.12,
+                      0.074,
+                    )
+                    for (const side of [-1, 1])
+                      m.ball('#ffcd58', 0.76, low ? 0.48 : 1, side * 0.071, 0.096, 0.096, 0.096)
+                  },
+                  { ajar: true },
+                )
             }
           }
         })

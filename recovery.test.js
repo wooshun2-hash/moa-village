@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import { Room } from './room.js'
+import { starter } from './catalog.js'
 
 let n = 0
 const token = () => String(++n).padStart(36, '0')
-function village() {
+function village(mode = 'order') {
   const db = new DatabaseSync(':memory:')
   const clients = new Set()
   const room = new Room(
@@ -17,7 +18,8 @@ function village() {
       },
     },
   )
-  const join = (name, key = token(), recover) => {
+  const teacherKey = mode && room.create(mode)
+  const connect = (hello, key) => {
     const client = {
       readyState: 1,
       inbox: [],
@@ -33,16 +35,18 @@ function village() {
       last: (type) => client.inbox.findLast((m) => m.type === type),
     }
     clients.add(client)
-    client.say({ name, token: key, recover })
+    client.say(hello)
     client.ready = client.last('ready')
     return client
   }
-  return { join, db }
+  const join = (name, key = token(), recover, extra) =>
+    connect({ name, token: key, recover, ...extra }, key)
+  const teach = (key = teacherKey) => connect({ teacher: key })
+  return { join, teach, room, db }
 }
 
 test('A child gets their own house back on another device, and both devices keep working', () => {
   const { join } = village()
-  join('선생님')
   const first = join('민수')
   const { recovery, id, plots } = first.ready
   assert.match(recovery, /^[A-HJ-NP-Z2-9]{6}$/)
@@ -65,32 +69,90 @@ test('Wrong codes are refused and guessing is slowed down', () => {
   for (let i = 0; i < 9; i++) assert.equal(join('없는 아이', token(), 'AAAAAA').closed, 4006)
   assert.equal(join('민수', token(), recovery).closed, 4007)
 })
-test('Codes and keys never reach classmates, and only the host can list or clear plots', () => {
-  const { join, db } = village()
-  const host = join('선생님'),
+test('Only the teacher can list, clear and lock, and secrets stay away from classmates', () => {
+  const { join, teach, room, db } = village()
+  const teacher = teach(),
     a = join('민수'),
     b = join('지우')
-  assert(host.ready.host && !a.ready.host)
-  const secrets = [a.ready.recovery, a.key]
+  assert(teacher.ready.teacher && !a.ready.host)
   a.say({ type: 'members' })
   a.say({ type: 'evict', id: b.ready.id, name: '지우' })
-  assert(!a.last('members') && !b.closed)
-  for (const s of secrets) assert(!JSON.stringify([b.inbox, host.inbox]).includes(s))
-  host.say({ type: 'members' })
+  a.say({ type: 'settings', locked: true })
+  assert(!a.last('members') && !b.closed && !room.settings().locked)
+  for (const s of [a.ready.recovery, a.key])
+    assert(!JSON.stringify([b.inbox, teacher.inbox]).includes(s))
+  for (const c of [a, b]) assert(!JSON.stringify(c.inbox).includes(room.get('key')))
+  teacher.say({ type: 'members' })
   assert.deepEqual(
-    host.last('members').list.find((m) => m.name === '민수'),
+    teacher.last('members').list.find((m) => m.name === '민수'),
     { id: a.ready.id, name: '민수', code: a.ready.recovery, online: true },
   )
-  host.say({ type: 'evict', id: a.ready.id, name: '지우' })
-  host.say({ type: 'evict', id: host.ready.id, name: '선생님' })
-  assert(!a.closed && !host.closed)
-  host.say({ type: 'evict', id: a.ready.id, name: '민수' })
+  teacher.say({ type: 'evict', id: a.ready.id, name: '지우' })
+  assert(!a.closed)
+  teacher.say({ type: 'evict', id: a.ready.id, name: '민수' })
   assert.equal(a.closed, 4005)
   assert.equal(b.last('cleared').id, a.ready.id)
   assert.equal(db.prepare('SELECT count(*) n FROM recovery WHERE id=?').get(a.ready.id).n, 0)
-  const next = join('서연')
-  assert.equal(next.ready.id, a.ready.id)
-  assert.notEqual(next.ready.recovery, a.ready.recovery)
+  assert.notEqual(join('서연').ready.recovery, a.ready.recovery)
+  teacher.say({ type: 'settings', locked: true })
+  assert.equal(join('낯선 사람').closed, 4009)
+  assert.equal(join('지우', b.key).ready.id, b.ready.id)
+  assert.equal(teach('AAAAAAAAAA').closed, 4006)
+  // A teacher has no plot, so nothing they send can move or save.
+  teacher.say({ type: 'save', house: starter(), seq: 1 })
+  assert(!teacher.last('saved'))
+})
+test('A code nobody opened leads nowhere, and an open room is never handed out twice', () => {
+  const { join, room } = village(null)
+  assert.equal(join('민수').closed, 4008)
+  assert.match(room.create('random'), /^[A-HJ-NP-Z2-9]{10}$/)
+  assert.equal(room.create('order'), null)
+  assert.equal(room.settings().mode, 'random')
+})
+test('First come, first served: children choose an empty plot once', () => {
+  const { join, teach } = village('pick')
+  const teacher = teach()
+  const a = join('민수'),
+    b = join('지우')
+  assert(!a.ready && a.last('choose').lost === false)
+  a.say({ name: '민수', token: a.key, plot: 17 })
+  assert.equal(a.last('ready').id, 17)
+  // The other child sees it fill up, and asking for it anyway lets them choose again.
+  assert.deepEqual([b.last('update').id, b.last('update').name], [17, '민수'])
+  b.say({ name: '지우', token: b.key, plot: 17 })
+  assert(!b.last('ready') && b.last('choose').lost)
+  b.say({ name: '지우', token: b.key, plot: 99 })
+  assert(!b.last('ready'))
+  b.say({ name: '지우', token: b.key, plot: 4 })
+  assert.equal(b.last('ready').id, 4)
+  assert.equal(join('민수', a.key).ready.id, 17)
+  assert.equal(join('민수', a.key, undefined, { plot: 9 }).ready.id, 17)
+  teacher.say({ type: 'settings', mode: 'order' })
+  assert.equal(join('서연').ready.id, 2)
+})
+test('The draw fills all thirty plots without repeats', () => {
+  const { join } = village('random')
+  const ids = Array.from({ length: 30 }, (_, i) => join('친구' + i).ready.id)
+  const all = Array.from({ length: 30 }, (_, i) => i)
+  assert.deepEqual(
+    [...ids].sort((a, b) => a - b),
+    all,
+  )
+  assert.notDeepEqual(ids, [2, 1, 3, 0, 4, ...all.slice(5)])
+})
+test('Rooms from before teachers opened them keep working', () => {
+  const { join, db, room } = village(null)
+  const key = token()
+  db.prepare('INSERT INTO plots VALUES(2,?,?,?)').run(key, '선생님', JSON.stringify(starter()))
+  const host = join('선생님', key),
+    kid = join('민수')
+  assert(host.ready.host && !kid.ready.host && kid.ready.id === 1)
+  host.say({ type: 'evict', id: 2, name: '선생님' })
+  assert(!host.closed)
+  host.say({ type: 'evict', id: 1, name: '민수' })
+  assert.equal(kid.closed, 4005)
+  assert.equal(room.create('pick'), null)
+  assert.equal(join('누구', token(), undefined, { teacher: '' }).closed, 4006)
 })
 test('A full village still lets its own children back in', () => {
   const { join } = village()

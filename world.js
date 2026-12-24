@@ -1,5 +1,6 @@
 import { layout } from './plan.js'
 import { stairPosition, storey } from './plan.js'
+import { footprint } from './walk.js'
 import * as T from 'three'
 import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
 import { plots } from './catalog.js'
@@ -147,7 +148,11 @@ function woodland() {
     grove(i * 10, 109 + 2 * Math.cos(i), 630 + i)
     grove(i * 10, -20 + 3 * Math.sin(i), 660 + i)
   }
-  for (const m of sectors.values()) forest.add(m.group())
+  forest.userData.solids = []
+  for (const m of sectors.values()) {
+    forest.add(m.group())
+    forest.userData.solids.push(...footprint(m.parts).filter((b) => b.x0 < 47 && b.x1 > -47))
+  }
   return forest
 }
 function terrain(index, simple, frontX, frontZ) {
@@ -245,7 +250,9 @@ function terrain(index, simple, frontX, frontZ) {
           0.53,
         )
   }
-  return m.group()
+  const g = m.group()
+  g.userData.solids = footprint(m.parts)
+  return g
 }
 function player(id) {
   const m = new Model()
@@ -265,6 +272,22 @@ function player(id) {
   m.cyl(coat, 0, 1.23, 0, 0.86, 0.09, 0.86)
   m.shape('soft', coat, 0, 1.27, 0, 0.66, 0.41, 0.66)
   return m.group()
+}
+// A staked-out patch of ground with a sign, waiting for its first resident.
+function emptyLot(m) {
+  m.box('#c9b06f', 0, 0.02, 0, 6.2, 0.04, 4.7)
+  m.box('#d9c17d', 0, 0.035, 0, 5.7, 0.04, 4.2)
+  for (const x of [-3.1, 3.1])
+    for (const z of [-2.35, 2.35]) {
+      m.box(wood, x, 0.3, z, 0.13, 0.6, 0.13)
+      m.ball('#ff7a5c', x, 0.64, z, 0.2, 0.2, 0.2)
+    }
+  for (const z of [-2.35, 2.35]) m.box(white, 0, 0.44, z, 6.2, 0.035, 0.035)
+  for (const x of [-3.1, 3.1]) m.box(white, x, 0.44, 0, 0.035, 0.035, 4.7)
+  for (const x of [-0.42, 0.42]) m.box(wood, x, 0.6, 0.6, 0.11, 1.2, 0.11)
+  m.round('#fff1cc', 0, 1.18, 0.62, 1.5, 0.82, 0.13)
+  m.box('#e9573f', 0, 1.3, 0.7, 0.62, 0.34, 0.03, pi / 4)
+  m.box('#e9573f', 0, 1.08, 0.7, 0.42, 0.32, 0.03)
 }
 export function world(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
@@ -343,12 +366,12 @@ export function world(canvas) {
       const node = current || {}
       const house = i === mine && preview ? preview : houses[i]
       const front =
-        house.plans &&
+        house?.plans &&
         layout(house.plans[0])
           .segments.filter((o) => o.type === 'door' && !o.v && o.normal === 1)
           .sort((a, b) => b.z - a.z)[0]
       const frontX = front?.x ?? 0,
-        frontZ = front?.z ?? (house.depth ?? 4.5) / 2
+        frontZ = front?.z ?? (house?.depth ?? 4.5) / 2
       if (!current || node.simple !== simple || frontX !== node.frontX || frontZ !== node.frontZ) {
         node.frontX = frontX
         node.frontZ = frontZ
@@ -359,7 +382,7 @@ export function world(canvas) {
         nodes.set(i, node)
       }
       const hideRoof = walk ? inside === i : i === mine && cut
-      const level = hideRoof && house.plans ? state.level : 0
+      const level = hideRoof && house?.plans ? state.level : 0
       const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
       if (
@@ -369,7 +392,8 @@ export function world(canvas) {
         node.simple === simple &&
         node.interior === (inside === i) &&
         node.quadrant === quadrant &&
-        node.clear === clear
+        node.clear === clear &&
+        node.walk === walk
       )
         return
       changed = true
@@ -380,9 +404,19 @@ export function world(canvas) {
       node.interior = inside === i
       node.quadrant = quadrant
       node.clear = clear
+      node.walk = walk
+      if (walk && !simple) m.leaves = []
       node.level = level
-      houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
+      if (!house) emptyLot(m)
+      else houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
       node.building = m.group()
+      node.solids = house ? [] : footprint(m.parts)
+      node.leaves = (m.leaves ?? []).map((leaf) => {
+        const group = m.group(leaf.parts)
+        group.position.copy(leaf.hinge)
+        node.building.add(group)
+        return { ...leaf, group, angle: null }
+      })
       node.house = house
       node.hideRoof = hideRoof
       node.building.position.set(x, 0, z)
@@ -403,11 +437,42 @@ export function world(canvas) {
     grid.visible = !walk && !!state.grid
     grid.position.set(
       plots[mine].x,
-      0.149 + (cut && (preview ?? houses[mine]).plans ? state.level * storey : 0),
+      0.149 + (cut && (preview ?? houses[mine])?.plans ? state.level * storey : 0),
       plots[mine].z,
     )
     if (changed) invalidate()
   }
+  // Doors and gates open for whoever comes close and shut behind them.
+  function doors(walkers, seconds, inside, opens) {
+    for (const [i, node] of nodes) {
+      if (!node.leaves?.length || (inside !== null && inside !== i)) continue
+      for (const leaf of node.leaves) {
+        const X = plots[i].x + leaf.center.x,
+          Z = plots[i].z + leaf.center.z,
+          level = Math.floor(leaf.center.y / storey + 0.01)
+        const reach = leaf.front ? 2.3 : 1.5
+        const guest =
+          (!leaf.front || opens(i)) &&
+          walkers.find((p) => (p.level ?? 0) === level && Math.hypot(p.x - X, p.z - Z) < reach)
+        // Front doors open towards the street; others swing away from the person coming.
+        if (guest && !leaf.front && !leaf.angle) {
+          const side = (guest.x - X) * leaf.facing.x + (guest.z - Z) * leaf.facing.z
+          const away = side > 0 ? 1 : -1
+          leaf.swing = Math.abs(leaf.swing) * away * Math.sign(leaf.width)
+        }
+        const target = guest ? leaf.swing : 0
+        if (leaf.angle === target) continue
+        const angle = leaf.angle ?? target
+        const next = angle + (target - angle) * Math.min(1, seconds * 9)
+        leaf.angle = Math.abs(next - target) < 0.01 ? target : next
+        leaf.group.rotation.y = leaf.angle
+        if (leaf.angle === target) renderer.shadowMap.needsUpdate = true
+        dirty = true
+      }
+    }
+  }
+  // What stands around a plot that is not part of the house: trees, bushes, benches, signs.
+  const solids = (i) => [...(nodes.get(i)?.plot.userData.solids ?? []), ...(nodes.get(i)?.solids ?? [])]
   function draw(state) {
     const { walk, inside, pos, mine, yaw, pitch, zoom, cut } = state
     const aspect = innerWidth / innerHeight
@@ -452,7 +517,7 @@ export function world(canvas) {
     } else {
       scene.fog.density = 0
       camera = ortho
-      const custom = !walk && (state.preview ?? state.houses[mine]).plans
+      const custom = !walk && (state.preview ?? state.houses[mine])?.plans
       const height = state.showcase
         ? Math.max(15.85, 16 / aspect) / zoom
         : state.aerial
@@ -573,5 +638,18 @@ export function world(canvas) {
     }
     dirty = true
   }
-  return { refresh, draw, resize, point, person, pickObject, project, origin, overlay }
+  return {
+    refresh,
+    draw,
+    resize,
+    point,
+    person,
+    pickObject,
+    project,
+    origin,
+    overlay,
+    doors,
+    solids,
+    woods: forest.userData.solids,
+  }
 }

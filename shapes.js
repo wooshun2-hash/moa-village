@@ -94,6 +94,22 @@ export class Model {
     local.setPosition(x, y, z).scale(new T.Vector3(w, h, d))
     ;(this.parts[type] ??= []).push([local.premultiply(this.frame), new T.Color(color), this.pick])
   }
+  // Something on a hinge at x. While walking it is kept apart so it can swing by itself;
+  // otherwise it is drawn in place, either shut or standing open.
+  leaf(x, width, swing, draw, { ajar = false, front = false } = {}) {
+    if (!this.leaves) return this.at(x, 0, 0, ajar ? swing : 0, draw)
+    const { frame, parts } = this
+    const center = new T.Vector3(x + width / 2, 0, 0).applyMatrix4(frame)
+    const hinge = new T.Vector3(x, 0, 0).applyMatrix4(frame)
+    const facing = new T.Vector3(0, 0, 1).transformDirection(frame)
+    this.parts = {}
+    // Keep turn and scale only, so swinging does not shear a stretched door.
+    this.frame = frame.clone().setPosition(0, 0, 0)
+    draw()
+    this.leaves.push({ hinge, center, facing, width, swing, front, parts: this.parts })
+    this.parts = parts
+    this.frame = frame
+  }
   finish(type, i, tint, ...args) {
     const key = type + i
     this.finishes[key] = surface(type, i)
@@ -114,9 +130,9 @@ export class Model {
   shadow(x, y, z, w, d) {
     this.shape('shade', 0xffffff, x, y + 0.012, z, w, 1, d)
   }
-  group() {
+  group(parts = this.parts) {
     const g = new T.Group()
-    for (const [type, list] of Object.entries(this.parts)) {
+    for (const [type, list] of Object.entries(parts)) {
       const m = new T.InstancedMesh(
         geometries[type] ?? geometries.box,
         type === 'shade' ? shade : type === 'glass' ? glazing : (this.finishes[type] ?? material),

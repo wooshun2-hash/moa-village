@@ -62,9 +62,15 @@ function doorPart(m, i, tint) {
     h = arch ? 1.48 : 2.08
   m.box(white, 0, 1.1, -0.065, 1.44, 2.34, 0.08)
   m.box(dark, 0, h / 2, 0, w + 0.22, h, 0.23)
+  if (arch) m.shape('disk', dark, 0, h, 0, w + 0.22, 0.22, w + 0.22, 0, pi / 2)
+  m.round('#cdad86', 0, 0.055, 0.28, 1.7, 0.11, 0.66)
+  m.leaf(-w / 2, w, -pi * 0.44, () => m.at(w / 2, 0, 0, 0, () => doorLeaf(m, i, c, w, h, arch)), {
+    front: true,
+  })
+}
+function doorLeaf(m, i, c, w, h, arch) {
   m.box(c, 0, h / 2, 0.11, w, h, 0.12)
   if (arch) {
-    m.shape('disk', dark, 0, h, 0, w + 0.22, 0.22, w + 0.22, 0, pi / 2)
     m.shape('disk', c, 0, h, 0.11, w, 0.12, w, 0, pi / 2)
     m.shape('disk', '#28505c', 0, h, 0.18, 0.54, 0.08, 0.54, 0, pi / 2)
     m.shape('ring', gold, 0, h, 0.24, 0.54, 0.54, 0.64)
@@ -88,7 +94,6 @@ function doorPart(m, i, tint) {
   for (let j = -2; j <= 2; j++)
     m.box('#000000', (j * w) / 5, arch ? 0.52 : 0.3, 0.169, 0.008, arch ? 1 : 0.55, 0.005)
   m.ball(gold, 0.43, 0.92, 0.255, 0.17, 0.17, 0.17)
-  m.round('#cdad86', 0, 0.055, 0.28, 1.7, 0.11, 0.66)
 }
 function roof(m, i, tint) {
   const c = tint || roofs[i]
@@ -386,7 +391,13 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               if (!inside) {
                 insetDoor(m, house, 1.44, doorPart)
                 entrance(m, house, 0.927)
-              }
+              } else
+                m.leaf(-0.72, 1.44, -pi * 0.46, () => {
+                  m.box(house.tint.door || '#ad7147', 0.72, 1.12, 0, 1.42, 2.22, 0.08)
+                  for (const y of [0.62, 1.62])
+                    for (const side of [-1, 1]) m.box(wood, 0.72, y, side * 0.045, 1.1, 0.76, 0.02)
+                  for (const side of [-1, 1]) m.ball(gold, 1.28, 1.1, side * 0.09, 0.11, 0.11, 0.11)
+                })
               if (house.lantern == null)
                 for (const s of [-1, 1]) {
                   m.box(dark, s * 0.94, 1.84, 0.123, 0.19, 0.54, 0.21)
