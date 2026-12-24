@@ -75,7 +75,9 @@ export function createLobby({ button, modal, safe, read, store }) {
   const title = () => {
     const last = read('room', null)
     return (
-      '<h1>모아마을</h1><p>우리 반이 함께 짓는 마을</p>' +
+      '<header><h1>모아마을</h1><p>우리 반이 함께 짓는 마을</p></header>' +
+      button('teacher', School, '선생님', '선생님 · 방 만들기', 'desk-door') +
+      '<div class="start">' +
       (last
         ? button(
             'resume',
@@ -93,10 +95,9 @@ export function createLobby({ button, modal, safe, read, store }) {
         last ? 'plain' : 'go',
       ) +
       button('solo', null, '혼자 짓기', '혼자 짓기', 'plain') +
-      '<nav>' +
+      '</div><nav>' +
       button('demo', null, '샘플 마을', '샘플 마을 구경') +
       button('demoPlan', null, '2층 집', '2층 집 샘플') +
-      button('teacher', null, '선생님 · 방 만들기', '방 만들기') +
       '</nav>'
     )
   }

@@ -852,22 +852,16 @@ export function world(canvas) {
     }
     air.outdoors.value = Number(outside)
     if (state.title) {
-      // The title drifts above the street, with the best houses clear of the writing on the left.
+      // The title floats in the open sky over the river, drifting slowly across the village.
       scene.fog.density = 0.0085
       shown = glide = null
       eye = { x: Infinity, z: 0, walked: 0 }
       camera = perspective
-      const t = air.time.value * 0.05,
-        c = plots[7],
-        turn = 0.36 + 0.22 * Math.sin(t)
-      camera.fov = aspect < 1 ? 64 : 47
-      camera.position.set(
-        c.x + 16.5 * Math.sin(turn),
-        7.4 + 0.8 * Math.sin(t * 1.3),
-        c.z + 4 + 16.5 * Math.cos(turn),
-      )
-      const side = aspect < 1 ? 0 : 5
-      camera.lookAt(c.x - side * Math.cos(turn), 2.7, c.z + 2 + side * Math.sin(turn))
+      const t = air.time.value * 0.06,
+        across = Math.sin(t) * 2.2
+      camera.fov = aspect < 1 ? 66 : 50
+      camera.position.set(9 + across, 9 + 0.5 * Math.sin(t * 1.4), 49.5)
+      camera.lookAt(-10 + across * 0.4, aspect < 1 ? 5 : 6.6, 24)
       camera.updateProjectionMatrix()
     } else if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = outside ? 0.021 : 0

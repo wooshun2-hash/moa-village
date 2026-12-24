@@ -1028,9 +1028,108 @@ form + .soft,
   height: 44px;
   border-radius: 14px;
 }
-/* Words at the top, buttons at the bottom, wherever the sheet is. */
-.front.at-title > p {
-  margin-bottom: auto;
+/* The title has no sheet: the name hangs in the sky and the ways in stand at the foot. */
+.front.at-title {
+  inset: 0;
+  width: auto;
+  align-items: center;
+  padding: clamp(20px, 9vh, 92px) 24px clamp(14px, 4vh, 40px);
+  border-radius: 0;
+  background: linear-gradient(#1f6fb0b8, #1f6fb000 46%, #0b3a4a00 72%, #0b3a4a80);
+  box-shadow: none;
+  color: #fff;
+}
+.at-title header {
+  text-align: center;
+  animation: rise 0.7s ease-out both;
+}
+.at-title h1 {
+  margin: 0;
+  font-size: clamp(56px, 17vh, 148px);
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+.front.at-title p {
+  margin: clamp(4px, 1.6vh, 14px) 0 0;
+  font-size: clamp(15px, 2.9vh, 24px);
+  font-weight: 600;
+  color: #fff;
+}
+.start {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  margin-top: auto;
+  animation: rise 0.7s 0.15s ease-out both;
+}
+.start button {
+  flex: 0 1 240px;
+  width: auto;
+  min-height: clamp(46px, 9vh, 68px);
+  border-radius: 40px;
+  font-size: clamp(16px, 2.6vh, 20px);
+  box-shadow: 0 6px 20px #0c241733;
+}
+.start .plain {
+  margin: 0;
+}
+.start .plain,
+.start .plain:hover:not(:disabled) {
+  background: #fff;
+  color: #17251d;
+}
+.front.at-title nav {
+  justify-content: center;
+  gap: 8px;
+  margin-top: clamp(4px, 1.6vh, 14px);
+}
+.front.at-title nav button {
+  text-shadow: 0 1px 8px #0b3a4a99;
+}
+.front.at-title nav button,
+.front.at-title nav button:hover:not(:disabled) {
+  padding: 0 14px;
+  color: #fff;
+}
+.front.at-title nav button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.desk-door,
+.desk-door:hover:not(:disabled) {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  min-height: 44px;
+  padding: 0 18px;
+  gap: 8px;
+  border-radius: 24px;
+  font-weight: 700;
+  background: #fff;
+  color: #17251d;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .at-title header,
+  .start {
+    animation: none;
+  }
+}
+@media (max-aspect-ratio: 1) {
+  .start {
+    flex-direction: column;
+    align-items: center;
+  }
+  .start button {
+    flex: none;
+    width: min(360px, 100%);
+  }
 }
 .front form {
   flex: 1;
@@ -1791,9 +1890,6 @@ dialog[open] {
     padding: 18px 26px;
     border-radius: 24px;
   }
-  .front h1 {
-    font-size: 40px;
-  }
   .front p {
     margin: 4px 0 18px;
   }
@@ -1886,9 +1982,6 @@ dialog[open] {
   #openForm .choices b {
     font-size: 15px;
     white-space: nowrap;
-  }
-  .front.at-title > p {
-    padding-bottom: 10px;
   }
   dialog p {
     line-height: 1.5;
