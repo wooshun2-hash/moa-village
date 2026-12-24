@@ -60,8 +60,21 @@ export function roofOver(m, i, tint, cells) {
   for (const [n, w] of wings.entries()) {
     const top = w.parent === undefined ? Infinity : heights[w.parent]
     heights.push(Math.min(ridge(i, w.span), top))
-    m.at(w.x, n * -0.008, w.z, w.turned ? pi / 2 : 0, () =>
-      pitched(m, i, tint, { ...w, rise: heights[n], main: n === 0 }),
+    let { x, z, len } = w,
+      drop = n * 0.008
+    if (w.beside) {
+      // Tucked under the eaves next door. Hipped roofs lean away, so reach further in.
+      const rise = heights[n]
+      drop = Math.min(0.32, (0.55 * rise) / (w.span / 2 + 0.61))
+      if ([3, 4, 6].includes(i)) {
+        const side = (w.joined[0] ? -1 : 1) * 0.6
+        len += 1.2
+        if (w.turned) z -= side
+        else x += side
+      }
+    }
+    m.at(x, -drop, z, w.turned ? pi / 2 : 0, () =>
+      pitched(m, i, tint, { ...w, len, rise: heights[n], main: n === 0 }),
     )
   }
 }

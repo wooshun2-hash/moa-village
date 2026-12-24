@@ -1,3 +1,4 @@
+import { painted } from './look.js'
 import { CanvasTexture, MeshStandardMaterial, SRGBColorSpace } from 'three'
 const cache = new Map()
 const paper = [
@@ -321,7 +322,7 @@ export function surface(type, i) {
   const map = new CanvasTexture(canvas)
   map.colorSpace = SRGBColorSpace
   map.anisotropy = 4
-  const material = new MeshStandardMaterial({ map, roughness: 0.95 })
+  const material = painted(new MeshStandardMaterial({ map, roughness: 0.95 }))
   cache.set(key, material)
   return material
 }

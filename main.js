@@ -165,6 +165,8 @@ let history = [],
   future = [],
   saved = read('favorites', []),
   sound = read('sound', true),
+  mood = read('mood', 'day'),
+  effects = read('effects', 'auto'),
   audio
 let pages = 1,
   tab = 0,
@@ -224,6 +226,8 @@ function chime(freq = 510) {
   osc.start()
   osc.stop(audio.currentTime + 0.14)
 }
+game.setMood(mood)
+game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
 const builder = createBuilder({ game, s, own, change, render, toast })
 const buildTools = [
@@ -752,11 +756,23 @@ function modal(title, content) {
 }
 const walkHelp =
   '<p><b>마을 산책</b><br>화면을 끌어 둘러보고 방향키나 WASD로 걸어요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>'
+const moodNames = { day: '낮', dusk: '노을', night: '밤' }
+const effectNames = { auto: '자동', high: '화려하게', low: '가볍게' }
+const pickOne = (label, name, options, current) =>
+  '<div class="row">' +
+  label +
+  '<div class="segments">' +
+  Object.entries(options)
+    .map(([id, text]) => button(name + ':' + id, null, text, text, id === current ? 'on' : ''))
+    .join('') +
+  '</div></div>'
+const looks = () =>
+  pickOne('하늘', 'mood', moodNames, mood) + pickOne('화면 효과', 'effects', effectNames, effects)
 function settings() {
   if (teacher)
     return modal(
       '마을 설정',
-      walkHelp + button('home', House, '처음 화면으로', '처음 화면으로', 'soft wide'),
+      looks() + walkHelp + button('home', House, '처음 화면으로', '처음 화면으로', 'soft wide'),
     )
   modal(
     '마을 설정',
@@ -778,6 +794,7 @@ function settings() {
             : button('wrap', Gift, '다시 포장', '다시 포장하기', 'soft')) +
           '</div>'
         : '') +
+      looks() +
       '<div class="row">내 집 바꾸기' +
       button('templates', HousePlus, '시작 집 선택', '시작 집 선택', 'soft') +
       '</div>' +
@@ -1110,6 +1127,18 @@ function action(id, arg) {
         send({ type: 'wrap', on: id === 'wrap' })
         if (id === 'wrap') toast('다시 포장했어요. 친구들에게는 선물상자로 보여요')
       }
+      break
+    case 'mood':
+      mood = arg
+      store('mood', mood)
+      game.setMood(mood)
+      settings()
+      break
+    case 'effects':
+      effects = arg
+      store('effects', effects)
+      game.setEffects(effects)
+      settings()
       break
     case 'templates':
       modal(
@@ -1626,7 +1655,7 @@ function step(now) {
       s.inside,
       canVisit,
     )
-  game.animate(Math.min(0.25, (now - last) / 1000))
+  game.animate(Math.min(0.25, (now - last) / 1000), dialog.open)
   game.draw(s)
   if (choosing) placePins()
   const distance = Math.min(0.14, (now - last) * 0.004)

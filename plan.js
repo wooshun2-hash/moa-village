@@ -262,7 +262,8 @@ export function roofWings(cells) {
       ? [box[1], box[3], box[0], box[2]]
       : [box[0], box[2], box[1], box[3]]
     const joined = [false, false]
-    let parent
+    let parent,
+      beside = false
     for (const [n, w] of wings.entries()) {
       const [lo, hi] = [w.near, w.far],
         mid = (lo + hi) / 2
@@ -282,21 +283,23 @@ export function roofWings(cells) {
           w: (far - near) / 2,
         })
       } else {
-        // Side by side: begin just inside the other's gable.
+        // Side by side: a lower roof that starts at the other's end wall.
         if (near < lo || far > hi) continue
         if (from >= w.from && from < w.to && to > w.to) {
-          from = w.to - 0.6
+          from = w.to
+          beside = true
           joined[0] = true
         } else if (to <= w.to && to > w.from && from < w.from) {
-          to = w.from + 0.6
+          to = w.from
+          beside = true
           joined[1] = true
         } else continue
       }
       if (parent === undefined || w.far - w.near < wings[parent].far - wings[parent].near) parent = n
     }
-    wings.push({ turned, from, to, near, far, joined, parent, busy: [] })
+    wings.push({ turned, from, to, near, far, joined, parent, beside, busy: [] })
   }
-  const result = wings.map(({ turned, from, to, near, far, joined, parent, busy }) => {
+  const result = wings.map(({ turned, from, to, near, far, joined, parent, beside, busy }) => {
     const along = (from + to) / 4 - (turned ? 4 : 5),
       across = (near + far) / 4 - (turned ? 5 : 4)
     return {
@@ -308,6 +311,7 @@ export function roofWings(cells) {
       // Turning a quarter puts the far end first.
       joined: turned ? [joined[1], joined[0]] : joined,
       parent,
+      beside,
       busy: busy.map((b) => (turned ? { ...b, x: -b.x } : b)),
     }
   })

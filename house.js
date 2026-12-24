@@ -251,7 +251,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               if (house.lantern == null)
                 for (const s of [-1, 1]) {
                   m.box(dark, s * 0.94, 1.84, 0.123, 0.19, 0.54, 0.21)
-                  m.round('#ffdc72', s * 0.94, 1.84, 0.181, 0.22, 0.34, 0.22)
+                  m.shape('lamp', '#ffdc72', s * 0.94, 1.84, 0.181, 0.22, 0.34, 0.22)
                 }
             }
           }),

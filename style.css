@@ -1349,3 +1349,14 @@ button.pin.on {
     font-size: 13px;
   }
 }
+
+.segments {
+  display: flex;
+  padding: 3px;
+  border-radius: 14px;
+  background: #edf1e9;
+}
+.segments button {
+  padding: 7px 12px;
+  border-radius: 11px;
+}

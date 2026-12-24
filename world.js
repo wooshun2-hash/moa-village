@@ -15,6 +15,9 @@ import {
   clearOfStreets,
 } from './streets.js'
 import { houseModel } from './house.js'
+import { onFloor } from './plan.js'
+import { air } from './look.js'
+import { createNature } from './nature.js'
 
 function path(m, x, z, endX, endZ, width, c = '#f4ce86', y = 0.005) {
   const length = Math.hypot(endX - x, endZ - z)
@@ -58,9 +61,7 @@ function commonGround() {
     const x = riverX(z),
       next = riverX(z + 0.55)
     path(m, x, z, next, z + 0.55, bankWidth, '#ffe3aa', 0.026)
-    path(m, x, z, next, z + 0.55, 2.76, '#5dcad4', 0.052)
     if (crossings.some((c) => Math.abs(z - c.z) < 2.1)) continue
-    m.box('#aff2e3', x + m.rand() * 1.8 - 0.91, 0.071, z, 0.18 + m.rand() * 0.72, 0.016, 0.053)
     if (m.rand() > 0.49) m.ball('#cbc8b5', x + (m.rand() > 0.5 ? 1.4 : -1.4), 0.15, z, 0.58, 0.54, 0.57)
   }
   for (const { x, z, angle, halfLength } of crossings) {
@@ -171,7 +172,7 @@ function terrain(index, simple, frontX, frontZ) {
     }
     m.cyl('#d29f6f', 0, 0.21, 8.7, 4, 0.3, 3.6)
     m.cyl('#fff4ce', 0, 0.38, 8.7, 3.88, 0.18, 3.52)
-    m.cyl('#51c8df', 0, 0.49, 8.7, 3.55, 0.05, 3.18)
+    m.shape('water', white, 0, 0.49, 8.7, 3.55, 0.05, 3.18)
     for (let j = 0; j < 7; j++) {
       const a = (2 * pi * j) / 7
       m.cyl('#5eac68', Math.cos(a) * 1.2, 0.53, 8.7 + Math.sin(a), 0.52, 0.04, 0.49)
@@ -202,9 +203,6 @@ function terrain(index, simple, frontX, frontZ) {
       b = rand() * 16 - 9
     if ((Math.abs(a) < 3.3 && Math.abs(b) < 2.5) || Math.abs(a) < 0.98 || b > 5.4 || !clear(a, b, 0.36))
       continue
-    m.ball(i % 3 ? '#a0ce51' : '#abd45c', a, -0.036, b, 0.35 + rand() * 1.5, 0.09, 0.38 + rand() * 0.6)
-    m.box('#7eb842', a, 0.052, b, 0.057, 0.104, 0.05, -0.3)
-    m.box('#7eb842', a + 0.08, 0.043, b, 0.045, 0.086, 0.042, 0.4)
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
@@ -310,38 +308,103 @@ function giftBox(m, id) {
   // Fills the box so it blocks a walker anywhere, not only at its sides.
   m.box(wraps[id % wraps.length][0], 0, 1, 0, 6, 2, 4.8)
 }
+const moods = {
+  day: {
+    sun: ['#ffeecb', 2.85],
+    fill: ['#eaf4ff', '#e2d6b4', 1.95],
+    sky: ['#3d9fe4', '#dcf1f2'],
+    dir: [-0.44, 0.8, 0.4],
+    exposure: 1,
+  },
+  dusk: {
+    sun: ['#ff9d5c', 3],
+    fill: ['#ffc7bd', '#9a7a7c', 1.2],
+    sky: ['#5f78c6', '#ffc79b'],
+    dir: [-0.72, 0.46, 0.5],
+    exposure: 1.02,
+  },
+  night: {
+    sun: ['#a9c2ff', 0.95],
+    fill: ['#6f8fdc', '#2b3654', 1.05],
+    sky: ['#0b1740', '#2f4f86'],
+    dir: [-0.4, 0.8, 0.45],
+    exposure: 1.12,
+  },
+}
 export function world(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
+  renderer.toneMapping = T.NeutralToneMapping
   const scene = new T.Scene()
-  scene.background = new T.Color('#ace1f9')
-  scene.fog = new T.FogExp2('#fff9dd', 0.033)
+  scene.background = new T.Color()
+  scene.fog = new T.FogExp2('#fff9dd', 0)
   const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 300)
   const perspective = new T.PerspectiveCamera(58, 1, 0.08, 82)
   let camera = ortho
   const lamp = new T.PointLight('#ffe6ad', 0, 6, 1.6)
   const windowLight = new T.PointLight('#fffcf0', 0, 7, 1.4)
   scene.add(lamp, windowLight)
-  const sun = new T.DirectionalLight('#fff0d2', 2.26)
+  const sun = new T.DirectionalLight()
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
-  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 0.1, far: 66 })
-  sun.shadow.normalBias = 0.022
+  Object.assign(sun.shadow.camera, { near: 0.1 })
+  sun.shadow.normalBias = 0.03
   sun.shadow.bias = -0.00023
-  sun.shadow.radius = 1.55
-  scene.add(new T.HemisphereLight('#fffaff', '#ffe2d4', 1.73), sun, sun.target)
-  const ground = new T.Mesh(
-    new T.PlaneGeometry(540, 540),
-    new T.MeshStandardMaterial({ color: '#9bd45c' }),
-  )
-  ground.rotation.x = -pi / 2
-  ground.position.z = 44
-  ground.receiveShadow = true
+  sun.shadow.radius = 1.7
+  const fill = new T.HemisphereLight()
+  scene.add(fill, sun, sun.target)
+  const nature = createNature(scene)
+  let mood = 'day',
+    outside = true
+  // Indoors the sky does not reach the ceiling, so rooms have a soft light of their own.
+  const room = { day: 1.95, dusk: 1.75, night: 1.35 }
+  function setFill() {
+    const [sky, earth, strength] = moods[mood].fill
+    fill.color.set(outside ? sky : mood === 'night' ? '#d5dcff' : '#fffaff')
+    fill.groundColor.set(outside ? earth : '#ffe0cd')
+    fill.intensity = outside ? strength : room[mood]
+  }
+  function setMood(name) {
+    mood = moods[name] ? name : 'day'
+    const { sun: light, sky, dir, exposure } = moods[mood]
+    sun.color.set(light[0])
+    sun.intensity = light[1]
+    setFill()
+    air.sunColor.value.set(light[0])
+    air.zenith.value.set(sky[0])
+    air.horizon.value.set(sky[1])
+    air.sunDir.value.set(...dir).normalize()
+    air.night.value = Number(mood === 'night')
+    scene.background.set(sky[1])
+    scene.fog.color.set(sky[1])
+    renderer.toneMappingExposure = exposure
+    invalidate()
+  }
+  // How much the machine can afford: 2 everything, 1 less grass and fewer pixels, 0 a still picture.
+  let tier = 2,
+    fixed = false,
+    timed = { frames: 0, seconds: 0 }
+  function setTier(n) {
+    tier = n
+    timed = { frames: 0, seconds: 0 }
+    air.wind.value = Number(tier > 0)
+    const size = tier === 2 ? 2048 : 1024
+    if (sun.shadow.mapSize.x !== size) {
+      sun.shadow.mapSize.set(size, size)
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null
+    }
+    resize()
+  }
+  // 'auto' starts with everything and steps down if frames come slowly.
+  function setEffects(choice) {
+    fixed = choice !== 'auto'
+    setTier(choice === 'low' ? 0 : 2)
+  }
   const streets = commonGround()
   const forest = woodland()
-  scene.add(ground, streets, forest)
+  scene.add(streets, forest)
   const nodes = new Map()
   const grid = new T.GridHelper(12, 24, 0xffffff, 0xffffff)
   grid.position.y = 0.15
@@ -358,13 +421,14 @@ export function world(canvas) {
     renderer.shadowMap.needsUpdate = true
   }
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, [1.25, 1, 1.5][tier]))
     renderer.setSize(innerWidth, innerHeight, false)
     perspective.aspect = innerWidth / innerHeight
     perspective.updateProjectionMatrix()
     invalidate()
   }
-  resize()
+  setMood('day')
+  setTier(2)
   function refresh(state) {
     let changed = false
     const { mine, walk, inside, houses, cut, pos, preview } = state
@@ -419,6 +483,18 @@ export function world(canvas) {
       )
         return
       changed = true
+      if (node.house !== house || node.gift !== gift || !current) {
+        const w = (house?.width ?? 6) / 2 + 0.2,
+          d = (house?.depth ?? 4.5) / 2 + 0.2
+        nature.build(
+          i,
+          (a, b) =>
+            (Math.abs(a - frontX) < 0.95 && b > frontZ - 0.3 && b < 6.8) ||
+            (house?.plans
+              ? [-0.3, 0.3].some((u) => [-0.3, 0.3].some((v) => onFloor(house.plans[0], a + u, b + v)))
+              : Math.abs(a) < w && Math.abs(b) < d),
+        )
+      }
       if (node.building) dispose(node.building)
       const m = new Model()
       m.simple = simple
@@ -527,7 +603,24 @@ export function world(canvas) {
     scene.add(root)
     openings.add({ root, lid, sides, bits, age: 0 })
   }
-  function animate(seconds) {
+  let owed = 0
+  function animate(seconds, still) {
+    owed += seconds
+    // Thirty frames a second is plenty for leaves and water, and spares the battery.
+    if (tier && outside && !still && owed > 0.03) {
+      air.time.value += owed
+      dirty = true
+      timed.frames++
+      timed.seconds += owed
+      owed = 0
+      if (timed.seconds > 2.5) {
+        if (!fixed && timed.seconds / timed.frames > 0.05) setTier(tier - 1)
+        timed = { frames: 0, seconds: 0 }
+      }
+    } else if (owed > 1 || still) {
+      owed = 0
+      timed = { frames: 0, seconds: 0 }
+    }
     for (const o of openings) {
       o.age += seconds
       const t = o.age
@@ -555,6 +648,34 @@ export function world(canvas) {
   }
   // What stands around a plot that is not part of the house: trees, bushes, benches, signs.
   const solids = (i) => [...(nodes.get(i)?.plot.userData.solids ?? []), ...(nodes.get(i)?.solids ?? [])]
+  let shown = null,
+    glide = null,
+    eye = null
+  const names = ['x', 'y', 'z', 'polar', 'yaw', 'radius', 'height', 'offset']
+  // Follow the hand exactly, but travel smoothly whenever the view jumps.
+  function travel(goal) {
+    const now = performance.now()
+    const far =
+      shown &&
+      (Math.hypot(goal.x - shown.x, goal.y - shown.y, goal.z - shown.z) > 1.2 ||
+        Math.abs(goal.yaw - shown.yaw) > 0.25 ||
+        Math.abs(goal.polar - shown.polar) > 0.25 ||
+        Math.abs(Math.log(goal.height / shown.height)) > 0.07)
+    if (!shown || !tier) glide = null
+    else if (glide ? names.some((n) => Math.abs(goal[n] - glide.goal[n]) > 0.02) : far)
+      glide = { from: { ...shown }, goal, start: now, time: glide ? 380 : 620 }
+    if (glide) {
+      const t = Math.min(1, (now - glide.start) / glide.time)
+      const k = 1 - (1 - t) ** 3
+      shown = Object.fromEntries(
+        names.map((n) => [n, glide.from[n] + (glide.goal[n] - glide.from[n]) * k]),
+      )
+      if (t === 1) glide = null
+    } else shown = goal
+    return shown
+  }
+  const fade = () =>
+    canvas.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' })
   function draw(state) {
     const { walk, inside, pos, mine, yaw, pitch, zoom, cut } = state
     const aspect = innerWidth / innerHeight
@@ -572,7 +693,7 @@ export function world(canvas) {
       f.x,
       f.z,
     ].join()
-    if (key === lastKey && !dirty) return
+    if (key === lastKey && !dirty && !glide) return
     if (cut && !walk && nodes.get(mine)?.quadrant !== Math.floor(yaw / (pi / 2))) refresh(state)
     if (state.showcase || (!walk && !cut)) {
       for (const [id, node] of nodes) {
@@ -585,19 +706,31 @@ export function world(canvas) {
     }
     lastKey = key
     dirty = false
+    if (outside !== (inside === null)) {
+      outside = !outside
+      setFill()
+    }
+    air.outdoors.value = Number(outside)
     if (walk && !state.aerial && !state.showcase) {
-      scene.fog.density = 0.042
+      scene.fog.density = outside ? 0.021 : 0
+      const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
+      if (moved > 3 || eye.inside !== inside) fade()
+      eye = { x: f.x, z: f.z, inside, walked: moved < 1 ? eye.walked + moved : 0 }
+      shown = glide = null
       camera = perspective
-      const stairs = inside !== null && state.houses[inside].plans?.[0].stair
+      const stairs = !outside && state.houses[inside].plans?.[0].stair
       const step = stairs && stairPosition(stairs, f.x - plots[inside].x, f.z - plots[inside].z)
       const elevation = step?.riding ? step.height : state.level * storey
-      camera.position.set(f.x, inside === null ? 1.65 + bridgeHeight(f.x, f.z) : 1.45 + elevation, f.z)
+      const bob = tier ? 0.024 * Math.sin(eye.walked * 5.4) : 0
+      camera.position.set(f.x, (outside ? 1.65 + bridgeHeight(f.x, f.z) : 1.45 + elevation) + bob, f.z)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pitch, yaw, 0)
       camera.fov = Math.min(106, (aspect < 0.8 ? 94 : 68) / zoom)
       camera.updateProjectionMatrix()
     } else {
       scene.fog.density = 0
+      if (eye) fade()
+      eye = null
       camera = ortho
       const custom = !walk && (state.preview ?? state.houses[mine])?.plans
       const height = state.showcase
@@ -607,42 +740,46 @@ export function world(canvas) {
           : custom
             ? Math.max(cut ? 15 : 21, (cut ? 15 : 21) / aspect) / zoom
             : Math.max(cut ? 11.7 : 15.5, (cut ? 10.9 : innerWidth < 720 ? 12.7 : 16.4) / aspect) / zoom
-      const offset =
-        state.aerial || state.showcase
-          ? 0
-          : (((document.querySelector('#dock')?.offsetHeight || 185) * 0.31) / innerHeight) * height
-      Object.assign(camera, {
-        top: height / 2 - offset,
-        bottom: -height / 2 - offset,
-        left: (-height * aspect) / 2,
-        right: (height * aspect) / 2,
-      })
-      camera.updateProjectionMatrix()
-      const aim = new T.Vector3(
-        f.x,
-        state.showcase
+      const v = travel({
+        x: f.x,
+        y: state.showcase
           ? 3.52
           : cut
             ? 0.76 + (custom ? state.level * storey + 0.65 : 0)
             : custom
               ? 3.84
               : 1.95,
-        f.z + 0.42,
-      )
-      camera.position
-        .copy(aim)
-        .add(
-          new T.Vector3().setFromSphericalCoords(
-            state.aerial ? 135 : 39,
-            cut ? 0.64 : pi / 2 - pitch,
-            yaw,
-          ),
-        )
+        z: f.z + 0.42,
+        polar: cut ? 0.64 : pi / 2 - pitch,
+        yaw,
+        radius: state.aerial ? 135 : 39,
+        height,
+        offset:
+          state.aerial || state.showcase
+            ? 0
+            : (((document.querySelector('#dock')?.offsetHeight || 185) * 0.31) / innerHeight) * height,
+      })
+      Object.assign(camera, {
+        top: v.height / 2 - v.offset,
+        bottom: -v.height / 2 - v.offset,
+        left: (-v.height * aspect) / 2,
+        right: (v.height * aspect) / 2,
+      })
+      camera.updateProjectionMatrix()
+      const aim = new T.Vector3(v.x, v.y, v.z)
+      camera.position.copy(aim).add(new T.Vector3().setFromSphericalCoords(v.radius, v.polar, v.yaw))
       camera.lookAt(aim)
     }
+    nature.show({
+      outside,
+      grass: state.aerial ? 0 : [0, 0.4, 1][tier],
+      view: camera.position,
+      focus: f,
+      ortho: camera === ortho,
+    })
     const wide = state.aerial && zoom < 0.7
     const target = wide ? new T.Vector3(0, 0, 45) : new T.Vector3(f.x, 0, f.z)
-    const range = wide ? 76 : state.aerial ? 34 : 13
+    const range = wide ? 76 : state.aerial ? 34 : camera === perspective ? 19 : 14
     if (
       sun.shadow.camera.right !== range ||
       sun.target.position.distanceTo(target) > 3 ||
@@ -657,9 +794,7 @@ export function world(canvas) {
       })
       sun.shadow.camera.updateProjectionMatrix()
       sun.target.position.copy(target)
-      sun.position.set(f.x - 9, 17, f.z + 8)
-      if (state.aerial)
-        sun.position.copy(target).add(new T.Vector3(-22, 41, 20).multiplyScalar(wide ? 3 : 1))
+      sun.position.copy(target).addScaledVector(air.sunDir.value, range * 2.2 + 8)
       renderer.shadowMap.needsUpdate = true
     }
     renderer.render(scene, camera)
@@ -715,6 +850,8 @@ export function world(canvas) {
     doors,
     unwrap,
     animate,
+    setMood,
+    setEffects,
     solids,
     woods: forest.userData.solids,
   }
