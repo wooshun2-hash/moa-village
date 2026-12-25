@@ -134,13 +134,23 @@ export function fitting(m, type, i, tint, w = 1.5) {
   }
 }
 export function entrance(m, h, spacing) {
-  if (h.porch != null) m.at(0, 2.5, 0, 0, () => fitting(m, 'porch', h.porch, h.tint.porch))
-  if (h.lantern != null)
-    for (const a of [-1, 1])
-      m.at(a * spacing, 1.79, 0, 0, () => fitting(m, 'lantern', h.lantern, h.tint.lantern))
+  if (h.porch >= 0)
+    m.tagged('porch', () => m.at(0, 2.5, 0, 0, () => fitting(m, 'porch', h.porch, h.tint.porch)))
+  if (h.lantern >= 0)
+    m.tagged('lantern', () => {
+      for (const a of [-1, 1])
+        m.at(a * spacing, 1.79, 0, 0, () => fitting(m, 'lantern', h.lantern, h.tint.lantern))
+    })
 }
-export function windowTrim(m, h, w, y, size) {
-  if (h.awning != null)
-    m.at(0, y + size / 2 + 0.106, 0, 0, () => fitting(m, 'awning', h.awning, h.tint.awning, w))
-  if (h.ledge != null) m.at(0, y - size / 2, 0, 0, () => fitting(m, 'ledge', h.ledge, h.tint.ledge, w))
+// `at` names one window of the house, such as 0:123. Its trim can be left off.
+export function windowTrim(m, h, w, y, size, at = '') {
+  const on = (kind) => h[kind] >= 0 && !h.off?.includes(kind + ':' + at)
+  if (on('awning'))
+    m.tagged('awning:' + at, () =>
+      m.at(0, y + size / 2 + 0.106, 0, 0, () => fitting(m, 'awning', h.awning, h.tint.awning, w)),
+    )
+  if (on('ledge'))
+    m.tagged('ledge:' + at, () =>
+      m.at(0, y - size / 2, 0, 0, () => fitting(m, 'ledge', h.ledge, h.tint.ledge, w)),
+    )
 }

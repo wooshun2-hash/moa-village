@@ -1,6 +1,7 @@
 import { fitting, entrance, windowTrim } from './exterior.js'
 import { architecture, sash, insetDoor } from './architecture.js'
 import { onFloor, storey } from './plan.js'
+import { fit } from './solids.js'
 import { extraModel } from './extras.js'
 import { attic, roof, roofs } from './roof.js'
 import { Vector3 } from 'three'
@@ -184,6 +185,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
                   if (Math.abs(j - y) < h / 2) m.box(wood, x, j, 0.091, w, 0.014, 0.015)
             }
             let left = -size / 2
+            m.pick = 'wall:0'
             for (const x of wide ? [-1.84, 1.84] : [0]) {
               const a = x - glassWidth / 2
               if (k === 0 && x > 0) {
@@ -195,6 +197,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               solid(x, sill / 2, glassWidth, sill)
               const above = 2.8 - sill - glassHeight
               solid(x, 2.8 - above / 2, glassWidth, above)
+              m.pick = 'windows'
               m.at(x, 1.44, 0, 0, () => sash(m, house, glassWidth, glassHeight))
               if (!inside) m.at(x, 0, 0, 0, () => windowTrim(m, house, glassWidth, 1.44, glassHeight))
               if ([0, 5, 6].includes(house.window)) {
@@ -222,11 +225,13 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
                     )
                 }
                 if (!inside && house.window !== 5 && house.ledge == null) {
+                  m.pick = 'ledge:'
                   m.round(wood, x, 0.54, 0.195, 1.29, 0.24, 0.31)
                   m.ball('#66ac41', x, 0.68, 0.21, 1.32, 0.25, 0.33)
                   flowers(m, x, 0.66, 0.21, 11, '#ff5b62', 0.176)
                 }
               }
+              m.pick = 'wall:0'
               left = x + glassWidth / 2
             }
             solid((size / 2 + left) / 2, 1.4, size / 2 - left, 2.8)
@@ -238,6 +243,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
             if (house.wall === 1 && !wide)
               for (let j = 0; j < 6; j++) m.box('#ad6c3d', 1.21 + j * 0.158, 1.4, 0.12, 0.07, 2.65, 0.1)
             if (k === 0) {
+              m.pick = 'doors'
               if (!inside) {
                 insetDoor(m, house, 1.44, doorPart)
                 entrance(m, house, 0.927)
@@ -248,12 +254,14 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
                     for (const side of [-1, 1]) m.box(wood, 0.72, y, side * 0.045, 1.1, 0.76, 0.02)
                   for (const side of [-1, 1]) m.ball(gold, 1.28, 1.1, side * 0.09, 0.11, 0.11, 0.11)
                 })
+              m.pick = 'lantern'
               if (house.lantern == null)
                 for (const s of [-1, 1]) {
                   m.box(dark, s * 0.94, 1.84, 0.123, 0.19, 0.54, 0.21)
                   m.shape('lamp', '#ffdc72', s * 0.94, 1.84, 0.181, 0.22, 0.34, 0.22)
                 }
             }
+            m.pick = undefined
           }),
         )
       }
@@ -266,7 +274,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
           m.ball('#fff3b0', 0, 2.19, 0, 0.24, 0.22, 0.24)
         }
       }
-      if (!cut) m.at(0, 2.76, 0, 0, () => roof(m, house.roof, house.tint.roof))
+      if (!cut) m.tagged('roof', () => m.at(0, 2.76, 0, 0, () => roof(m, house.roof, house.tint.roof)))
     })
     m.frame = base
     m.at(0, 0.125, 0, 0, () => {
@@ -299,28 +307,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
     if (clear && !indoors) continue
     const item = lookup[p.id]
     if (m.simple && item.type !== 'garden' && item.room !== 5) continue
-    const ceiling = item.group === 5 && item.i >= 8
-    const onTop =
-      indoors &&
-      ((item.type === 'decor' && [3, 5, 8, 9, 10, 11].includes(item.kind)) ||
-        (!ceiling && [0, 2, 3, 4, 5, 7, 10].includes(item.group)))
-    const support =
-      onTop &&
-      house.parts.find(
-        (t) =>
-          (t.level ?? 0) === (p.level ?? 0) &&
-          lookup[t.id].type === 'furniture' &&
-          [2, 3, 5, 8, 11].includes(lookup[t.id].kind) &&
-          Math.abs(p.x - t.x) < 0.9 &&
-          Math.abs(p.z - t.z) < 0.55,
-      )
-    const raise = ceiling
-      ? 1.95
-      : support
-        ? ({ 2: 0.82, 3: 0.36, 8: 0.82, 11: 0.82 }[lookup[support.id].kind] ?? 0.65) *
-            [1, 0.92, 1.06, 0.75, 0.91, 1.13, 0.9, 1.08][lookup[support.id].style] +
-          0.07
-        : 0
+    const raise = fit.rest(house, p).y
     m.at(
       p.x,
       (indoors ? 0.125 : 0.025) + raise + (p.level ?? 0) * storey,

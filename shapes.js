@@ -68,6 +68,13 @@ export class Model {
     draw()
     this.frame = prev
   }
+  // Everything drawn inside belongs to one named part, so a tap can find it.
+  tagged(name, draw) {
+    const { pick } = this
+    if (typeof pick !== 'number') this.pick = name
+    draw()
+    this.pick = pick
+  }
   shape(type, color, x, y, z, w, h, d, rz = 0, rx = 0, ry = 0) {
     if (this.simple && type === 'soft') type = 'ball'
     if (this.simple && type === 'crown') type = 'grove'

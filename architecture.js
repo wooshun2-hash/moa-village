@@ -65,6 +65,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           m.box(white, x, 2.91, z, w, 0.06, d)
       if (i === 0 && cut && stairs) {
         const { x, z } = stairPoint(stairs, 0)
+        m.pick = 'stair'
         m.at(x, 0.12, z, Math.atan2(-stairs.dx, -stairs.dz), () => {
           const rise = storey / 12,
             run = 2.5 / 12
@@ -72,7 +73,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             const y = (n + 1) * rise,
               z = -(n + 0.5) * run
             m.box('#ab683d', 0, y / 2, z, 0.96, y, run)
-            m.round(n % 2 ? '#efb576' : '#f1c18b', 0, y - 0.022, z, 1, 0.051, run + 0.024)
+            m.round(n % 2 ? '#c98a4c' : '#fbe3b8', 0, y - 0.022, z, 1, 0.051, run + 0.024)
             if (n % 3 === 0 || n === 11)
               for (const side of [-1, 1]) m.box(trim, side * 0.47, y + 0.34, z, 0.05, 0.74, 0.05)
           }
@@ -101,7 +102,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             for (const side of [-1, 1]) {
               const outer = side === 1 && normal !== 0
               const key = outer ? (i === 1 && h.upperFacade != null ? 'upperFacade' : 'facade') : 'paper'
-              if (h[key] != null && (outer || cut))
+              if (h[key] >= 0 && (outer || cut))
                 m.finish(
                   outer ? 'facade' : 'paper',
                   h[key],
@@ -115,10 +116,16 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
                 )
             }
           }
+          m.pick =
+            type === 'window'
+              ? 'windows:' + i + ':' + id
+              : type === 'door'
+                ? 'doors:' + i + ':' + id
+                : 'wall:' + i
           if (type === 'window' && !low) {
             const size = h.window === 1 ? 2.22 : 1.46,
               y = h.window === 1 ? 1.4 : 1.48
-            if (normal && !inside) windowTrim(m, h, len, y, size)
+            if (normal && !inside) windowTrim(m, h, len, y, size, i + ':' + id)
             const sill = y - size / 2,
               top = y + size / 2
             panel(sill / 2, sill)
@@ -172,19 +179,23 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           }
         })
       }
+      m.pick = undefined
       if (!cut || (cut && !inside && i < level)) {
+        m.pick = 'roof'
         const top = i === 1 || !upper.size
         for (const { x, z, w, d } of rectangles(i ? cells : stairOpening(cells, stairs))) {
           m.box('#484637', x, 2.899, z, w + 0.15, 0.102, d + 0.15)
           m.box(cap, x, 2.965, z, w + 0.16, 0.09, d + 0.16)
-          if (top && h.roof === 1 && w >= 4 && d >= 3.4) {
+          if (top && h.roof === 1 && !h.plain && w >= 4 && d >= 3.4) {
+            m.pick = 'deck'
             m.at(x, 2.68, z, 0, () => scaled(w / 7, 1, d / 5.55, () => roof(m, h.roof, h.tint.roof)))
+            m.pick = 'roof'
           }
         }
         if (top && h.roof !== 1) m.at(0, 3, 0, 0, () => roofOver(m, h.roof, h.tint.roof, cells))
         for (const { x, z, v, normal, len } of segments) {
           if (!normal) continue
-          if (!top) {
+          if (!top && h.rail !== 2) {
             for (let j = 0; j < len * 2; j++) {
               const d = j * 0.5 - len / 2 + 0.25
               const u = x + (v ? 0 : d),
@@ -195,13 +206,15 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               )
                 continue
               m.at(u, 3.2, b, v ? pi / 2 : 0, () => {
+                m.pick = 'rail'
                 m.box(trim, 0, 0.617, 0, 0.505, 0.054, 0.063)
                 m.box(trim, 0, 0.081, 0, 0.505, 0.035, 0.043)
                 m.box(trim, -0.23, 0.315, 0, 0.042, 0.641, 0.042)
                 if (j === len * 2 - 1) m.box(trim, 0.23, 0.315, 0, 0.042, 0.641, 0.042)
                 if (h.wall === 1) {
                   m.box('#96c6c5', 0, 0.19, 0, 0.454, 0.189, 0.029)
-                  if (j % 4 < 2 && len >= 2) {
+                  if (j % 4 < 2 && len >= 2 && !h.rail) {
+                    m.pick = 'planter'
                     m.box('#465354', 0, 0.067, normal * (v ? 0.29 : -0.29), 0.51, 0.39, 0.38)
                     for (let n = 0; n < 2; n++)
                       m.ball(
@@ -218,11 +231,13 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               })
             }
           }
+          m.pick = 'roof'
           m.at(x, 3.04, z, v ? pi / 2 : 0, () => {
             m.box(cap, 0, 0, 0, len + 0.24, 0.21, 0.24)
             if (!top || h.roof === 1) m.box(white, 0, 0.145, 0, len + 0.25, 0.09, 0.255)
           })
         }
+        m.pick = undefined
       }
     })
   }

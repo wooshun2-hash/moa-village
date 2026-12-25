@@ -40,10 +40,15 @@ vec3 heavens(vec3 d){float h=max(0.,d.y);
 `
 // Rewrites the shader of a built-in material. `vertex` may move `drift` (world space) and `colour`
 // changes diffuseColor; both can read vWorld and the values in `air`.
-export function patch(material, { head = '', vertex = '', colour = '', glow = '', uniforms = {} }) {
+export function patch(material, options) {
+  const { head = '', vertex = '', uniforms = {}, veil } = options
+  let { colour = '', glow = '' } = options
+  recipes.set(material, options)
+  if (veil) colour += sieve
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, air, uniforms)
+    Object.assign(shader.uniforms, air, uniforms, veil && { veil })
     const shared =
+      (veil ? 'uniform vec2 veil;' : '') +
       'varying vec3 vWorld;varying vec3 vLocal;uniform float time,wind,night,outdoors;uniform vec3 sunDir,sunColor,zenith,horizon;\n' +
       noise +
       head
@@ -67,6 +72,48 @@ export function patch(material, { head = '', vertex = '', colour = '', glow = ''
   }
   material.customProgramCacheKey = () => head + vertex + colour + glow
   return material
+}
+// Things fade by losing more and more of their dots. Kept off the everyday materials, because a
+// shader that can drop dots is slower to draw. A dot shows while veil.x <= n < veil.y, so one thing
+// can fade in through exactly the holes left by another.
+const recipes = new WeakMap()
+const sieve = `{float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  if(n<veil.x||n>=veil.y)discard;}`
+export function createVeil() {
+  const veil = { value: new T.Vector2(0, 1) }
+  const twins = new Map()
+  const shadow = new T.MeshDepthMaterial()
+  shadow.onBeforeCompile = (shader) => {
+    shader.uniforms.veil = veil
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 veil;')
+      .replace(/void main\(\)\s*{/, 'void main(){' + sieve)
+  }
+  shadow.customProgramCacheKey = () => 'veiled shadow'
+  const twin = (material) => {
+    if (!twins.has(material))
+      twins.set(material, patch(material.clone(), { ...recipes.get(material), veil }))
+    return twins.get(material)
+  }
+  return {
+    set: (from, to) => veil.value.set(from, to),
+    put(group) {
+      group.traverse((o) => {
+        if (!o.isMesh || o.userData.plain) return
+        o.userData.plain = o.material
+        o.material = twin(o.material)
+        o.customDepthMaterial = shadow
+      })
+    },
+    lift(group) {
+      group.traverse((o) => {
+        if (!o.userData.plain) return
+        o.material = o.userData.plain
+        delete o.userData.plain
+        delete o.customDepthMaterial
+      })
+    },
+  }
 }
 const clouds = `diffuseColor.rgb*=1.-outdoors*.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`
 // Solid things: a little brushwork, and shade gathering where walls meet the ground.

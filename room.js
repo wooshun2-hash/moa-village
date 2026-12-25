@@ -1,6 +1,7 @@
 import { fittings } from './collection.js'
 import { validPlans, stairFits } from './plan.js'
-import { starter, lookup, home } from './catalog.js'
+import { lookup, home } from './catalog.js'
+import { vacant } from './demo.js'
 
 // No I, O, 0 or 1, so a child can copy a code from paper. 32 letters keep the draw even.
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -25,13 +26,25 @@ function validHouse(h) {
       (k) => Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 8 && color(h.tint[k]),
     ) &&
     ['paper', 'floor', 'facade', 'upperFacade'].every(
-      (k) => h[k] == null || (Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 16 && color(h.tint[k])),
+      (k) =>
+        h[k] == null ||
+        (Number.isInteger(h[k]) &&
+          h[k] >= (k === 'upperFacade' ? -1 : 0) &&
+          h[k] < 16 &&
+          color(h.tint[k])),
     ) &&
     fittings.every(
       (key, i) =>
         h[key] == null ||
+        h[key] === -1 ||
         (Number.isInteger(h[key]) && Math.floor(h[key] / 4) === i && color(h.tint[key])),
     ) &&
+    [undefined, 1, 2].includes(h.rail) &&
+    [undefined, true].includes(h.plain) &&
+    (h.off == null ||
+      (Array.isArray(h.off) &&
+        h.off.length <= 200 &&
+        h.off.every((at) => typeof at === 'string' && /^(ledge|awning):[01]:\d{1,4}$/.test(at)))) &&
     typeof h.open === 'boolean' &&
     Array.isArray(h.parts) &&
     h.parts.length <= 200 &&
@@ -239,7 +252,7 @@ export class Room {
     if (!existing && this.settings().locked) return socket.close(4009, 'locked')
     const id = existing?.id ?? this.assign(socket, new Set(rows.map((r) => r.id)), data.plot)
     if (id === undefined) return
-    const house = existing ? JSON.parse(existing.house) : starter(id === 2 ? 0 : id % 8)
+    const house = existing ? JSON.parse(existing.house) : vacant()
     this.sql.exec(
       'INSERT OR REPLACE INTO plots VALUES(?,?,?,?)',
       id,

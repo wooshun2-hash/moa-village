@@ -1,5 +1,9 @@
 import { part, starter, home } from './catalog.js'
 import { extra } from './collection.js'
+import { blank } from './plan.js'
+
+// A plot with nothing on it yet.
+export const vacant = () => ({ ...starter(0), parts: [], plans: [blank(), blank()] })
 
 export function modern() {
   const house = starter(1)
