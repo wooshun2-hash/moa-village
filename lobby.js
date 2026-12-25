@@ -295,7 +295,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
               'soft wide',
             ) + (desk.expires ? '<small>저장하지 않으면 90일 동안 안 쓸 때 지워져요</small>' : '')) +
         modeChoice(desk.mode) +
-        button('drop', Trash2, '마을 지우기', '마을 지우기', 'soft wide drop') +
+        button('closeVillage', Trash2, '마을 지우기', '마을 지우기', 'soft wide drop') +
         '</div><div class="roster"><div class="row"><h3>학생 ' +
         desk.list.length +
         '<small> / 30명</small></h3>' +

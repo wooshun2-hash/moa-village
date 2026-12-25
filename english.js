@@ -150,8 +150,15 @@ const sentences = {
   '한 층에 벽 140칸과 문·창문 50개까지 놓을 수 있어요':
     'Each floor holds up to 140 wall pieces and 50 doors and windows',
   '여기는 계단이 지나가는 자리예요': 'The stairs pass through here',
-  '계단도 같이 옮겼어요': 'The stairs moved along too',
-  '자리가 없어서 계단은 치웠어요': 'There was no room left for the stairs, so they are gone',
+  '벽이 닿은 창문은 뺐어요.': 'Windows the walls touched came out.',
+  '현관문은 앞쪽에 새로 달았어요.': 'You have a new front door.',
+  '2층이 올라가 있어요. 2층부터 지워 주세요': 'The second floor stands on this. Erase that first',
+  '새 방으로 들어가는 문도 달아 주세요': 'Give the new room a door too',
+  '벽이 닿은 문은 뺐어요.': 'Doors the walls touched came out.',
+  '취소를 누르면 되돌아가요': 'Press Undo to go back',
+  '· 창문이 빠져요': '· a window will go',
+  '계단도 같이 옮겼어요.': 'The stairs moved along too',
+  '자리가 없어서 계단은 치웠어요.': 'There was no room left for the stairs, so they are gone',
   '바깥벽은 못 지워요. 지울 바닥을 끌어 보세요':
     'Outside walls stay. Drag across the floor you want to erase',
   칸: ' tiles',

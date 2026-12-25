@@ -116,6 +116,9 @@ h1 {
   font-size: 22px;
   letter-spacing: 0;
 }
+#brand h1 {
+  margin: 0;
+}
 #brand img {
   height: 46px;
   width: 47px;
@@ -3220,5 +3223,16 @@ html:lang(en) .banner {
   }
   .account p {
     line-height: 1.3;
+  }
+}
+html:lang(en) .map button {
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.2;
+}
+@media (max-width: 760px), (max-height: 480px) {
+  html:lang(en) #dock .shelves button {
+    font-size: 11px;
+    letter-spacing: -0.03em;
   }
 }

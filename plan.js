@@ -845,6 +845,113 @@ export const isOuter = (p, id) => {
   const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
   return inside(a, b) !== inside(c, d)
 }
+// Where a house without an outer door gets one: towards the street and near the middle if it can,
+// and in place of a window only when there is no bare wall.
+function wayIn(p) {
+  const xs = p.edges.flatMap((id) => [coords(id).x, coords(id).dx])
+  const middle = (Math.min(...xs) + Math.max(...xs)) / 2 - 1
+  const outer = new Map(
+    layout(p)
+      .segments.filter((w) => w.normal)
+      .flatMap((w) => unitsOf(w).map((id) => [id, w.normal])),
+  )
+  const cost = (id) => {
+    const { x, z, v } = coords(id)
+    const glass = p.windows.some((w) => w === id || w === nextEdge(id) || nextEdge(w) === id)
+    const pace = 2 * (nextEdge(id) - id)
+    const close = p.windows.some((w) => [id - pace, id + pace].includes(w))
+    return (
+      (v ? 400 : outer.get(id) > 0 ? 0 : 200) +
+      (glass ? 100 : close ? 8 : 0) -
+      z * 2 +
+      Math.abs(x - middle)
+    )
+  }
+  return openingSlots(p, 'doors')
+    .filter((id) => outer.has(id) && outer.has(nextEdge(id)))
+    .sort((a, b) => cost(a) - cost(b))[0]
+}
+// Tidies the openings after rooms or walls changed. A window that now looks into another room
+// goes, and so does anything with a wall against its middle. A house that could be entered still can.
+export function settle(before, after, ground = true) {
+  // Those that already joined two rooms stay, also when their wall was moved.
+  const within = before.windows.filter((id) => !isOuter(before, id))
+  const moved = within.filter((id) => !after.windows.includes(id)).length
+  const inner = (id) =>
+    !isOuter(after, id) && !within.includes(id) && !(moved && !before.windows.includes(id))
+  const walls = new Set(after.edges)
+  const cut = (id) => {
+    const all = mates(after, id)
+    return all
+      .flatMap((at, i) => [...(i ? [ends(at)[0]] : []), ends(at)[1]])
+      .some(([x, z]) => wallsAt(walls, x, z).some((e) => isV(e) !== isV(id)))
+  }
+  let plan = {
+    ...after,
+    windows: after.windows.filter((id) => !mates(after, id).some(inner) && !cut(id)),
+    doors: after.doors.filter((id) => !cut(id)),
+  }
+  const lost = {
+    windows: before.windows.length > plan.windows.length,
+    doors: before.doors.length > plan.doors.length,
+  }
+  const old = ground && frontDoor(before)
+  if (ground && hasEntrance(before) && !hasEntrance(plan) && layout(plan).cells.size) {
+    const id = wayIn(plan)
+    if (id !== undefined) {
+      const look = old && !isWide(before, old.id) ? before.looks?.[old.id] : undefined
+      plan = opening(plan, id, 'doors', look)
+      lost.entrance = true
+    }
+  }
+  return { plan: keepLooks(plan), lost }
+}
+// Where posts carry an upper floor that reaches far beyond the one below: its free corners.
+export function props([below, above]) {
+  const under = layout(below).cells
+  const over = layout(above).cells
+  const at = (cells, x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  // Half a metre or a metre holds by itself.
+  const near = (x, z) => {
+    for (let u = x - 3; u < x + 3; u++)
+      for (let w = z - 3; w < z + 3; w++) if (at(under, u, w)) return true
+    return false
+  }
+  const found = []
+  for (let z = 0; z <= rows; z++)
+    for (let x = 0; x <= cols; x++) {
+      const quarters = [
+        [x - 1, z - 1],
+        [x, z - 1],
+        [x - 1, z],
+        [x, z],
+      ].filter(([u, w]) => at(over, u, w))
+      if (quarters.length !== 1 || near(x, z)) continue
+      const [[u, w]] = quarters
+      // Just inside the corner, so the post stands under the walls.
+      found.push({ x: x / 2 - 5 + (u < x ? -0.07 : 0.07), z: z / 2 - 4 + (w < z ? -0.07 : 0.07) })
+    }
+  return found
+}
+// How many rooms no door leads into.
+export function shutRooms(p) {
+  return roomsOf(p).filter(
+    (room) =>
+      !p.doors.some((id) => {
+        const [a, b, c, d] = beside(id)
+        return room.has(edge(a, b)) || room.has(edge(c, d))
+      }),
+  ).length
+}
+// How many wall units stand on open ground, with no floor on either side.
+export function strays(p) {
+  const { cells } = layout(p)
+  const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  return p.edges.filter((id) => {
+    const [a, b, c, d] = beside(id)
+    return !inside(a, b) && !inside(c, d)
+  }).length
+}
 // Finds the stair a place in a changed house, or does without it.
 export function keepStair(plans) {
   const { stair, ...lower } = plans[0]

@@ -1,3 +1,4 @@
+import { props } from './plan.js'
 import { Model, pi } from './shapes.js'
 import { object } from './objects.js'
 import { extraModel } from './extras.js'
@@ -22,9 +23,18 @@ const cache = new WeakMap()
 // Everything standing on one floor of a house and, on the ground floor, in its yard.
 export function furnitureSolids(house, level = 0) {
   if (!cache.has(house)) cache.set(house, [])
-  return (cache.get(house)[level] ??= house.parts
-    .filter((p) => (p.level ?? 0) === level && !fit.rest(house, p).wall)
-    .flatMap((p) => shapeOf(p.id).map((b) => place(b, p.x, p.z, (p.r * pi) / 2))))
+  return (cache.get(house)[level] ??= [
+    ...house.parts
+      .filter((p) => (p.level ?? 0) === level && !fit.rest(house, p).wall)
+      .flatMap((p) => shapeOf(p.id).map((b) => place(b, p.x, p.z, (p.r * pi) / 2))),
+    // The posts under an upper floor stand in the way as well.
+    ...(house.plans && !level ? props(house.plans) : []).map(({ x, z }) => ({
+      x0: x - 0.12,
+      x1: x + 0.12,
+      z0: z - 0.12,
+      z1: z + 0.12,
+    })),
+  ])
 }
 const round = [
   'ball',

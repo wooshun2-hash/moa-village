@@ -263,7 +263,7 @@ function toast(text) {
   $('#toast').textContent = text
   $('#toast').className = 'show'
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => ($('#toast').className = ''), 2400)
+  toastTimer = setTimeout(() => ($('#toast').className = ''), text.length > 30 ? 4500 : 2400)
 }
 const noises = createSound(() => sound)
 game.setMood(mood)
@@ -365,7 +365,7 @@ function sync() {
   if (online) send({ type: 'save', house: own(), seq: ++seq })
 }
 // Things left without a spot by a new wall go away only when `clear` is set.
-function change(made, clear = false) {
+function change(made, clear = false, note = '') {
   const { house: h, lost } = fit.tidy(made, !clear)
   if (h.plans) h.plans = h.plans.map((p, i) => keepSkins(own().plans?.[i], p))
   if (h.parts.length > 200 || h.walls.length > 50)
@@ -379,7 +379,8 @@ function change(made, clear = false) {
   render()
   feel(history.at(-1), h)
   if (guide !== null) learned(history.at(-1), h)
-  if (lost) toast('자리가 없는 물건 ' + lost + '개를 치웠어요. 실행 취소로 되돌릴 수 있어요')
+  const gone = lost ? '자리가 없는 물건 ' + lost + '개를 치웠어요. 실행 취소로 되돌릴 수 있어요' : ''
+  if (note || gone) toast((note + ' ' + gone).trim())
 }
 // Let the hands know what changed: new and moved things hop, a new roof or wall shakes the house.
 function feel(before, h) {
@@ -2089,7 +2090,7 @@ function action(id, arg) {
     case 'keep':
       keepVillage(arg)
       break
-    case 'drop':
+    case 'closeVillage':
       modal(
         '마을 지우기',
         '<p><b>' +
@@ -2099,10 +2100,10 @@ function action(id, arg) {
           '명의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.</p>' +
           button('members', null, '아니요', '아니요', 'soft wide') +
           '<br><br>' +
-          button('dropped', Trash2, '마을 지우기', '마을 지우기', 'wide'),
+          button('villageClosed', Trash2, '마을 지우기', '마을 지우기', 'wide'),
       )
       break
-    case 'dropped':
+    case 'villageClosed':
       dropVillage()
       break
     case 'keyForm':
@@ -2626,6 +2627,8 @@ function action(id, arg) {
         break
       }
       if (!selection) choose(current())
+      // With the eraser out, a window or door is taken in hand first.
+      if (!selection) return holes() ? action(id, arg) : undefined
       selection.c = selection.c === colors[n] ? null : colors[n]
       selection.wipe = false
       selection.item.room < 0 ? install() : putDown()
@@ -2972,16 +2975,17 @@ canvas.onpointerdown = (e) => {
         at: [...fingers.values()],
         still: [...fingers.values()].map((p) => ({ ...p })),
       }
-      canvas.setPointerCapture(e.pointerId)
+      hold(canvas, e)
       return
     }
   }
-  if (!e.isPrimary || drag) return
+  // While the mouse looks around it cannot be captured, and there is nothing under it to press.
+  if (!e.isPrimary || drag || document.pointerLockElement) return
   // The other buttons of the mouse turn and tilt the view, whatever is in hand.
   if (e.button !== 0) {
     if (front) return
     flight = null
-    canvas.setPointerCapture(e.pointerId)
+    hold(canvas, e)
     const { pitch, yaw } = s.gaze ?? s
     drag = {
       x: e.clientX,
@@ -2996,7 +3000,7 @@ canvas.onpointerdown = (e) => {
     return
   }
   flight = null
-  canvas.setPointerCapture(e.pointerId)
+  hold(canvas, e)
   drag = {
     anchor: s.aerial ? ground(s, screenNow(), e.clientX, e.clientY) : null,
     x: e.clientX,
@@ -3014,6 +3018,12 @@ canvas.onpointerdown = (e) => {
     const stroke = { h: asPlan(own()), x: e.clientX, y: e.clientY }
     if (cover(e, stroke)) drag.stroke = stroke
   }
+}
+// The browser refuses this while the mouse is on its way into looking around.
+function hold(el, e) {
+  try {
+    el.setPointerCapture(e.pointerId)
+  } catch {}
 }
 canvas.onpointermove = (e) => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -3145,7 +3155,7 @@ const steps = ['arrowup', 'arrowleft', 'arrowdown', 'arrowright']
 document.addEventListener('pointerdown', (e) => {
   const el = e.target.closest('[data-do^="step"]')
   if (el) {
-    el.setPointerCapture(e.pointerId)
+    hold(el, e)
     activeKeys.add(steps[Number(el.dataset.do.slice(-1))])
     walkingTo = null
   }
