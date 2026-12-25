@@ -624,7 +624,9 @@ let roomwise = false,
   lastRoom = null
 const manyRooms = () => !!own().plans && roomsOf(own().plans[s.level]).length > 1
 const lining = ['paper', 'floor', 'ceiling']
-const byRoom = (type) => roomwise && lining.includes(type) && manyRooms()
+// A house whose rooms already differ goes on room by room.
+const byRoom = (type) =>
+  lining.includes(type) && manyRooms() && (roomwise || !!own().rooms?.some((r) => r.type === type))
 // The room last pressed on this floor, or else the biggest.
 function roomNow() {
   const rooms = roomsOf(own().plans[s.level])
