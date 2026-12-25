@@ -1035,7 +1035,12 @@ main:has(.front)::before {
   content: '';
   position: fixed;
   inset: 0;
-  background: #7cc4ee url(/home.webp) 50% 60% / cover;
+  background: #7cc4ee url(/home.webp) 50% / cover;
+}
+@media (max-height: 480px) {
+  main:has(.front)::before {
+    background-image: url(/home-wide.webp);
+  }
 }
 @media (max-aspect-ratio: 1) {
   main:has(.front)::before {
@@ -1059,7 +1064,7 @@ main:has(.front)::before {
   animation: land 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) both;
 }
 .at-title h1 img {
-  height: min(47vh, 74vw);
+  height: min(29vh, 29vw);
 }
 .start {
   display: flex;
@@ -1078,24 +1083,24 @@ main:has(.front)::before {
 }
 .start .go,
 .start .go:hover:not(:disabled) {
-  background: linear-gradient(#ff7a3d, #ee4f1f);
+  background: linear-gradient(#ff7a4a, #ee5326);
   box-shadow:
-    0 5px 0 #b5330e,
-    0 12px 22px #3a1d0a40;
+    0 5px 0 #b23510,
+    0 12px 22px #0a2a2040;
   color: #fff;
 }
 .start .plain,
 .start .plain:hover:not(:disabled) {
   margin: 0 0 5px;
-  background: linear-gradient(#fff, #fff3dc);
+  background: #fff;
   box-shadow:
-    0 5px 0 #dcbf94,
-    0 12px 22px #3a1d0a40;
-  color: #5a2413;
+    0 5px 0 #b9d8cd,
+    0 12px 22px #0a2a2040;
+  color: #0a5a4a;
 }
 .start button:active:not(:disabled) {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 #8a4a24;
+  box-shadow: 0 1px 0 #0a5a4a80;
 }
 .front.at-title nav {
   gap: 8px;
@@ -1108,8 +1113,8 @@ main:has(.front)::before {
   padding: 0 16px;
   gap: 7px;
   border-radius: 20px;
-  background: #fffaf0;
-  color: #5a2413;
+  background: #fff;
+  color: #0a5a4a;
   font-size: 15px;
   font-weight: 700;
 }

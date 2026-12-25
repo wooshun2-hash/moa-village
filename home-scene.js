@@ -1,37 +1,40 @@
 // The picture behind the first screen, built from the same houses and trees as the village.
 import * as T from 'three'
-import { Model, pi, tree, flowers, bush, random, wood } from './shapes.js'
+import { Model, pi, tree, flowers, bush, random } from './shapes.js'
 import { houseModel } from './house.js'
+import { roof } from './roof.js'
+import { giftBox } from './world.js'
+import { extra } from './collection.js'
+import { extraModel } from './extras.js'
+import { items } from './catalog.js'
 import { starter } from './catalog.js'
 import { neighbor } from './demo.js'
 import { air, patch } from './look.js'
 
 const smooth = T.MathUtils.smoothstep
+const ring = 13.5
+const around = (deg, r) => [Math.sin((deg * pi) / 180) * r, -Math.cos((deg * pi) / 180) * r]
+// [house or gift number, degrees from the back, distance, scale]
 const homes = [
-  // [house, x, z, turn, scale]
-  [starter(0), -9.4, 1.2, 0.78, 1],
-  [neighbor(1), 9.6, -8, -0.55, 1],
-  [neighbor(4), -9.5, -15, 0.5, 1],
-  [neighbor(5), 8.6, -25, -0.4, 1],
-  [neighbor(7), -13.5, -32, 0.5, 1],
-  [neighbor(0), 20, -34, -0.6, 1],
-  [neighbor(3), -4.5, -47, 0.25, 1],
-  [neighbor(9), 11, -52, -0.35, 1],
-  [neighbor(6), -22, -52, 0.6, 1],
-  [neighbor(12), 25, -60, -0.5, 1],
-  [neighbor(13), -13, -68, 0.3, 1],
-  [neighbor(11), 3.5, -72, 0, 1],
-]
-const lane = (z) =>
-  0.6 + 3 * Math.sin((z - 9) * 0.085) * smooth(-z, -16, 6) - 0.04 * z * smooth(z, 0, 14)
+  [neighbor(7), -30, 18.5, 1],
+  [neighbor(1), 30, 18.5, 1],
+  [1, -64, 18.2, 1.1],
+  [0, 62, 18.6, 1.1],
+  [neighbor(5), -96, 17.6, 1],
+  [neighbor(4), 94, 17.8, 1],
+  [neighbor(3), -16, 33, 1],
+  [neighbor(0), 15, 33, 1],
+  [3, -40, 33, 1],
+  [neighbor(5), 40, 33, 1],
+  [neighbor(9), -62, 32, 1],
+  [1, 62, 32, 1],
+].map(([house, deg, far, scale]) => {
+  const [x, z] = around(deg, far)
+  return [house, x, z, Math.atan2(-x, 6 - z), scale]
+})
 function slope(x, z) {
-  const away = T.MathUtils.clamp((12 - z) / 95, 0, 1.4)
-  const side = Math.max(0, Math.abs(x - lane(z) * 0.5) - 5)
-  return (
-    Math.min(15, 0.055 * side ** 1.35 * (0.35 + 2 * away)) +
-    away * 3.4 +
-    0.22 * Math.sin(x * 0.21 + z * 0.13) * Math.sin(z * 0.17 - x * 0.08)
-  )
+  const far = Math.max(0, Math.hypot(x, z) - 24)
+  return z > 6 ? 0 : Math.min(5, 0.03 * far ** 1.2)
 }
 const floors = homes.map(([, x, z]) => slope(x, z))
 function height(x, z) {
@@ -42,7 +45,10 @@ function height(x, z) {
   })
   return y
 }
-const offLane = (x, z) => Math.abs(x - lane(z))
+const offLane = (x, z) => {
+  const r = Math.hypot(x, z)
+  return 1.5 + Math.min(r - 6.6, Math.abs(r - ring) - 1.25, z > 0 ? Math.abs(x) - 1.5 : 99)
+}
 const nearHome = (x, z, r) => homes.some(([, a, b]) => Math.hypot(x - a, z - b) < r)
 
 function sheet(points, across, color, material) {
@@ -68,6 +74,15 @@ function sheet(points, across, color, material) {
   const m = new T.Mesh(g, material)
   m.receiveShadow = true
   return m
+}
+function sampleExtra(m, name, x, z, turn) {
+  const p = extra(name, x, z)
+  m.at(x, 0.05, z, turn, () =>
+    extraModel(
+      m,
+      items.find((i) => i.id === p.id),
+    ),
+  )
 }
 export function render(width, heightPx, options = {}) {
   const canvas = document.createElement('canvas')
@@ -132,67 +147,167 @@ export function render(width, heightPx, options = {}) {
       meadow,
     ),
   )
-  const lanes = []
-  for (let z = 22; z > -78; z -= 0.4) {
-    const row = [],
-      wide = 1.5 + 0.12 * Math.sin(z * 1.7)
-    for (let k = -6; k <= 6; k++) {
-      const x = lane(z) + (k / 6) * wide
-      row.push([x, height(x, z) + 0.05 - 0.05 * Math.abs(k / 6) ** 6, z])
-    }
-    lanes.push(row)
+  const earth = new T.MeshLambertMaterial({ color: '#f3d79c' })
+  const flat = (g, x = 0, z = 0) => {
+    const e = new T.Mesh(
+      g.rotateX(-pi / 2),
+      patch(earth.clone(), {
+        colour: `diffuseColor.rgb*=.92+.14*fbm(vWorld.xz*.8)+.05*noise(vWorld.xz*6.);`,
+      }),
+    )
+    e.position.set(x, 0.05, z)
+    e.receiveShadow = true
+    scene.add(e)
   }
-  const earth = new T.Color('#f3d79c')
-  scene.add(sheet(lanes, 13, () => earth, meadow))
-
+  flat(new T.CircleGeometry(6.6, 90))
+  flat(new T.RingGeometry(ring - 1.25, ring + 1.25, 140))
+  flat(new T.PlaneGeometry(3, 26), 0, 18)
   const m = new Model(12)
-  // Paving on the lane.
-  for (let z = 20; z > -50; z -= 0.62) {
-    for (let k = -1; k <= 1; k++) {
-      const x = lane(z) + k * 0.92 + (rand() - 0.5) * 0.3,
-        zz = z + (rand() - 0.5) * 0.3
-      m.shape(
-        'ball',
-        ['#fbecc7', '#ecc98a', '#f7e0ae', '#e6c592'][Math.floor(rand() * 4)],
-        x,
-        height(x, zz) + 0.05,
-        zz,
-        0.66 + rand() * 0.24,
-        0.12,
-        0.44 + rand() * 0.14,
-        0,
-        0,
-        rand() * 3,
-      )
-    }
+  for (let i = 0; i < 900; i++) {
+    const x = (rand() * 2 - 1) * 16,
+      z = 20 - rand() * 36
+    if (offLane(x, z) > 1.3 || Math.hypot(x, z) < 5) continue
+    m.shape(
+      'ball',
+      ['#fbecc7', '#ecc98a', '#f7e0ae', '#e6c592'][i % 4],
+      x,
+      0.06,
+      z,
+      0.4 + rand() * 0.4,
+      0.09,
+      0.32 + rand() * 0.2,
+      0,
+      0,
+      rand() * 3,
+    )
   }
   homes.forEach(([house, x, z, turn, scale], i) => {
-    const h = { ...house, parts: house.parts.filter((p) => i || p.x < 4) }
-    m.at(x, floors[i], z, turn, () => houseModel(m, h, false, false), scale)
+    m.at(
+      x,
+      floors[i],
+      z,
+      turn,
+      () => (typeof house === 'number' ? giftBox(m, house) : houseModel(m, house, false, false)),
+      scale,
+    )
   })
+  // The house being built: walls up, roof on its way down.
+  const site = { ...starter(0), width: 6.6, depth: 5, parts: [] }
+  const at = m.at
+  m.at = function (x, y, ...rest) {
+    if (y !== 2.76) at.call(this, x, y, ...rest)
+  }
+  houseModel(m, site, false, false)
+  m.at = at
+  const lift = 2.0
+  m.at(0, 0.12 + 2.76 + lift, 0, 0.0, () => {
+    const base = m.frame
+    m.frame = base
+      .clone()
+      .multiply(new T.Matrix4().makeRotationZ(-0.07))
+      .scale(new T.Vector3(1.1, 1, 5 / 4.5))
+    roof(m, 0, null)
+    m.frame = base
+  })
+  const pine = '#e2a860',
+    oak = '#b97a3f'
+  const beam = (a, b, w, colour = pine) => {
+    const from = new T.Vector3(...a),
+      to = new T.Vector3(...b),
+      d = to.clone().sub(from),
+      mid = from.clone().add(to).multiplyScalar(0.5)
+    const e = new T.Euler().setFromQuaternion(
+      new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()),
+      'YXZ',
+    )
+    m.shape('box', colour, mid.x, mid.y, mid.z, w, d.length(), w, e.z, e.x, e.y)
+  }
+  // Rafters waiting for the roof.
+  for (let k = -3; k <= 3; k++) {
+    for (const s of [-1, 1]) beam([k * 1.02, 2.95, s * 2.45], [k * 1.02, 4.25, 0], 0.13)
+  }
+  beam([-3.3, 4.25, 0], [3.3, 4.25, 0], 0.16, oak)
+  // A timber crane holds the roof.
+  const top = 8.9
+  for (const [a, b] of [
+    [-0.4, -0.4],
+    [0.4, -0.4],
+    [-0.4, 0.4],
+    [0.4, 0.4],
+  ])
+    beam([5.6 + a, 0, -1 + b], [5.6 + a, top, -1 + b], 0.17, oak)
+  for (let k = 0; k < 9; k++) {
+    const y = k * 1.02 + 0.1
+    beam([5.2, y, -0.6], [6, y + 1, -0.6], 0.1)
+    beam([5.2, y, -1.4], [5.2, y + 1, -0.6], 0.1)
+    beam([5.2, y + 1, -0.6], [6, y + 1, -0.6], 0.1)
+  }
+  beam([7.8, top, -1], [-1.2, top, 0], 0.26, oak)
+  beam([5.6, top + 1.1, -1], [-0.8, top + 0.05, 0], 0.09)
+  beam([5.6, top + 1.1, -1], [7.6, top + 0.05, -1], 0.09)
+  beam([5.6, top, -1], [5.6, top + 1.2, -1], 0.2, oak)
+  m.box('#d9623d', 7.2, top - 0.55, -1, 0.8, 0.8, 0.8)
+  beam([0, top, 0], [0, top - 0.8, 0], 0.07, '#6d4a30')
+  for (const [x, z] of [
+    [-2.4, 1.3],
+    [2.4, 1.3],
+    [-2.4, -1.3],
+    [2.4, -1.3],
+  ])
+    beam([0, top - 0.8, 0], [x, 2.9 + lift + 1.2 - x * 0.07, z], 0.05, '#6d4a30')
+  // Ladder, planks, bricks, paint.
+  for (const s of [-0.3, 0.3]) beam([-2.6 + s, 0, 4.1], [-2.6 + s, 4.1, 2.35], 0.1)
+  for (let k = 1; k < 9; k++)
+    beam([-2.9, k * 0.46, 4.1 - k * 0.196], [-2.3, k * 0.46, 4.1 - k * 0.196], 0.07)
+  for (let y = 0; y < 4; y++)
+    for (let k = 0; k < 4 - (y > 2); k++)
+      m.box(
+        [pine, '#eebb78', '#d79a52'][(y + k) % 3],
+        4.4,
+        0.1 + y * 0.17,
+        3.4 + k * 0.36,
+        2.9,
+        0.14,
+        0.32,
+      )
+  for (let y = 0; y < 4; y++)
+    for (let k = 0; k < 5 - y; k++)
+      for (let q = 0; q < 2; q++)
+        m.box(
+          ['#d9623d', '#e87a50', '#c9532f'][(y + k + q) % 3],
+          -5.2 + k * 0.52 + y * 0.26,
+          0.17 + y * 0.26,
+          3.2 + q * 0.3,
+          0.48,
+          0.23,
+          0.27,
+        )
+  ;['#ff6f91', '#ffd034', '#3fb7e8'].forEach((colour, k) => {
+    m.cyl('#f4f4f0', -3.9 + k * 0.62, 0.27, 4.9 + (k % 2) * 0.35, 0.46, 0.46, 0.46)
+    m.cyl(colour, -3.9 + k * 0.62, 0.51, 4.9 + (k % 2) * 0.35, 0.4, 0.03, 0.4)
+  })
+  sampleExtra(m, '수레', 2.9, 5.2, -0.6)
   // Woods over the hills, thinner by the lane.
   for (let i = 0; i < 1500; i++) {
     const z = -6 - rand() * 108,
       x = (rand() * 2 - 1) * (16 + (12 - z) * 0.75)
-    const side = offLane(x, z)
-    if (side < 7.5 || nearHome(x, z, 7.4)) continue
-    if (z > -16 && x < 0) continue
-    if (rand() > smooth(side, 4, 22) * 0.62 + 0.05) continue
+    if (Math.hypot(x, z) < 24 || nearHome(x, z, 6.8)) continue
+    if (rand() > smooth(offLane(x, z), 4, 22) * 0.62 + 0.05) continue
     const kind = [1, 1, 2, 5, 1, 2, 3, 0, 1, 2, 7, 1][Math.floor(rand() * 12)]
     m.simple = z < -30
     m.at(x, height(x, z) - 0.1, z, rand() * 6, () => tree(m, kind), 0.8 + rand() * 0.75)
   }
   m.simple = false
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < 90; i++) {
     const z = 12 - rand() * 70,
-      x = lane(z) + (rand() < 0.5 ? -1 : 1) * (2.6 + rand() * 11)
-    if (nearHome(x, z, 5.8) || z > 6) continue
+      x = (rand() < 0.5 ? -1 : 1) * (2.6 + rand() * 11)
+    if (nearHome(x, z, 5.4) || z > 6 || offLane(x, z) < 2.6) continue
     m.at(x, height(x, z), z, rand() * 3, () => bush(m, 0, 0, 0.8 + rand() * 0.8))
   }
   const blooms = []
   for (let i = 0; i < 620; i++) {
     const z = 18 - rand() ** 0.8 * 34,
-      x = lane(z) + (rand() < 0.5 ? -1 : 1) * (1.9 + rand() ** 1.5 * 12),
+      x = (rand() < 0.5 ? -1 : 1) * (1.9 + rand() ** 1.2 * 14),
       // Drifts of one colour at a time: white, pink, then a little yellow.
       drift = Math.sin(x * 0.55 + z * 0.8) + Math.sin(z * 0.45 - x * 0.3),
       kind = drift > 0.55 ? 0 : drift < -1.1 ? 1 : 2
@@ -202,70 +317,6 @@ export function render(width, heightPx, options = {}) {
         b = z + (rand() - 0.5) * 0.9
       if (offLane(a, b) > 1.65) blooms.push([a, b, kind])
     }
-  }
-  // The old cherry tree that frames the right side, and green boughs on the left.
-  const pinks = ['#ff9ebb', '#ffb0c8', '#ffc2d4', '#ff94b4', '#ffb8cd']
-  function bough(x, y, z, r, count, colours, size) {
-    for (let i = 0; i < count; i++) {
-      const a = i * 2.39996,
-        v = 1 - (2 * (i + 0.5)) / count,
-        s = Math.sqrt(1 - v * v),
-        k = 0.72 + rand() * 0.34,
-        d = size * (0.7 + rand() * 0.7)
-      m.shape(
-        'crown',
-        colours[Math.floor(rand() * colours.length)],
-        x + Math.cos(a) * s * r[0] * k,
-        y + v * r[1] * k,
-        z + Math.sin(a) * s * r[2] * k,
-        d,
-        d * 0.9,
-        d,
-        0,
-        0,
-        rand() * 6,
-      )
-    }
-  }
-  const limb = (a, b, w) => {
-    const from = new T.Vector3(...a),
-      to = new T.Vector3(...b),
-      d = to.clone().sub(from),
-      mid = from.clone().add(to).multiplyScalar(0.5)
-    const e = new T.Euler().setFromQuaternion(
-      new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()),
-      'YXZ',
-    )
-    m.shape('cylinder', wood, mid.x, mid.y, mid.z, w, d.length() * 1.06, w, e.z, e.x, e.y)
-  }
-  const foot = height(9.4, 8.5)
-  limb([9.7, foot - 0.4, 8.5], [9.1, foot + 2.4, 8.4], 1.15)
-  limb([9.1, foot + 2.2, 8.4], [9.5, foot + 5.2, 8.2], 0.9)
-  limb([9.1, foot + 2.5, 8.4], [6.6, foot + 5.2, 8], 0.5)
-  limb([9.4, foot + 4.2, 8.2], [12, foot + 6.5, 8], 0.6)
-  bough(10, foot + 6.9, 8, [3.9, 2.3, 2.4], 110, pinks, 1.0)
-  bough(6.6, foot + 5.9, 7.9, [2, 0.9, 1.4], 40, pinks, 0.75)
-  bough(5.2, foot + 7.6, 7.7, [1.5, 0.5, 1], 18, pinks, 0.6)
-  const greens = ['#6fb73d', '#8fce48', '#5aa53f', '#a5d957']
-  bough(-9.8, height(-10, 9) + 8.3, 8.6, [2.9, 1, 1.6], 60, greens, 0.8)
-  bough(-7.2, height(-10, 9) + 9.1, 8.6, [1.6, 0.4, 1], 18, greens, 0.55)
-  for (let i = 0; i < 90; i++) {
-    const x = 12 - rand() * 16,
-      z = 9 - rand() * 8,
-      y = rand() * 7.5
-    m.shape(
-      'ball',
-      pinks[i % 3],
-      x,
-      height(x, z) + 0.03 + (i % 3 ? 0 : y),
-      z,
-      0.13,
-      0.03,
-      0.09,
-      rand() * 3,
-      rand() * 3,
-      0,
-    )
   }
   const crowns = m.parts.crown
   scene.add(m.group())
@@ -413,7 +464,7 @@ export function render(width, heightPx, options = {}) {
     c = new T.Color()
   let n = 0
   for (let i = 0; i < many * 2 && n < many; i++) {
-    const z = 17 - rand() ** 1.7 * 42,
+    const z = 21 - rand() ** 1.5 * 46,
       x = (rand() * 2 - 1) * (9 + (19 - z) * 0.75)
     if (offLane(x, z) < 1.45 + rand() * 0.2) continue
     if (homes.some(([, a, b]) => Math.hypot(x - a, z - b) < 3.6)) continue
@@ -431,9 +482,9 @@ export function render(width, heightPx, options = {}) {
   // Far hills and clouds.
   const ball = new T.SphereGeometry(1, 48, 32)
   for (const [z, base, tall, seed, top, foot] of [
-    [-290, 26, 84, 5, '#86bfe0', '#c3e4ef'],
-    [-240, 16, 50, 11, '#8fcdc9', '#c5e8dc'],
-    [-180, 8, 28, 23, '#8fcf96', '#b9e3a4'],
+    [-290, 12, 52, 5, '#86bfe0', '#c3e4ef'],
+    [-240, 8, 34, 11, '#8fcdc9', '#c5e8dc'],
+    [-180, 4, 20, 23, '#8fcf96', '#b9e3a4'],
   ]) {
     const line = (x) =>
       base +
@@ -470,12 +521,10 @@ export function render(width, heightPx, options = {}) {
     fog: false,
   })
   for (const [x, y, size, seed] of [
-    [-92, 62, 0.95, 3],
-    [70, 74, 0.8, 9],
-    [-150, 96, 0.8, 5],
-    [22, 128, 0.55, 14],
-    [128, 60, 1.1, 21],
-    [-62, 116, 0.5, 33],
+    [-118, 62, 1, 3],
+    [104, 74, 0.95, 9],
+    [-168, 98, 0.8, 5],
+    [172, 52, 0.8, 21],
   ]) {
     const r = random(seed)
     for (let i = 0; i < 15; i++) {
@@ -488,9 +537,9 @@ export function render(width, heightPx, options = {}) {
     }
   }
   const aspect = width / heightPx
-  const camera = new T.PerspectiveCamera(options.fov ?? 38, aspect, 0.1, 500)
-  camera.position.set(...(options.eye ?? [0, height(0, 21) + 3.3, 23]))
-  camera.lookAt(...(options.look ?? [0, 5.1, -4]))
+  const camera = new T.PerspectiveCamera(options.fov ?? 41.5, aspect, 0.1, 500)
+  camera.position.set(...(options.eye ?? [0, 6.4, 28]))
+  camera.lookAt(...(options.look ?? [0, 4.8, 0]))
   renderer.render(scene, camera)
   return canvas.toDataURL('image/png')
 }

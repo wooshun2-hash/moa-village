@@ -301,7 +301,7 @@ const giftSides = [
   [0, -2.5, pi, 6.3],
   [-3.1, 0, -pi / 2, 5],
 ]
-function giftBox(m, id) {
+export function giftBox(m, id) {
   m.shadow(0, 0, 0, 9, 7.4)
   for (const [x, z, angle, w] of giftSides) m.at(x, 0, z, angle, () => giftSide(m, id, w))
   m.at(0, boxHeight, 0, 0, () => giftLid(m, id))

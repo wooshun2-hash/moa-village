@@ -1,4 +1,4 @@
-// Draws home-scene.js at twice the size it is shown and saves public/home.webp and home-tall.webp.
+// Draws home-scene.js at twice the size it is shown and saves the pictures in public/.
 import { chromium } from 'playwright-core'
 import { writeFileSync } from 'node:fs'
 import { createServer } from 'vite'
@@ -20,7 +20,9 @@ try {
   await page.goto(server.resolvedUrls.local[0])
   for (const [name, from, to, view] of [
     ['home', [3840, 2160], [2240, 1260], {}],
-    ['home-tall', [1800, 2400], [1200, 1600], { fov: 56, look: [0.4, 6.2, -4] }],
+    // Phones held sideways: the house stands above a taller row of buttons.
+    ['home-wide', [3728, 1720], [1864, 860], { fov: 48, look: [0, 4.3, 0] }],
+    ['home-tall', [1800, 2400], [1200, 1600], { fov: 58, look: [0, 2.5, 0] }],
   ]) {
     const data = await page.evaluate(
       async ([from, to, view]) => {
