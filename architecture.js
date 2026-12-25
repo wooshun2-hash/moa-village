@@ -164,7 +164,9 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
       }
       m.pick = undefined
       if (!open && (!cut || (!inside && i < level))) {
-        m.pick = 'roof'
+        // The slab over the ground floor is no roof of its own.
+        const slab = top ? 'roof' : undefined
+        m.pick = slab
         for (const { x, z, w, d } of rectangles(i ? cells : stairOpening(cells, stairs))) {
           if (top || h.framed) {
             m.box('#484637', x, 2.899, z, w + 0.15, 0.102, d + 0.15)
@@ -215,7 +217,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               })
             }
           }
-          m.pick = 'roof'
+          m.pick = slab
           if (top || h.framed)
             m.at(x, 3.04, z, v ? pi / 2 : 0, () => {
               m.box(cap, 0, 0, 0, len + 0.24, 0.21, 0.24)
