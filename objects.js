@@ -267,7 +267,7 @@ export function object(m, item, tint, hung = false) {
     if (k === 1 || k === 2) {
       if (k === 1) bush(m, 0, 0, w, tint || leaf)
       else box(frame, 0, 0.16, 0, 1.45 * w, 0.32, 0.58)
-      flowers(m, 0, k === 1 ? 0.54 : 0.25, 0, 8 + s, c, 0.28 * h)
+      flowers(m, 0, k === 1 ? 0.45 : 0.25, 0, 8 + s, c, 0.28 * h, (k === 1 ? 0.42 : 0.62) * w, 0.2)
     }
     // The Korean kind of these is built apart.
     if (s === 3 && k === 4) return tiledWall(m, tint)
@@ -322,7 +322,7 @@ export function object(m, item, tint, hung = false) {
       } else flowers(m, 0, 0.25, 0, count, c, 0.21)
     }
     if (k === 8 || k === 10) {
-      m.cyl(frame, 0, 1, 0, 0.14, 2, 0.14)
+      m.cyl(frame, 0, 1.12, 0, 0.14, 2.24, 0.14)
       if (k === 8) box('#ffed8c', 0, 1.91, 0, 0.46 * w, 0.61 * h, 0.45)
       m.shape('cone', c, 0, 2.32, 0, k === 8 ? 0.85 : 2.74 * w, 0.58 * h, k === 8 ? 0.85 : 2.74 * w)
       m.ball(gold, 0, 2.64, 0, 0.17, 0.19, 0.17)
@@ -333,8 +333,8 @@ export function object(m, item, tint, hung = false) {
       box(tint || (s === 0 ? '#ed4e35' : c), 0, 1.14, 0, 0.6 * w, 0.48, 0.64)
       m.box(dark, 0, 1.17, 0.33, 0.37, 0.067, 0.04)
       m.box(white, 0, 1.06, 0.34, 0.27, 0.12, 0.03)
-      m.box(gold, 0.34, 1.48, 0, 0.066, 0.42, 0.08)
-      m.box('#ef5e35', 0.34, 1.65, 0.11, 0.08, 0.18, 0.24)
+      m.box(gold, 0.3 * w + 0.03, 1.48, 0, 0.066, 0.42, 0.08)
+      m.box('#ef5e35', 0.3 * w + 0.03, 1.65, 0.11, 0.08, 0.18, 0.24)
     }
     if (k === 11 || k === 14)
       for (let j = 0; j < count; j++)
@@ -413,7 +413,7 @@ export function object(m, item, tint, hung = false) {
           m.at(0, 0.54, 0, j * 2.4, () =>
             m.ball(j % 2 ? '#58a552' : leaf, 0.19, 0.29, 0, 0.34, 0.99 * h, 0.25, -0.55),
           )
-      if (k === 3) flowers(m, 0, 0.42, 0, 8 + s, c, 0.46 * h)
+      if (k === 3) flowers(m, 0, 0.42, 0, 8 + s, c, 0.46 * h, 0.2, 0.2)
       if (k === 6)
         for (let j = 0; j < count; j++)
           m.cyl(frame, 0, 0.15 + j * 0.088, 0, 0.69 + j * 0.017, 0.033, 0.69 + j * 0.017)

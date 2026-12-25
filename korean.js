@@ -247,8 +247,7 @@ export function paperWindow(m, c, width, height, joined, bare) {
   })
 }
 // Two paper leaves on a sill as high as the veranda. They open to both sides.
-export const sill = 0.24
-export function paperDoor(m, tint, { front = false, low = false, step = false }) {
+export function paperDoor(m, tint, { front = false, low = false, step = false, sill = 0.24 }) {
   const c = tint || '#7a5436',
     top = low ? 0.62 : 2.24
   m.box(c, 0, sill / 2, 0, 1, sill, 0.16)
@@ -282,8 +281,8 @@ export function wallTimber(m, tint, from, to, { posts, spans, doors, outer, low,
     m.cyl(timber, x, (y0 + 0.16 + y1) / 2, z, size, y1 - y0 - 0.16, size)
   }
   if (!low) {
-    for (const x of posts) post(x, 0.1, 0, 2.86, 0.19)
-    m.box(timber, (from + to) / 2, 2.44, 0.09, to - from, 0.11, 0.09)
+    for (const x of posts) post(x, 0.1, 0, 2.86, 0.29)
+    m.box(timber, (from + to) / 2, 2.46, 0.1, to - from, 0.15, 0.12)
   }
   const top = deck.top,
     front = deck.deep
@@ -300,30 +299,30 @@ export function wallTimber(m, tint, from, to, { posts, spans, doors, outer, low,
         0.06,
         front - 0.1,
       )
-    m.box(timber, (a + b) / 2, top - 0.05, front - 0.02, len, 0.13, 0.08)
-    m.box('#3d3027', (a + b) / 2, 0.12, 0.2, len - 0.1, 0.24, 0.05)
+    m.box(timber, (a + b) / 2, top - 0.07, front - 0.02, len, 0.18, 0.1)
+    m.box('#3d3027', (a + b) / 2, top / 2 - 0.05, 0.2, len - 0.1, top - 0.1, 0.05)
     // Under the eaves a post stands on every second footing, never in front of a door.
     const count = Math.max(1, Math.round(len / 1.9))
     for (let j = 0; j <= count; j++) {
       let x = a + 0.1 + ((len - 0.2) * j) / count
-      const door = doors.find((d) => Math.abs(d - x) < 0.72)
-      if (door !== undefined) x = door + (x < door ? -0.72 : 0.72)
+      const door = doors.find((d) => Math.abs(d - x) < 0.78)
+      if (door !== undefined) x = door + (x < door ? -0.78 : 0.78)
       if (x < a + 0.05 || x > b - 0.05) continue
-      if (outer && !low) post(x, front - 0.12, 0, 2.84, 0.16)
+      if (outer && !low) post(x, front - 0.16, 0, 2.84, 0.26)
       else {
-        m.cyl(stone, x, 0.06, front - 0.1, 0.26, 0.12, 0.26)
-        m.box(timber, x, 0.2, front - 0.1, 0.1, 0.2, 0.1)
+        m.cyl(stone, x, 0.06, front - 0.1, 0.34, 0.12, 0.34)
+        m.box(timber, x, top / 2, front - 0.1, 0.16, top - 0.1, 0.16)
       }
     }
-    if (outer && !low) m.box(timber, (a + b) / 2, 2.84, front - 0.12, len, 0.13, 0.11)
+    if (outer && !low) m.box(timber, (a + b) / 2, 2.84, front - 0.16, len, 0.17, 0.15)
   }
   // A stone to step up from, with a pair of rubber shoes.
   for (const x of doors) {
     if (!spans.some(([a, b]) => x > a && x < b)) continue
-    m.round(stone, x, 0.09, front + 0.2, 0.95, 0.18, 0.36)
+    m.round(stone, x, 0.15, front + 0.2, 1.05, 0.3, 0.38)
     for (const a of [-0.08, 0.08]) {
-      m.ball('#f8f6f0', x + a, 0.21, front + 0.2, 0.12, 0.1, 0.27)
-      m.ball('#5a6b86', x + a, 0.235, front + 0.235, 0.07, 0.07, 0.13)
+      m.ball('#f8f6f0', x + a, 0.33, front + 0.2, 0.12, 0.1, 0.27)
+      m.ball('#5a6b86', x + a, 0.355, front + 0.235, 0.07, 0.07, 0.13)
     }
   }
 }

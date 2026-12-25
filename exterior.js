@@ -100,7 +100,8 @@ export function fitting(m, type, i, tint, w = 1.5) {
           0.342,
         )
       if (i === 8)
-        for (let j = -1; j <= 1; j++) flowers(m, j * w * 0.287, 0.12, 0.27, m.simple ? 3 : 9, c, 0.24)
+        for (let j = -1; j <= 1; j++)
+          flowers(m, j * w * 0.29, 0.05, 0.27, m.simple ? 3 : 7, c, 0.24, w * 0.14, 0.11)
     } else {
       box(i === 10 ? white : cedar, 0, -0.046, 0.289, w + 0.14, 0.1, 0.468)
       for (const h of [0.068, 0.579]) box(c, 0, h, 0.505, w + 0.11, 0.05, 0.049)
@@ -161,6 +162,8 @@ function shutter(m, c, size, boarded) {
     m.box(c, 0, ((k + 0.5) / slats - 0.5) * (height - 0.1), 0, w - 0.08, 0.07, 0.014, 0, 0.6)
 }
 export function windowTrim(m, h, w, y, size, at = '', joined = []) {
+  // Large panes stay bare.
+  if (h.window > 9) return
   const on = (kind) => h[kind] >= 0 && !h.off?.includes(kind + ':' + at)
   // Shutters belong to the shape of the window.
   if ([0, 5, 6].includes(h.window)) {

@@ -26,7 +26,7 @@ function validHouse(h) {
       (k) =>
         Number.isInteger(h[k]) &&
         h[k] >= 0 &&
-        (h[k] < (k === 'door' ? 8 : 9) || (k === 'door' && h[k] === 10)) &&
+        (h[k] < ({ door: 8, window: 11 }[k] ?? 9) || (k === 'door' && h[k] === 10)) &&
         color(h.tint[k]),
     ) &&
     ['paper', 'floor', 'ceiling', 'facade', 'upperFacade'].every(

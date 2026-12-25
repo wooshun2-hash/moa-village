@@ -659,14 +659,9 @@ export function world(canvas) {
       const level = hideRoof && house?.plans ? state.level : 0
       const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? facing(state) : 0
-      // Close to a front door the rooms are drawn too, for when it opens.
+      // From near by the rooms show through the windows, and through the door when it opens.
       const peek =
-        walk &&
-        !simple &&
-        !state.aerial &&
-        inside === null &&
-        !!house &&
-        toDoor(house, pos.x - x, pos.z - z) < (node.peek ? 7 : 4)
+        !simple && !state.aerial && inside === null && !!house && !hideRoof && (walk || i === mine)
       if (
         node.house === house &&
         node.gift === gift &&
@@ -706,6 +701,7 @@ export function world(canvas) {
       if (old && !turned) dispose(old)
       const m = new Model()
       m.simple = simple
+      m.rooms = peek || hideRoof
       node.simple = simple
       node.interior = inside === i
       node.quadrant = quadrant
@@ -1053,7 +1049,11 @@ export function world(canvas) {
     }
   }
   // Follow the hand exactly, but travel smoothly whenever the view jumps.
-  function travel(goal) {
+  function travel(goal, steady) {
+    if (steady) {
+      glide = null
+      return (shown = goal)
+    }
     const now = performance.now()
     const far =
       shown &&
@@ -1220,25 +1220,28 @@ export function world(canvas) {
         offset = ((innerHeight / 2 - (over + floor) / 2) / innerHeight) * height
         slide = ((innerWidth / 2 - (left + right) / 2) / innerHeight) * height
       }
-      const v = travel({
-        x: f.x + (near?.x ?? 0),
-        y: near
-          ? near.y
-          : state.showcase
-            ? 3.52
-            : cut
-              ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
-              : tall
-                ? 3.6
-                : 2.2,
-        z: near ? f.z + near.z : f.z + 0.42,
-        polar,
-        yaw,
-        radius: state.aerial ? 135 : 39,
-        height,
-        offset,
-        slide,
-      })
+      const v = travel(
+        {
+          x: f.x + (near?.x ?? 0),
+          y: near
+            ? near.y
+            : state.showcase
+              ? 3.52
+              : cut
+                ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
+                : tall
+                  ? 3.6
+                  : 2.2,
+          z: near ? f.z + near.z : f.z + 0.42,
+          polar,
+          yaw,
+          radius: state.aerial ? 135 : 39,
+          height,
+          offset,
+          slide,
+        },
+        state.aerial && state.steady,
+      )
       Object.assign(camera, {
         top: v.height / 2 - v.offset,
         bottom: -v.height / 2 - v.offset,
@@ -1308,14 +1311,16 @@ export function world(canvas) {
     dirty = true
   }
   let hitAt = null
-  function pickObject(x, y, id) {
+  // With `walls` only the house itself counts, also behind a tree or a pond.
+  function pickObject(x, y, id, walls = false) {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     const hits = ray.intersectObject(nodes.get(id).building)
     for (const hit of hits) {
       // Soft shadows on the ground are not things.
-      if (!hit.object.castShadow) continue
+      if (hit.object.userData.soft) continue
       const index = hit.object.userData.picks[hit.instanceId]
+      if (walls && typeof index === 'number') continue
       if (index === undefined) break
       const { x, z } = plots[id]
       hitAt = { x: hit.point.x - x, y: hit.point.y, z: hit.point.z - z }

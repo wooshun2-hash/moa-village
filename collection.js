@@ -88,6 +88,8 @@ const shelves = [
     '평상|툇마루|장독대|가마솥 아궁이|기와 담장|솟을대문|한옥 정자|솟대|소반|방석|이불과 요|반닫이|사방탁자|한국화 병풍|달항아리|한지 스탠드',
   ],
   ['한옥 짓기', -1, '툇마루 한옥 벽|한옥 여닫이문|창호지 창'],
+  // Glass in a thin frame, with nothing across it.
+  ['큰 창', -1, '심플 네모 창|긴 통창|넓은 통창|큰 네모 창|가로로 긴 창'],
 ]
 export const fittings = ['porch', 'awning', 'ledge', 'lantern']
 export const shelfNames = shelves.map(([name]) => name)
@@ -103,6 +105,7 @@ export const additions = shelves.flatMap(([shelf, room, names], group) =>
             15: 'ceiling',
             16: i < 2 ? 'door' : 'roof',
             18: ['wall', 'door', 'window'][i],
+            19: 'window',
           }[group] ?? 'extra')
     return {
       name,
@@ -116,7 +119,7 @@ export const additions = shelves.flatMap(([shelf, room, names], group) =>
       id: type + (group * 16 + i),
       style: -1,
       // The number the house keeps for it.
-      n: { 16: [8, 9, 8], 18: [8, 10, 8] }[group]?.[i] ?? i,
+      n: { 16: [8, 9, 8], 18: [8, 10, 8], 19: [9, 10, 11, 12, 13] }[group]?.[i] ?? i,
     }
   }),
 )

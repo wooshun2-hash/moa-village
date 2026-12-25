@@ -1,6 +1,6 @@
 import { surface } from './surfaces.js'
 import * as T from 'three'
-import { foliage, glazing, grove, lampGlass, painted, pond, pool } from './look.js'
+import { clearGlazing, foliage, glazing, grove, lampGlass, painted, pond, pool } from './look.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const geometries = {
@@ -18,6 +18,7 @@ Object.assign(geometries, foliage, {
   glass: geometries.box,
   pane: new T.CylinderGeometry(0.5, 0.5, 1, 32).rotateX(Math.PI / 2),
   lamp: geometries.round,
+  clearGlass: geometries.box,
   water: geometries.disk,
   pool: geometries.box,
 })
@@ -25,6 +26,8 @@ const material = painted(new T.MeshStandardMaterial({ roughness: 1, flatShading:
 const special = {
   glass: glazing,
   pane: glazing,
+  clearGlass: clearGlazing,
+  clearPane: clearGlazing,
   lamp: lampGlass,
   water: pond,
   pool,
@@ -41,6 +44,7 @@ gradient.addColorStop(0.55, '#44332658')
 gradient.addColorStop(1, '#42362400')
 ctx.fillStyle = gradient
 ctx.fillRect(0, 0, 64, 64)
+geometries.clearPane = geometries.pane
 geometries.shade = new T.PlaneGeometry().rotateX(-Math.PI / 2)
 const shade = new T.MeshBasicMaterial({
   map: new T.CanvasTexture(shadeCanvas),
@@ -87,6 +91,9 @@ export class Model {
     this.pick = pick
   }
   shape(type, color, x, y, z, w, h, d, rz = 0, rx = 0, ry = 0) {
+    // `rooms` tells that there is something to see behind the windows.
+    if (this.rooms && type === 'glass') type = 'clearGlass'
+    if (this.rooms && type === 'pane') type = 'clearPane'
     if (this.simple && type === 'soft') type = 'ball'
     if (this.simple && type === 'crown') type = 'grove'
     const local = new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz, 'YXZ'))
@@ -204,7 +211,8 @@ export class Model {
         m.setMatrixAt(i, matrix)
         m.setColorAt(i, color)
       })
-      m.castShadow = m.receiveShadow = type !== 'shade'
+      m.castShadow = m.receiveShadow = type !== 'shade' && !type.startsWith('clear')
+      m.userData.soft = type === 'shade'
       g.add(m)
     }
     return g
@@ -217,12 +225,23 @@ export function dispose(g) {
     if (o.userData.own) o.geometry.dispose()
   })
 }
-export function flowers(m, x, y, z, count = 8, color = 0xff837c, size = 0.25) {
+// `wide` and `deep` tell how far from the middle they may stand, so that none hangs beside its pot.
+export function flowers(
+  m,
+  x,
+  y,
+  z,
+  count = 8,
+  color = 0xff837c,
+  size = 0.25,
+  wide = 0.56,
+  deep = wide * 0.56,
+) {
   for (let i = 0; i < count; i++) {
     const a = i * 2.4,
-      r = Math.sqrt(m.rand()) * 0.56
-    const xx = x + r * Math.sin(a),
-      zz = z + r * Math.cos(a) * 0.56,
+      r = Math.sqrt(m.rand())
+    const xx = x + r * wide * Math.sin(a),
+      zz = z + r * deep * Math.cos(a),
       h = size * (0.65 + m.rand())
     m.box('#609442', xx, y + h / 2, zz, 0.04, h, 0.04)
     m.ball(i % 3 ? color : white, xx, y + h, zz, size * 0.8, size * 0.68, size * 0.84)

@@ -3058,3 +3058,32 @@ main.closed {
   border-radius: 50%;
   background: #fffc;
 }
+
+/* How a mouse moves the map. Fingers need no words for it. */
+.mapKeys {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .mapKeys {
+    position: fixed;
+    left: 22px;
+    bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .mapKeys b {
+    padding: 3px 9px;
+    border-radius: 9px;
+    background: var(--ink, #20463d);
+    color: #fff;
+    font-size: 13px;
+  }
+  .mapKeys b:not(:first-child) {
+    margin-left: 6px;
+  }
+}

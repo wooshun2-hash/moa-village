@@ -36,7 +36,7 @@ function validLooks({ looks, windows }) {
           l &&
           Number.isInteger(l.i) &&
           l.i >= 0 &&
-          l.i <= (windows.includes(Number(id)) ? 8 : 10) &&
+          l.i <= (windows.includes(Number(id)) ? 13 : 10) &&
           [l.c, l.bars, l.shutters].every(color) &&
           [undefined, true].includes(l.bare),
       ))
@@ -57,6 +57,24 @@ export function keepLooks(p) {
       ([id]) => p.doors.includes(Number(id)) || p.windows.includes(Number(id)),
     )
   return there.length ? { ...rest, looks: Object.fromEntries(there) } : rest
+}
+// Outer walls may each have a covering of their own, kept by the half metre: { [edge]: { i, c } }.
+function validSkins(skins) {
+  return (
+    skins == null ||
+    (typeof skins === 'object' &&
+      !Array.isArray(skins) &&
+      Object.keys(skins).length <= 280 &&
+      Object.entries(skins).every(
+        ([id, l]) =>
+          /^\d{1,4}$/.test(id) &&
+          l &&
+          Number.isInteger(l.i) &&
+          l.i >= 0 &&
+          l.i < 16 &&
+          (l.c == null || (typeof l.c === 'string' && /^#[a-f0-9]{6}$/i.test(l.c))),
+      ))
+  )
 }
 export function validPlans(plans) {
   return (
@@ -81,6 +99,7 @@ export function validPlans(plans) {
       }
       return (
         validLooks(p) &&
+        validSkins(p.skins) &&
         [...p.doors, ...p.windows].every((id) => walls.delete(id) && walls.delete(nextEdge(id)))
       )
     })
@@ -436,6 +455,9 @@ export function blocked(p, x, z) {
 }
 // Garage doors and wide glass ones only count as the way in when there is no other.
 export const wideDoors = [8, 9]
+// How many metres of wall one of these takes: the garage and glass doors, and the large windows.
+const widths = { doors: { 8: 3, 9: 3 }, windows: { 11: 3, 12: 2, 13: 3 } }
+export const widthOf = (kind, i) => widths[kind][i] ?? 1
 export const isWide = (p, id) => wideDoors.includes(p.looks?.[id]?.i)
 const entries = (p) =>
   layout(p)
@@ -551,6 +573,86 @@ export function stairOpening(cells, s) {
   return result
 }
 const unitsOf = (w) => Array.from({ length: w.len * 2 }, (_, j) => w.id + j * (w.v ? stride : 1))
+// The outer wall at a spot on the ground, and how far along it that is.
+function outerWall(p, x, z) {
+  let best = null,
+    least = 0.95
+  for (const w of layout(p).segments) {
+    if (!w.normal) continue
+    const along = (w.v ? z - w.z : x - w.x) + w.len / 2
+    const past = Math.max(0, -along, along - w.len)
+    // At a corner two walls are near. The one that ends before the spot is not meant.
+    const off = Math.abs(w.v ? x - w.x : z - w.z) + 4 * past
+    if (past > 0.2 || off >= least) continue
+    least = off
+    best = { w, along: Math.max(0, Math.min(w.len - 0.01, along)) }
+  }
+  return best
+}
+// The metre of outer wall there, as its half metres. A window or door is one piece.
+export function wallPiece(p, x, z) {
+  const at = outerWall(p, x, z)
+  if (!at) return null
+  const k = 2 * Math.floor(at.along)
+  return unitsOf(at.w).slice(k, k + 2)
+}
+// What is at a spot on an outer wall: a window or door that is there, or else the nearest places
+// for `count` of them side by side.
+export function hangAt(p, kind, x, z, count = 1) {
+  const at = outerWall(p, x, z)
+  if (!at) return null
+  const { v } = at.w,
+    here = coords(at.w.id),
+    spot = v ? z * 2 + 8 : x * 2 + 10
+  const start = (id) => (v ? coords(id).z : coords(id).x)
+  const onLine = (id) => {
+    const c = coords(id)
+    return c.v === v && (v ? c.x === here.x : c.z === here.z)
+  }
+  const there = ['doors', 'windows'].flatMap((k) => p[k].map((id) => ({ kind: k, id })))
+  const hit = there.find(({ id }) => onLine(id) && Math.abs(start(id) + 1 - spot) < 1)
+  const taken = new Set(there.map((o) => o.id))
+  let ids = null,
+    least = 2.4 + count
+  for (const all of wideSlots(p, kind, count)) {
+    if (!onLine(all[0]) || !all.every((id) => isOuter(p, id) && !taken.has(id))) continue
+    const off = Math.abs((start(all[0]) + start(all.at(-1))) / 2 + 1 - spot)
+    if (off >= least) continue
+    least = off
+    ids = all
+  }
+  return { hit, ids }
+}
+// Covers those half metres, or bares them again when `skin` is null.
+export function coverWall(p, ids, skin) {
+  const skins = { ...p.skins }
+  for (const id of ids)
+    if (skin) skins[id] = skin
+    else delete skins[id]
+  const { skins: _, ...rest } = p
+  return Object.keys(skins).length ? { ...rest, skins } : rest
+}
+// When a wall has moved its covering goes along, and what covered walls that are gone is forgotten.
+export function keepSkins(before, p) {
+  if (!p.skins) return p
+  const edges = new Set(p.edges)
+  if (Object.keys(p.skins).every((id) => edges.has(Number(id)))) return p
+  const old = new Set(before?.edges ?? p.edges),
+    gone = [...old].filter((id) => !edges.has(id)).map((id) => ({ id, ...coords(id) }))
+  const skins = Object.fromEntries(Object.entries(p.skins).filter(([id]) => edges.has(Number(id))))
+  for (const w of layout(p).segments)
+    if (w.normal)
+      for (const id of unitsOf(w)) {
+        if (old.has(id)) continue
+        const at = coords(id)
+        const from = gone
+          .filter((o) => o.v === at.v && (at.v ? o.z === at.z : o.x === at.x))
+          .sort((a, b) => Math.abs(a.x - at.x + a.z - at.z) - Math.abs(b.x - at.x + b.z - at.z))[0]
+        if (from && p.skins[from.id]) skins[id] = p.skins[from.id]
+      }
+  const { skins: _, ...rest } = p
+  return Object.keys(skins).length ? { ...rest, skins } : rest
+}
 // An empty upper floor starts as the outline of the floor below.
 export function withUpper(plans) {
   const [lower, upper] = plans
@@ -683,12 +785,13 @@ function tilesIn(a, b) {
       tiles.add(edge(x, z))
   return tiles
 }
-// Wide doors (shapes 8 and up) stand side by side as one. All the pieces of the one at `id`.
+// Wide doors and windows stand side by side as one. All the pieces of the one at `id`.
 export function mates(p, id) {
-  const shape = (at) => (p.doors.includes(at) ? (p.looks?.[at]?.i ?? 0) : 0)
+  const kind = p.doors.includes(id) ? 'doors' : 'windows'
+  const shape = (at) => (p[kind].includes(at) ? (p.looks?.[at]?.i ?? 0) : 0)
   const all = [id],
     pace = 2 * (nextEdge(id) - id)
-  if (!wideDoors.includes(shape(id))) return all
+  if (widthOf(kind, shape(id)) === 1) return all
   for (const step of [-pace, pace])
     for (let at = id + step; shape(at) === shape(id) && inLine(id, at); at += step) all.push(at)
   return all.sort((a, b) => a - b)

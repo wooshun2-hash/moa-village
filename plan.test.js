@@ -265,7 +265,7 @@ test('Looks sent to the server are checked', () => {
   const id = p.windows[0]
   const ok = (looks) => validPlans([{ ...p, looks }, up])
   assert(ok({ [id]: { i: 0 } }))
-  for (const bad of [[], 3, { x: { i: 0 } }, { [id]: null }, { [id]: { i: 9 } }, { [id]: { i: -1 } }])
+  for (const bad of [[], 3, { x: { i: 0 } }, { [id]: null }, { [id]: { i: 14 } }, { [id]: { i: -1 } }])
     assert(!ok(bad))
   assert(!ok({ [id]: { i: 0, c: 'red' } }))
   assert(!ok({ [id]: { i: 0, bare: 'yes' } }))

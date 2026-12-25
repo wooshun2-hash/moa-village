@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { convert, layout, opening, validPlans, wideDoors } from './plan.js'
 import { starter } from './catalog.js'
-import { decks, veranda, windowHole } from './walls.js'
+import { deck, decks, veranda, windowHole } from './walls.js'
 import { Room } from './room.js'
 
 function saves(house) {
@@ -47,12 +47,19 @@ test('Every door and window on the shelves can be saved', () => {
     pane = p.windows[0]
   for (const i of [0, 7, 10, ...wideDoors])
     assert.ok(validPlans([opening(p, door, 'doors', { i }), h.plans[1]]), 'door ' + i)
-  for (let i = 0; i <= 8; i++) assert.ok(validPlans([opening(p, pane, 'windows', { i }), h.plans[1]]))
+  for (let i = 0; i <= 13; i++) assert.ok(validPlans([opening(p, pane, 'windows', { i }), h.plans[1]]))
   assert.ok(saves({ ...h, door: 10, window: 8 }))
   assert.ok(!saves({ ...h, wall: 9 }))
   assert.ok(!saves({ ...h, door: 9 }))
+  assert.ok(saves({ ...h, window: 10 }))
+  assert.ok(!saves({ ...h, window: 11 }))
 })
 test('The paper window is as tall as the paper door', () => {
-  const { y, height } = windowHole(8)
-  assert.ok(Math.abs(y + height / 2 - 2.36) < 1e-9 && Math.abs(y - height / 2 - 0.36) < 1e-9)
+  for (const [raised, low] of [
+    [false, 0.36],
+    [true, deck.top],
+  ]) {
+    const { y, height } = windowHole(8, raised)
+    assert.ok(Math.abs(y + height / 2 - 2.36) < 1e-9 && Math.abs(y - height / 2 - low) < 1e-9)
+  }
 })

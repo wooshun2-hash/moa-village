@@ -1,4 +1,4 @@
-import { edge as cellAt, isWide, layout, lookOf, storey } from './plan.js'
+import { edge as cellAt, isWide, layout, lookOf, nextEdge, storey } from './plan.js'
 
 // The walls of one floor, drawn as whole stretches with holes left for the windows and doors,
 // so that nothing shows where one piece would meet the next and a pattern runs on unbroken.
@@ -6,16 +6,26 @@ const half = 0.0725
 const wood = '#975033'
 const { PI: pi } = Math
 export const patterned = [2, 5, 6, 7]
-// Where the hole for a window lies, above the floor of its storey.
-export const windowHole = (style) =>
-  style === 1
-    ? { y: 1.52, height: 2.22 }
-    : style === 7
-      ? { y: 1.6, height: 1, round: true }
-      : style === 8
-        ? { y: 1.36, height: 2 }
-        : { y: 1.6, height: 1.46 }
+// The boards of the veranda lie this high, and reach this far from the wall.
+export const deck = { top: 0.56, deep: 0.95 }
 const doorTop = 2.36
+// Where the hole for a window lies, above the ground of its storey. On the Korean wall those that
+// come down to the floor end at the boards of the veranda.
+const holes = {
+  1: [0.41, 2.63],
+  7: [1.1, 2.1],
+  8: [0.36, doorTop],
+  10: [0.2, 2.66],
+  11: [0.2, 2.66],
+  12: [0.72, 2.5],
+  13: [1.42, 2.3],
+}
+export function windowHole(style, raised = false) {
+  const [low, high] = holes[style] ?? [0.87, 2.33]
+  const from = raised ? Math.max(low, deck.top) : low
+  return { y: (from + high) / 2, height: high - from, ...(style === 7 && { round: true }) }
+}
+export const holeFor = (h, level, id) => windowHole(lookOf(h, level, id).window, h.wall === 8 && !level)
 
 // Pieces that follow each other in one line and face the same way.
 export function stretches(segments, isLow) {
@@ -51,7 +61,6 @@ export function stretches(segments, isLow) {
 
 // The veranda of the Korean wall: a deck along the side towards the street and along every side with
 // a door. It runs on before the doors, and stops only for a garage. How high and how deep it is:
-export const deck = { top: 0.36, deep: 0.85 }
 const verandas = new WeakMap()
 export function veranda(h) {
   if (h.wall !== 8 || !h.plans) return []
@@ -104,8 +113,18 @@ export function drawWalls(
         along = Math.floor(u * 2 + (v ? 8 : 10))
       return paper(v ? cellAt(across, along) : cellAt(along, across))
     }
+    // The covering given to this very half metre.
+    const own = (u) => {
+      const { skins } = h.plans[floor]
+      if (!skins) return
+      const p = pieces.find((s) => u <= s.to) ?? pieces.at(-1)
+      const n = Math.max(0, Math.min(p.len * 2 - 1, Math.floor((u - p.from) * 2)))
+      return skins[p.id + n * (nextEdge(p.id) - p.id)]
+    }
     const skin = (side, u) => {
       const outer = side === normal
+      const mine = outer && own(u)
+      if (mine) return ['facade', mine.i, mine.c]
       const key = floor === 1 && h.upperFacade != null ? 'upperFacade' : 'facade'
       if (outer && h[key] >= 0) return ['facade', h[key], h.tint[key]]
       if (!outer && papered) {
@@ -141,7 +160,7 @@ export function drawWalls(
       .filter((p) => p.type === 'door' || (p.type === 'window' && !low))
       .map((p) => {
         if (p.type === 'door') return { from: p.from, to: p.to, low: 0, high: low ? height : doorTop }
-        const { y, height: size, round } = windowHole(lookOf(h, floor, p.id).window)
+        const { y, height: size, round } = holeFor(h, floor, p.id)
         return { from: p.from, to: p.to, low: y - size / 2, high: y + size / 2, round }
       })
       // Windows side by side share one hole, so no wall shows between them.
@@ -157,7 +176,11 @@ export function drawWalls(
     // Paper may change where a room on either side ends.
     const changes = []
     for (let u = run.from + 0.5; u < run.to - 0.01; u += 0.5)
-      if ([1, -1].some((side) => paperAt(side, u - 0.1) !== paperAt(side, u + 0.1))) changes.push(u)
+      if (
+        [1, -1].some((side) => paperAt(side, u - 0.1) !== paperAt(side, u + 0.1)) ||
+        (normal && own(u - 0.1) !== own(u + 0.1))
+      )
+        changes.push(u)
     const us = cuts([from, to, ...changes, ...holes.flatMap((o) => [o.from, o.to])]),
       ys = cuts([0, height, ...holes.flatMap((o) => [o.low, o.high])])
     const holeAt = (a, c) => holes.find((o) => a >= o.from && a < o.to && c >= o.low && c < o.high)

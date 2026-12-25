@@ -1,4 +1,5 @@
 import { createBuilder, hints } from './builder.js'
+import { around, ground, nearest, tilt, twoFingers } from './mapview.js'
 import { createLobby } from './lobby.js'
 import { advance, bumps } from './walk.js'
 import { fit, furnitureSolids } from './solids.js'
@@ -29,7 +30,10 @@ import {
   roomsOf,
   farWalls,
   frontDoor,
-  wideDoors,
+  widthOf,
+  wallPiece,
+  coverWall,
+  keepSkins,
 } from './plan.js'
 import { hanger, isSmall } from './fit.js'
 import { demoHouses, modern, vacant } from './demo.js'
@@ -258,7 +262,7 @@ const noises = createSound(() => sound)
 game.setMood(mood)
 game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
-const builder = createBuilder({ game, s, own, change, render, toast, lookFor })
+const builder = createBuilder({ game, s, own, change, render, toast, lookFor, outside: () => hanging() })
 const klass = createLesson({ button, modal, safe, nameOf: (id) => names[id] ?? '친구' })
 const tag = document.createElement('div')
 tag.id = 'tag'
@@ -323,6 +327,10 @@ function update() {
   if (s.design) return builder.refresh()
   s.title = front
   spot()
+  if (hanging()) {
+    if (builder.tool !== hanging()) builder.use(hanging())
+    return builder.refresh()
+  }
   game.refresh(seen())
   const box =
     !front && fixture && !['roof', 'wall'].includes(fixture.kind) && game.extent(s.mine, fixture.pick)
@@ -341,6 +349,7 @@ function sync() {
 // Things left without a spot by a new wall go away only when `clear` is set.
 function change(made, clear = false) {
   const { house: h, lost } = fit.tidy(made, !clear)
+  if (h.plans) h.plans = h.plans.map((p, i) => keepSkins(own().plans?.[i], p))
   if (h.parts.length > 200 || h.walls.length > 50)
     return toast('가구와 소품은 200개, 칸막이는 50개까지 놓을 수 있어요')
   history.push(own())
@@ -492,7 +501,77 @@ function mapZoom() {
 }
 // The village is longer than it is wide, so on a wide screen the map lies on its side.
 const lying = () => innerWidth > innerHeight * 1.2
+const screenNow = () => ({ w: innerWidth, h: innerHeight })
+// Where the map is on its way to after a turn of the wheel or a press of a button.
+let flight = null
+// Moves the map with the ground at one spot of the screen kept under the hand.
+function steer(change, x = innerWidth / 2, y = innerHeight / 2, held) {
+  const { pos, yaw, pitch, zoom } = around(s, change, screenNow(), x, y, held)
+  Object.assign(s, { pos, yaw, pitch, zoom, steady: true, fullMap: false })
+}
+// More of the houses is drawn when they are near, but not anew at every move.
+let mapped = null
+function remap(now = false) {
+  const far = s.zoom < 0.55
+  const moved = !mapped || Math.hypot(mapped.x - s.pos.x, mapped.z - s.pos.z)
+  if (!now && mapped && mapped.far === far && moved < 9) return game.draw(seen())
+  if (now && mapped && mapped.far === far && moved < 0.1) return
+  mapped = { ...s.pos, far }
+  update()
+}
+function fly(change, x, y) {
+  const { zoom = s.zoom, yaw = s.yaw } = { ...flight, ...change }
+  flight = { zoom: Math.min(nearest, Math.max(mapZoom(), zoom)), yaw, x, y }
+}
+function spreadMap() {
+  const at = [...fingers.values()]
+  const move = twoFingers(pinch.at, at)
+  pinch.at = at.map((p) => ({ ...p }))
+  const flat = Math.abs(move.scale - 1) < 0.03 && Math.abs(move.turn) < 0.03
+  const zoom = Math.min(nearest, Math.max(mapZoom(), s.zoom * move.scale))
+  const pitch = s.pitch + (move.together && flat ? move.up * 0.006 : 0)
+  steer({ zoom, pitch, yaw: s.yaw + move.turn }, move.x, move.y)
+}
+// One moment of the flight, and of the keys that move the map.
+function hover(dt) {
+  let busy = false
+  if (pinch?.at) {
+    spreadMap()
+    busy = true
+  }
+  if (flight) {
+    const k = 1 - Math.exp(-13 * dt)
+    const zoom = s.zoom * (flight.zoom / s.zoom) ** k,
+      yaw = s.yaw + (flight.yaw - s.yaw) * k
+    steer({ zoom, yaw }, flight.x, flight.y)
+    if (Math.abs(flight.zoom / s.zoom - 1) < 0.003 && Math.abs(flight.yaw - s.yaw) < 0.002) flight = null
+    busy = true
+  }
+  const has = (...keys) => Number(keys.some((k) => activeKeys.has(k)))
+  const right = has('d', 'arrowright') - has('a', 'arrowleft'),
+    ahead = has('w', 'arrowup') - has('s', 'arrowdown'),
+    turn = has('q') - has('e'),
+    lean = has('r') - has('f'),
+    closer = has('+', '=') - has('-')
+  if (right || ahead || turn || lean || closer) {
+    flight = null
+    const way = (22 * dt) / Math.sqrt(s.zoom)
+    s.pos = {
+      x: s.pos.x + (Math.cos(s.yaw) * right - Math.sin(s.yaw) * ahead) * way,
+      z: s.pos.z - (Math.sin(s.yaw) * right + Math.cos(s.yaw) * ahead) * way,
+    }
+    steer({
+      yaw: s.yaw + turn * 1.5 * dt,
+      pitch: s.pitch + lean * 0.8 * dt,
+      zoom: Math.min(nearest, Math.max(mapZoom(), s.zoom * Math.exp(closer * 1.3 * dt))),
+    })
+    busy = true
+  }
+  if (busy) remap(!flight && !pinch && !activeKeys.size)
+}
 function overview(full = false) {
+  flight = mapped = null
+  s.steady = false
   s.showcase = false
   reset()
   s.walk = true
@@ -613,7 +692,7 @@ function catalogue() {
       (a) => sections[tab][shelf[tab] ?? 0][1](a) && (style < 0 || a.room < 0 || a.style === style),
     )
     // The Korean wall, door and window come first, not behind all the plain ones.
-    .sort((a, b) => (b.group === 18) - (a.group === 18))
+    .sort((a, b) => [18, 19].indexOf(b.group) - [18, 19].indexOf(a.group))
   if (style >= 0) return all
   // One of each kind. Its other shapes are found once it stands there. Trees differ by name.
   const names = new Set()
@@ -642,7 +721,16 @@ function leaveDesign() {
   builder.paint()
 }
 // Windows and doors: the one picked, or else the next one to be hung.
-const holes = () => (s.design && !query && { 창문: 'windows', 문: 'doors' }[here()]) || null
+const hung = { 창문: 'windows', 문: 'doors' }
+// They are hung on the walls as seen from outside. On the plan it can be done too.
+const hanging = () =>
+  (!front &&
+    !(s.design || s.walk || s.cut || s.aerial || s.showcase || query || variant || tool) &&
+    !!own() &&
+    !isLot(own()) &&
+    hung[here()]) ||
+  null
+const holes = () => (s.design && !query && hung[here()]) || hanging()
 const commonLook = (kind, h = own()) =>
   kind === 'windows'
     ? { i: h.window, c: h.tint.window, bars: h.tint.bars, shutters: h.tint.shutters, bare: h.bare }
@@ -661,7 +749,7 @@ function lookNow() {
   const kind = holes(),
     picked = pickedHole()
   if (!picked) return brush[kind] ?? commonLook(kind)
-  return commonLook(kind, lookOf({ ...own(), plans: builder.plans }, s.level, picked.id))
+  return commonLook(kind, lookOf({ ...own(), plans: builder.plans }, builder.level, picked.id))
 }
 function setLook(patch) {
   const kind = holes(),
@@ -670,6 +758,24 @@ function setLook(patch) {
     )
   brush[kind] = look
   if (pickedHole()) builder.restyle(lookFor(kind))
+  // Without one in hand, a colour or the bars change on all of them. A shape is for the next one.
+  else if (!('i' in patch)) return changeAll(patch)
+  render()
+}
+function changeAll(patch) {
+  const kind = holes(),
+    h = asPlan(own()),
+    held = brush[kind]
+  if (kind === 'windows') {
+    const { c, ...rest } = patch
+    if ('bare' in patch) h.bare = patch.bare
+    if ('c' in patch) h.tint.window = c
+    for (const key of ['bars', 'shutters']) if (key in rest) h.tint[key] = rest[key]
+  } else h.tint.door = patch.c
+  for (const p of h.plans)
+    for (const id of p[kind]) if (p.looks?.[id]) p.looks[id] = { ...p.looks[id], ...patch }
+  change(h)
+  brush[kind] = held
   render()
 }
 // All windows, or all doors, become like the one in hand.
@@ -688,7 +794,7 @@ function matchLooks() {
     if (p.looks)
       p.looks = Object.fromEntries(
         Object.entries(p.looks).filter(
-          ([id, l]) => !p[kind].includes(Number(id)) || (kind === 'doors' && wideDoors.includes(l.i)),
+          ([id, l]) => !p[kind].includes(Number(id)) || widthOf(kind, l.i) > 1,
         ),
       )
   delete brush[kind]
@@ -707,6 +813,8 @@ function lotDock() {
         '</section>'
 }
 // Floors and wallpaper go on the whole house or on one room at a time. The last way chosen stays.
+// Outer walls are covered all at once, by the floor, or metre by metre.
+let piecewise = false
 let roomwise = false,
   lastRoom = null
 const manyRooms = () => !!own().plans && roomsOf(own().plans[s.level]).length > 1
@@ -1023,7 +1131,7 @@ const swatches = (now) =>
 function tintParts(look) {
   if (holes() !== 'windows') return []
   const parts = [['c', '창틀']]
-  if (!look.bare) parts.push(['bars', '창살'])
+  if (!look.bare && look.i < 9) parts.push(['bars', '창살'])
   if ([0, 5, 6].includes(look.i)) parts.push(['shutters', '덧창'])
   return parts
 }
@@ -1050,12 +1158,14 @@ function paints() {
       parts = tintParts(look),
       part = tintNow(look)
     return box(
-      pickedHole() ? '이 ' + (kind === 'doors' ? '문' : '창문') : '',
+      (pickedHole() ? '이 ' : '모든 ') + (kind === 'doors' ? '문' : '창문'),
       (parts.length > 1
         ? toggles(parts.map(([key, label]) => ['tint:' + key, label, key === part]))
         : '') +
-        (kind === 'windows' ? button('panes', Grid2X2, look.bare ? '창살 넣기' : '창살 빼기') : '') +
-        (!(kind === 'doors' && wideDoors.includes(look.i))
+        (kind === 'windows' && look.i < 9
+          ? button('panes', Grid2X2, look.bare ? '창살 넣기' : '창살 빼기')
+          : '') +
+        (widthOf(kind, look.i) === 1
           ? button('match', Copy, '모두 똑같이', '모두 이 모양으로 바꾸기')
           : ''),
       look[part],
@@ -1073,14 +1183,18 @@ function paints() {
     )
   return box(
     '',
-    item.type === 'facade' && twoFloors
-      ? toggles(
-          [undefined, 0, 1].map((i) => [
-            'clad:' + (i ?? 'all'),
-            ['집 전체', '1층만', '2층만'][i === undefined ? 0 : i + 1],
-            selection?.area === i,
-          ]),
-        )
+    item.type === 'facade'
+      ? toggles([
+          ['clad:all', '집 전체', selection?.area === undefined],
+          ...(twoFloors
+            ? [
+                ['clad:0', '1층만', selection?.area === 0],
+                ['clad:1', '2층만', selection?.area === 1],
+              ]
+            : []),
+          ['clad:each', '한 칸씩', selection?.area === 'each' && !selection.wipe],
+          ...(selection?.area === 'each' ? [['clad:none', '칠 지우기', !!selection.wipe]] : []),
+        ])
       : lining.includes(item.type) && manyRooms()
         ? toggles([
             ['span:all', '집 전체', selection ? selection.room == null : !byRoom(item.type)],
@@ -1101,10 +1215,10 @@ const hintBar = (text, extra = '') =>
 function actions() {
   if (guide !== null && s.design) return ''
   if (erasing()) return hintBar(hints.erase, button('erase', Check, '그만', '그만 지우기', 'primary'))
-  if (s.design) {
-    if (isLot(own()) || (s.level && !upperFloor())) return ''
+  if (s.design || (hanging() && !fixture)) {
+    if (s.design && (isLot(own()) || (s.level && !upperFloor()))) return ''
     const { picked } = builder
-    if (!picked) return hintBar(hints[builder.tool])
+    if (!picked) return hintBar(hints[hanging() ? hanging() + 'Out' : builder.tool])
     return (
       '<div class="actionBar float"><b class="what">' +
       partNames[picked.kind] +
@@ -1131,6 +1245,11 @@ function actions() {
       manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '',
     )
   if (roomwise && selection?.room != null && !s.gaze) return hintBar('바꾸고 싶은 방을 누르세요')
+  if (selection?.area === 'each')
+    return hintBar(
+      selection.wipe ? '되돌릴 벽을 누르거나 쭉 끌어요' : '바꿀 벽을 누르거나 쭉 끌어요',
+      button('cancel', Check, '그만', '그만 칠하기', 'primary'),
+    )
   return todo()
 }
 // What a house still lacks, one thing at a time.
@@ -1141,7 +1260,7 @@ const tasks = [
     '창문',
     (h) => h.plans.some((p) => p.looks) || h.plans.flatMap((p) => p.windows).length > 4,
   ],
-  ['외벽 꾸미기', '외벽', (h) => h.facade >= 0 || h.wall > 0],
+  ['외벽 꾸미기', '외벽', (h) => h.facade >= 0 || h.wall > 0 || h.plans.some((p) => p.skins)],
   ['바닥 깔기', '바닥', (h) => h.floor >= 0 || h.rooms?.some((r) => r.type === 'floor')],
   ['벽지 바르기', '벽지', (h) => h.paper >= 0 || h.rooms?.some((r) => r.type === 'paper')],
   ['가구 5개 놓기', '소파·의자', (h) => h.parts.filter((p) => lookup[p.id].room !== 5).length > 4],
@@ -1273,7 +1392,7 @@ function markup() {
       button('map', MapIcon, '마을 지도') +
       button('fit', Scan, '전체 보기') +
       (teacher ? '' : button('visit', House, '내 집으로', '내 집으로', 'primary')) +
-      '</div>'
+      '</div><div class="mapKeys float"><b>끌기</b>이동<b>오른쪽 끌기</b>돌리기<b>휠</b>확대<b>Q E</b>회전</div>'
     : s.showcase
       ? '<div class="walkbar float">' +
         button('map', MapIcon, '마을 지도') +
@@ -1480,12 +1599,14 @@ const hand = document.createElement('div')
 hand.id = 'hand'
 hand.innerHTML = svg(Pointer)
 document.body.append(hand)
-addEventListener('pointerdown', () => (calm = performance.now() + 2500), true)
+// It rests while the mouse is moving too: both would draw on the same spot in turn.
+for (const event of ['pointerdown', 'pointermove'])
+  addEventListener(event, () => (calm = performance.now() + 2500), true)
 // A hand that shows the move, until the child starts to do it.
 function point(now) {
   const on = (guide === 0 || guide === 1) && s.design && !builder.busy && !dialog.open && now > calm
   hand.className = on ? 'show' : ''
-  if (!on) return
+  if (!on) return builder.demonstrate(null)
   const t = (now % 2600) / 2600
   const k = Math.min(1, Math.max(0, (t - 0.12) / 0.6)),
     ease = k * k * (3 - 2 * k)
@@ -1592,6 +1713,15 @@ function draft() {
     if (item.type === 'wall' && nth(item) === 8) h = asPlan(h)
     const { area } = selection
     const key = item.type === 'facade' && area === 1 ? 'upperFacade' : item.type
+    // The outside of one wall after the other is painted by hand.
+    if (area === 'each') return h
+    const same = h[key] === nth(item) && (h.tint[key] ?? null) === (c ?? null) && !selection.whole
+    if (['facade', 'wall'].includes(item.type) && !same && h.plans)
+      h.plans = h.plans.map((p, i) => {
+        if (area !== undefined && area !== i) return p
+        const { skins: _, ...rest } = p
+        return rest
+      })
     if (item.type === 'facade' && area === 0) {
       h.upperFacade ??= h.facade ?? -1
       h.tint.upperFacade ??= h.tint.facade
@@ -1697,7 +1827,7 @@ function choose(item, index) {
   if (item.type === 'window' || item.type === 'door') {
     // Shown on the plan, where it is hung by hand.
     const name = item.type === 'window' ? '창문' : '문'
-    if (!s.design || here() !== name || query) openShelf(name)
+    if (!holes() || here() !== name || query) openShelf(name)
     return setLook({ i: nth(item) })
   }
   if (!variant) reset()
@@ -1711,6 +1841,10 @@ function choose(item, index) {
   leaveDesign()
   s.cut = lining.includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
+  if (item.type === 'facade' && piecewise) {
+    selection = { item, area: 'each', c: null }
+    return render()
+  }
   if (item.room < 0) {
     // Pressing what is there already is for its colours, so the rest stays as it is.
     const kept = installed(item)
@@ -1772,10 +1906,10 @@ function middleOf(plan, at) {
   return best
 }
 // What is on a shelf belongs indoors, outdoors, in both, or on the plan. The view goes along.
-function lookWhere() {
+function lookWhere(plan = false) {
   const name = here(),
     use = !query && buildingWith[name]
-  if (use) {
+  if (use && (plan || !hung[name] || isLot(own()))) {
     enterDesign()
     builder.use(isLot(own()) ? 'room' : use)
     if (use === 'stair') s.level = 0
@@ -1812,12 +1946,15 @@ function historyStep(from, to) {
   if (!from.length) return
   to.push(own())
   s.houses[s.mine] = from.pop()
+  // Whoever paints the walls by hand goes on doing so.
+  const held = selection?.area === 'each' ? selection : null
   if (!own().plans) s.level = 0
   if (s.design && isLot(own())) {
     s.level = 0
     builder.use('room')
   }
   reset()
+  selection = held
   sync()
   render()
 }
@@ -2190,7 +2327,7 @@ function action(id, arg) {
       if (s.walk) return goToFloor(s.inside, n)
       reset()
       // Back from outside, the shelf in view may be one for the plan.
-      if (!s.design) lookWhere()
+      if (!s.design) lookWhere(true)
       builder.clear()
       s.cut = true
       s.level = n
@@ -2214,7 +2351,7 @@ function action(id, arg) {
       break
     }
     case 'use':
-      if (!s.design) lookWhere()
+      if (!s.design) lookWhere(true)
       builder.use(arg)
       if (arg === 'stair') s.level = 0
       render()
@@ -2263,7 +2400,7 @@ function action(id, arg) {
     case 'erase': {
       const done = erasing()
       reset()
-      if (done) lookWhere()
+      if (done) lookWhere(s.design)
       else if (s.cut || s.design) {
         enterDesign()
         builder.use('erase')
@@ -2273,18 +2410,21 @@ function action(id, arg) {
     }
     case 'in':
     case 'out': {
-      s.fullMap = false
+      if (s.aerial) {
+        fly({ zoom: (flight?.zoom ?? s.zoom) * (id === 'in' ? 1.35 : 1 / 1.35) })
+        break
+      }
       const lens = s.gaze ?? s
-      lens.zoom = Math.min(
-        2.3,
-        Math.max(s.aerial ? mapZoom() : 0.68, lens.zoom * (id === 'in' ? 1.16 : 1 / 1.16)),
-      )
-      if (s.aerial) update()
-      else game.draw(seen())
+      lens.zoom = Math.min(2.3, Math.max(0.68, lens.zoom * (id === 'in' ? 1.16 : 1 / 1.16)))
+      game.draw(seen())
       break
     }
     case 'ccw':
     case 'cw':
+      if (s.aerial) {
+        fly({ yaw: (flight?.yaw ?? s.yaw) + ((id === 'ccw' ? 1 : -1) * Math.PI) / 8 })
+        break
+      }
       ;(s.gaze ?? s).yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
       game.draw(seen())
       break
@@ -2378,6 +2518,7 @@ function action(id, arg) {
       }
       if (!selection) choose(current())
       selection.c = selection.c === colors[n] ? null : colors[n]
+      selection.wipe = false
       selection.item.room < 0 ? install() : putDown()
       break
     case 'turn':
@@ -2408,7 +2549,16 @@ function action(id, arg) {
       break
     case 'clad':
       if (!selection) choose(current())
-      selection.area = arg === 'all' ? undefined : n
+      piecewise = arg === 'each' || arg === 'none'
+      if (piecewise) {
+        // What went on the whole house just now was not meant that way.
+        const { item, base, fresh, kept, c } = selection
+        if (fresh && base && !kept) change(base)
+        selection = { item, area: 'each', c, wipe: arg === 'none' && !selection?.wipe }
+        render()
+        break
+      }
+      selection = { ...selection, area: arg === 'all' ? undefined : n, whole: true, wipe: false }
       install()
       break
     case 'bare':
@@ -2439,9 +2589,9 @@ function action(id, arg) {
     case 'reshape': {
       const { kind, level, id } = fixture
       openShelf(homeOf[kind])
-      if (s.design) {
-        s.level = level || 0
-        if (id !== null || kind === 'stair') builder.pick({ kind, id })
+      if (s.design || hanging()) {
+        if (s.design) s.level = level || 0
+        if (id !== null || kind === 'stair') builder.pick({ kind, id }, level || 0)
         render()
       }
       break
@@ -2557,6 +2707,13 @@ function tap(e) {
     if (p) walkingTo = p
     return
   }
+  if (hanging()) {
+    // Beside the walls: a thing in the garden is taken up, anything else lets go of the window.
+    const hit = game.pickObject(e.clientX, e.clientY, s.mine)
+    if (typeof hit === 'number') return choose(lookup[own().parts[hit].id], hit)
+    builder.clear()
+    return render()
+  }
   const { x, z } = localPoint(e)
   if (tool === 'erase') {
     const h = structuredClone(own())
@@ -2631,8 +2788,43 @@ function thingAt(e) {
   const hit = game.pickObject(e.clientX, e.clientY, s.mine)
   return typeof hit === 'number' ? hit : null
 }
+// Covers the outer wall under the hand. A stroke is one change, so one undo takes it back.
+function cover(e, stroke) {
+  const hit = game.pickObject(e.clientX, e.clientY, s.mine, true)
+  if (typeof hit !== 'string' || hit === 'roof' || hit === 'deck') return false
+  const { x, y, z } = game.hitAt
+  const level = y > storey + 0.1 && upperFloor() ? 1 : 0
+  const ids = wallPiece(stroke.h.plans[level], x, z)
+  if (!ids) return false
+  const { item, c, wipe } = selection
+  const skin = wipe ? null : { i: nth(item), ...(c && { c }) }
+  const now = stroke.h.plans[level].skins ?? {}
+  if (ids.every((id) => JSON.stringify(now[id] ?? null) === JSON.stringify(skin))) return true
+  const plans = [...stroke.h.plans]
+  plans[level] = coverWall(plans[level], ids, skin)
+  stroke.h = { ...stroke.h, plans }
+  stroke.changed = true
+  s.preview = stroke.h
+  update()
+  return true
+}
+// A door pressed among the windows brings the shelf of doors, and the other way round.
+function followPicked() {
+  const { picked, level } = builder
+  if (!hanging() || !picked || picked.kind === hanging()) return
+  const [to, i] = shelfAt(homeOf[picked.kind])
+  tab = to
+  shelf[to] = i
+  builder.use(picked.kind)
+  builder.pick(picked, level)
+  render()
+}
 // A thing being dragged goes back to where it was.
 function letGo() {
+  if (drag?.stroke) {
+    s.preview = null
+    update()
+  }
   if (!drag?.item || !drag.moved) return
   s.preview = null
   const { x, z, r } = own().parts[selection.index]
@@ -2648,7 +2840,10 @@ const spread = () => {
 }
 function lift(e) {
   fingers.delete(e.pointerId)
-  if (fingers.size < 2) pinch = null
+  if (pinch && fingers.size < 2) {
+    pinch = null
+    if (s.aerial) remap(true)
+  }
 }
 canvas.onpointerdown = (e) => {
   if (looking()) return
@@ -2660,39 +2855,57 @@ canvas.onpointerdown = (e) => {
       if (drag?.building) builder.cancel()
       letGo()
       drag = null
-      pinch = { from: spread(), zoom: (s.gaze ?? s).zoom }
+      flight = null
+      pinch = { from: spread(), zoom: (s.gaze ?? s).zoom, at: [...fingers.values()] }
       canvas.setPointerCapture(e.pointerId)
       return
     }
   }
-  if (!e.isPrimary || e.button !== 0) return
+  if (!e.isPrimary || drag) return
+  // The other buttons of the mouse turn and tilt the view, whatever is in hand.
+  if (e.button !== 0) {
+    if (front || s.design) return
+    flight = null
+    canvas.setPointerCapture(e.pointerId)
+    const { pitch, yaw } = s.gaze ?? s
+    drag = { x: e.clientX, y: e.clientY, pitch, yaw, thing: null, turning: true, moved: true }
+    return
+  }
+  flight = null
   canvas.setPointerCapture(e.pointerId)
   drag = {
-    anchor: s.aerial ? game.point(e.clientX, e.clientY, 0) : null,
+    anchor: s.aerial ? ground(s, screenNow(), e.clientX, e.clientY) : null,
     x: e.clientX,
     y: e.clientY,
     thing: thingAt(e),
-    building: s.design && builder.start(e),
+    building: (s.design || !!hanging()) && builder.start(e),
     item: grab(e),
     pitch: (s.gaze ?? s).pitch,
     yaw: (s.gaze ?? s).yaw,
     moved: false,
   }
   walkingTo = null
+  if (selection?.area === 'each' && !s.cut && !s.walk) {
+    const stroke = { h: asPlan(own()), x: e.clientX, y: e.clientY }
+    if (cover(e, stroke)) drag.stroke = stroke
+  }
 }
 canvas.onpointermove = (e) => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (pinch) {
-    s.fullMap = false
-    const least = s.aerial ? mapZoom() : 0.68
-    ;(s.gaze ?? s).zoom = Math.min(2.3, Math.max(least, (pinch.zoom * spread()) / pinch.from))
-    if (s.aerial) update()
-    else game.draw(seen())
+    // On the map both fingers are looked at together, once for every picture.
+    if (s.aerial) return
+    const at = [...fingers.values()]
+    ;(s.gaze ?? s).zoom = Math.min(2.3, Math.max(0.68, (pinch.zoom * spread()) / pinch.from))
+    // Two fingers turn the house as well.
+    if (!s.walk && !s.design && !s.gaze) s.yaw += twoFingers(pinch.at, at).turn
+    pinch.at = at
+    game.draw(seen())
     return
   }
   if (!e.isPrimary) return
   if (!drag) {
-    if (s.design && e.pointerType !== 'touch') builder.hover(e)
+    if ((s.design || hanging()) && e.pointerType !== 'touch') builder.hover(e)
     return
   }
   const dx = e.clientX - drag.x,
@@ -2700,6 +2913,21 @@ canvas.onpointermove = (e) => {
   if (Math.abs(dx) + Math.abs(dy) < 5 && !drag.moved) return
   drag.moved = true
   if (drag.building) return builder.move(e)
+  if (drag.stroke) {
+    // A quick hand leaves gaps between two events.
+    const { stroke } = drag
+    const n = Math.min(8, Math.ceil(Math.hypot(e.clientX - stroke.x, e.clientY - stroke.y) / 14))
+    for (let k = 1; k <= n; k++)
+      cover(
+        {
+          clientX: stroke.x + ((e.clientX - stroke.x) * k) / n,
+          clientY: stroke.y + ((e.clientY - stroke.y) * k) / n,
+        },
+        stroke,
+      )
+    Object.assign(stroke, { x: e.clientX, y: e.clientY })
+    return
+  }
   if (drag.item) {
     const at = localPoint(e)
     if (!at) return
@@ -2712,15 +2940,14 @@ canvas.onpointermove = (e) => {
     }
     return
   }
-  if (s.aerial && drag.anchor) {
-    const cursor = game.point(e.clientX, e.clientY, 0)
-    if (!cursor) return
-    s.pos = {
-      x: Math.max(-42, Math.min(42, s.pos.x + drag.anchor.x - cursor.x)),
-      z: Math.max(-3, Math.min(101, s.pos.z + drag.anchor.z - cursor.z)),
-    }
-    game.draw(seen())
-    return
+  if (s.aerial) {
+    if (drag.turning)
+      steer({
+        yaw: drag.yaw - dx * 0.006,
+        pitch: Math.min(tilt[1], Math.max(tilt[0], drag.pitch + dy * 0.005)),
+      })
+    else steer({}, e.clientX, e.clientY, drag.anchor)
+    return remap()
   }
   {
     const lens = s.gaze ?? s
@@ -2741,12 +2968,20 @@ canvas.onpointerup = (e) => {
     if (builder.tool === 'erase') {
       scrap(thing)
     } else choose(lookup[own().parts[thing].id], thing)
-  } else if (drag.building) builder.finish(e, moved)
-  else if (drag.item && moved) {
+  } else if (drag.building) {
+    builder.finish(e, moved)
+    followPicked()
+  } else if (drag.stroke) {
+    const held = selection
+    s.preview = null
+    if (drag.stroke.changed) change(drag.stroke.h)
+    selection = held
+    render()
+  } else if (drag.item && moved) {
     selection.moved = true
     putDown()
   } else if (!moved) tap(e)
-  else if (s.aerial) update()
+  else if (s.aerial) remap(true)
   drag = null
 }
 canvas.onpointercancel = (e) => {
@@ -2755,10 +2990,20 @@ canvas.onpointercancel = (e) => {
   letGo()
   drag = null
 }
+canvas.oncontextmenu = (e) => e.preventDefault()
+// Without this the middle button scrolls the page.
+canvas.onmousedown = (e) => e.button === 1 && e.preventDefault()
+canvas.onpointerleave = () => hanging() && builder.leave()
 canvas.onwheel = (e) => {
   e.preventDefault()
   if (front) return
-  action(e.deltaY < 0 ? 'in' : 'out')
+  // A notch of a wheel, or a small stroke on a touchpad, which sends many small ones.
+  const amount = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1) * (e.ctrlKey ? 5 : 1)
+  const by = Math.exp(-Math.max(-240, Math.min(240, amount)) * 0.0016)
+  if (s.aerial) return fly({ zoom: (flight?.zoom ?? s.zoom) * by }, e.clientX, e.clientY)
+  const lens = s.gaze ?? s
+  lens.zoom = Math.min(2.3, Math.max(0.68, lens.zoom * by))
+  game.draw(seen())
 }
 const steps = ['arrowup', 'arrowleft', 'arrowdown', 'arrowright']
 document.addEventListener('pointerdown', (e) => {
@@ -2777,9 +3022,10 @@ const keyOf = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key).toLow
 onkeydown = (e) => {
   if (dialog.open || front || choosing) return
   const key = keyOf(e)
-  if (s.design && (key === 'delete' || key === 'backspace')) action('dropPicked')
+  if ((s.design || hanging()) && (key === 'delete' || key === 'backspace')) action('dropPicked')
   if (s.design && key === 'r') action('spin')
-  if (s.design && key === 'escape') return action(erasing() ? 'erase' : 'unpick')
+  if ((s.design || (hanging() && builder.picked)) && key === 'escape')
+    return action(erasing() ? 'erase' : 'unpick')
   if (key === 'escape') {
     reset()
     render()
@@ -2791,7 +3037,7 @@ onkeydown = (e) => {
   if (s.walk) {
     activeKeys.add(key)
     walkingTo = null
-    if (key === 'e' && !e.repeat) enter()
+    if (key === 'e' && !e.repeat && !s.aerial) enter()
     if (key === 'm' && !e.repeat) action('map')
   }
 }
@@ -2873,6 +3119,7 @@ function step(now) {
     tickAt = now + 250
     tick()
   }
+  if (s.aerial && !front && !dialog.open) hover(Math.min(0.05, (now - last) / 1000))
   if (choosing) placePins()
   const distance = Math.min(0.14, (now - last) * 0.004)
   last = now
