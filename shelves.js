@@ -51,7 +51,7 @@ export const sections = {
     ['화분·장식', kindIn('decor', [1, 3, 6, 7, 8, 9], [172, 173])],
     ['전자기기', kindIn('decor', [11], span(0, 15))],
     ['공부', kindIn('decor', [10], span(64, 79))],
-    ['주방', kindIn('decor', [], span(32, 63))],
+    ['그릇·요리', kindIn('decor', [], span(32, 63))],
     ['생활', kindIn('decor', [], [...span(96, 111), 174, 175])],
     ['음악·놀이', kindIn('decor', [], span(112, 127))],
     ['인형·취미', kindIn('decor', [5], span(160, 171))],

@@ -1086,6 +1086,11 @@ function actions() {
       button('cancel', Check, '됐어요', '됐어요', 'primary') +
       '</div>'
     )
+  if (s.gaze)
+    return hintBar(
+      '천장을 올려다보는 중',
+      manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '',
+    )
   if (roomwise && selection?.room != null && !s.gaze) return hintBar('바꾸고 싶은 방을 누르세요')
   return todo()
 }
@@ -1215,10 +1220,6 @@ function markup() {
             ),
           )
           .join('') +
-        (s.gaze
-          ? '<b class="hint">천장 올려다보는 중</b>' +
-            (manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '')
-          : '') +
         '</div>'
   const left =
     '<div class="tools left">' +
@@ -1598,6 +1599,7 @@ function park(x, z, limit) {
 function putDown() {
   const held = selection,
     before = own(),
+    trying = variant,
     h = draft()
   s.preview = null
   if (JSON.stringify(h) === JSON.stringify(before)) return render()
@@ -1606,6 +1608,8 @@ function putDown() {
   const index = held.index ?? own().parts.length - 1,
     { x, z } = own().parts[index]
   selection = { ...held, index, x, z }
+  // The other shapes stay on show, to try one after another.
+  variant = trying
   render()
 }
 function scrap(index) {
@@ -1670,7 +1674,13 @@ function choose(item, index) {
     z: p?.z,
     moved: variant && was.moved,
   }
-  if (selection.index !== undefined) return variant ? putDown() : render()
+  if (selection.index !== undefined) {
+    if (!variant) return render()
+    if (park(selection.x, selection.z)) return putDown()
+    selection = was
+    render()
+    return toast('이 모양은 커서 놓을 자리가 없어요')
+  }
   let at = s.cut ? { x: 0, z: 0.45 } : { x: -3.5, z: 3.5 }
   if (s.cut && own().plans) at = middleOf(own().plans[s.level], at)
   if (at && park(at.x, at.z)) return putDown()

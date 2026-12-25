@@ -7,6 +7,7 @@ import {
   samplePlans,
   convert,
   edge,
+  coords,
   layout,
   opening,
   drawWall,
@@ -29,6 +30,9 @@ import {
   keepSides,
   nextEdge,
   roofWings,
+  lookOf,
+  mates,
+  wideSlots,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
   for (const width of [4, 6, 7.5, 9]) {
@@ -228,4 +232,53 @@ test('Roof wings cover every outline exactly', () => {
         assert.equal(covered, cells.has(edge(x, z)), run + ': ' + x + ',' + z)
       }
   }
+})
+test('A window keeps its own look, also when its wall moves, and loses it when it goes', () => {
+  const house = { ...starter(), width: 6 }
+  const plans = convert(house)
+  const id = plans[0].windows[0]
+  const look = { i: 5, c: '#38b7a3', bare: true }
+  const p = opening(plans[0], id, 'windows', look)
+  const h = { ...house, window: 2, plans: [p, plans[1]] }
+  assert(validPlans(h.plans))
+  assert.equal(lookOf(h, 0, id).window, 5)
+  assert.equal(lookOf(h, 0, id).tint.window, '#38b7a3')
+  assert.equal(
+    lookOf(
+      h,
+      0,
+      p.windows.find((w) => w !== id),
+    ).window,
+    2,
+  )
+  const pushed = pushWall(p, id, coords(id).v ? 1 : -1)
+  assert(pushed.moved)
+  assert(validPlans([pushed.plan, plans[1]]))
+  const [[at, kept]] = Object.entries(pushed.plan.looks)
+  assert.deepEqual(kept, look)
+  assert(pushed.plan.windows.includes(Number(at)))
+  assert.equal(opening(p, id, null).looks, undefined)
+})
+test('Looks sent to the server are checked', () => {
+  const [p, up] = convert(starter())
+  const id = p.windows[0]
+  const ok = (looks) => validPlans([{ ...p, looks }, up])
+  assert(ok({ [id]: { i: 0 } }))
+  for (const bad of [[], 3, { x: { i: 0 } }, { [id]: null }, { [id]: { i: 9 } }, { [id]: { i: -1 } }])
+    assert(!ok(bad))
+  assert(!ok({ [id]: { i: 0, c: 'red' } }))
+  assert(!ok({ [id]: { i: 0, bare: 'yes' } }))
+  assert(!ok(Object.fromEntries(Array.from({ length: 61 }, (_, n) => [n, { i: 0 }]))))
+})
+test('A wide door is one door made of the places side by side', () => {
+  const plain = convert({ ...starter(), width: 9 })[0]
+  const p = { ...plain, doors: [], windows: [] }
+  const [row] = wideSlots(p, 'doors', 3)
+  assert.equal(row.length, 3)
+  const wide = row.reduce((q, id) => opening(q, id, 'doors', { i: 8 }), p)
+  assert.equal(wide.doors.length, 3)
+  for (const id of row) assert.deepEqual(mates(wide, id), row)
+  const narrow = row.reduce((q, id) => opening(q, id, 'doors', { i: 2 }), p)
+  assert.deepEqual(mates(narrow, row[1]), [row[1]])
+  assert(validPlans([wide, convert(starter())[1]]))
 })

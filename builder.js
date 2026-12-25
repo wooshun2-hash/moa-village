@@ -119,11 +119,17 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor }) 
     const p = plan()
     const roomy = e.pointerType === 'touch' ? 1.4 : 1
     const hole = closest(e, [...p.doors, ...p.windows], 2, 30 * roomy)
-    if (hole !== null) return { kind: p.doors.includes(hole) ? 'doors' : 'windows', id: hole }
+    const id = closest(e, p.edges, 1, 20 * roomy)
+    // At a corner the wall under the hand comes before a window of the wall beside it.
+    const beside = () => {
+      const [m, n] = [coords(id), coords(hole)]
+      return m.v !== n.v || (m.v ? m.x !== n.x : m.z !== n.z)
+    }
+    if (hole !== null && (id === null || !beside()))
+      return { kind: p.doors.includes(hole) ? 'doors' : 'windows', id: hole }
     const at = grid(e),
       stair = plans()[0].stair
     if (at && stair && stairPosition(stair, X(at.x), Z(at.z)).riding) return { kind: 'stair' }
-    const id = closest(e, p.edges, 1, 20 * roomy)
     return id === null ? null : { kind: 'wall', id }
   }
 
@@ -412,6 +418,18 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor }) 
     return true
   }
   function carry(e) {
+    const hole = drag.hit.kind === 'windows' || drag.hit.kind === 'doors'
+    if (tool === 'pick' && hole && !moving) {
+      // Pulled along the wall a window moves; pulled away from it, the wall comes along.
+      const at = grid(e)
+      if (!at || !drag.at) return
+      const [x, z] = [Math.abs(at.x - drag.at.x), Math.abs(at.z - drag.at.z)]
+      if (Math.max(x, z) < 0.6) return
+      if (coords(drag.hit.id).v ? x > z : z > x) {
+        drag.hit = { kind: 'wall', id: drag.hit.id }
+        picked = drag.hit
+      }
+    }
     const { hit } = drag
     if (hit.kind === 'wall') {
       const at = grid(e)
