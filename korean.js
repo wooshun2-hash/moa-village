@@ -223,6 +223,110 @@ export function koreanLeaf(m, i, c, w, h) {
     m.shape('ring', iron, side * 0.13, 1, 0.2, 0.14, 0.14, 0.35)
   }
 }
+// One leaf of paper and sticks over a low panel, `x` its middle, standing on y = 0.
+export function paperLeaf(m, c, x, w, h) {
+  const panel = Math.min(0.34, h * 0.4)
+  m.box(c, x, panel / 2, 0, w - 0.01, panel, 0.035)
+  m.box(c, x, panel / 2, 0, w - 0.16, panel - 0.14, 0.05)
+  for (const y of [0.03, panel, h - 0.03]) m.box(c, x, y, 0, w - 0.01, 0.06, 0.065)
+  for (const a of [-1, 1]) m.box(c, x + a * (w / 2 - 0.03), h / 2, 0, 0.05, h, 0.065)
+  if (h > 1) lattice(m, c, x, (h + panel) / 2, 0, w - 0.1, h - panel - 0.09)
+}
+// The fixed window that looks just like the door beside it. Drawn round its middle.
+export function paperWindow(m, c, width, height, joined, bare) {
+  const bar = 0.06,
+    ends = joined.map((on) => (on ? 0 : bar)),
+    inner = width - ends[0] - ends[1]
+  for (const [n, side] of [-1, 1].entries())
+    if (!joined[n]) m.box(c, side * (width / 2 - bar / 2), 0, 0, bar, height, 0.2)
+  for (const side of [-1, 1]) m.box(c, 0, side * (height / 2 - bar / 2), 0, width, bar, 0.2)
+  const middle = (ends[0] - ends[1]) / 2
+  m.at(0, -height / 2 + bar, 0, 0, () => {
+    if (bare) return m.box(paper, middle, height / 2 - bar, 0, inner, height - 2 * bar, 0.024)
+    for (const side of [-1, 1]) paperLeaf(m, c, middle + (side * inner) / 4, inner / 2, height - 2 * bar)
+  })
+}
+// Two paper leaves on a sill as high as the veranda. They open to both sides.
+export const sill = 0.24
+export function paperDoor(m, tint, { front = false, low = false, step = false }) {
+  const c = tint || '#7a5436',
+    top = low ? 0.62 : 2.24
+  m.box(c, 0, sill / 2, 0, 1, sill, 0.16)
+  m.box(c, 0, sill, 0, 1, 0.05, 0.22)
+  for (const side of [-1, 1]) m.box(c, side * 0.47, top / 2, 0, 0.06, top, 0.2)
+  if (!low) m.box(c, 0, top - 0.03, 0, 1, 0.07, 0.2)
+  if (step) m.round(stone, 0, 0, 0.42, 0.9, 0.2, 0.4)
+  const w = 0.435,
+    h = top - sill - (low ? 0.03 : 0.1)
+  for (const side of [-1, 1])
+    m.leaf(
+      side * 0.44,
+      -side * w,
+      side * pi * 0.52,
+      () =>
+        m.at(0, sill + 0.03, 0, 0, () => {
+          paperLeaf(m, c, (-side * w) / 2, w, h)
+          if (!low)
+            for (const a of [-1, 1])
+              m.shape('ring', iron, -side * (w - 0.05), 0.72, a * 0.05, 0.1, 0.1, 0.3)
+        }),
+      { front, ajar: !front },
+    )
+}
+// What stands before the Korean wall. x runs along the wall and z away from it. Round posts on
+// footing stones lean on the wall, and where there is a deck a second row carries the eaves.
+export function wallTimber(m, tint, from, to, { posts, spans, doors, outer, low, deck }) {
+  const post = (x, z, y0, y1, size) => {
+    m.cyl(stone, x, y0 + 0.05, z, size + 0.17, 0.1, size + 0.17)
+    m.cyl(stone, x, y0 + 0.13, z, size + 0.08, 0.09, size + 0.08)
+    m.cyl(timber, x, (y0 + 0.16 + y1) / 2, z, size, y1 - y0 - 0.16, size)
+  }
+  if (!low) {
+    for (const x of posts) post(x, 0.1, 0, 2.86, 0.19)
+    m.box(timber, (from + to) / 2, 2.44, 0.09, to - from, 0.11, 0.09)
+  }
+  const top = deck.top,
+    front = deck.deep
+  for (const [a, b] of spans) {
+    const len = b - a,
+      n = Math.max(3, Math.round(len / (m.simple ? 0.8 : 0.24)))
+    for (let j = 0; j < n; j++)
+      m.box(
+        j % 2 ? '#bd8f63' : '#c99c6f',
+        a + ((j + 0.5) / n) * len,
+        top - 0.03,
+        (front + 0.07) / 2,
+        len / n - 0.008,
+        0.06,
+        front - 0.1,
+      )
+    m.box(timber, (a + b) / 2, top - 0.05, front - 0.02, len, 0.13, 0.08)
+    m.box('#3d3027', (a + b) / 2, 0.12, 0.2, len - 0.1, 0.24, 0.05)
+    // Under the eaves a post stands on every second footing, never in front of a door.
+    const count = Math.max(1, Math.round(len / 1.9))
+    for (let j = 0; j <= count; j++) {
+      let x = a + 0.1 + ((len - 0.2) * j) / count
+      const door = doors.find((d) => Math.abs(d - x) < 0.72)
+      if (door !== undefined) x = door + (x < door ? -0.72 : 0.72)
+      if (x < a + 0.05 || x > b - 0.05) continue
+      if (outer && !low) post(x, front - 0.12, 0, 2.84, 0.16)
+      else {
+        m.cyl(stone, x, 0.06, front - 0.1, 0.26, 0.12, 0.26)
+        m.box(timber, x, 0.2, front - 0.1, 0.1, 0.2, 0.1)
+      }
+    }
+    if (outer && !low) m.box(timber, (a + b) / 2, 2.84, front - 0.12, len, 0.13, 0.11)
+  }
+  // A stone to step up from, with a pair of rubber shoes.
+  for (const x of doors) {
+    if (!spans.some(([a, b]) => x > a && x < b)) continue
+    m.round(stone, x, 0.09, front + 0.2, 0.95, 0.18, 0.36)
+    for (const a of [-0.08, 0.08]) {
+      m.ball('#f8f6f0', x + a, 0.21, front + 0.2, 0.12, 0.1, 0.27)
+      m.ball('#5a6b86', x + a, 0.235, front + 0.235, 0.07, 0.07, 0.13)
+    }
+  }
+}
 // A jar for soy sauce and pepper paste, with its lid.
 function jar(m, x, z, size, y = 0, c = onggi[1]) {
   m.cyl(c, x, y + 0.07 * size, z, 0.5 * size, 0.14 * size, 0.5 * size)

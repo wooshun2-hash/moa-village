@@ -1,9 +1,10 @@
 import { entrance, windowTrim } from './exterior.js'
-import { Vector3 } from 'three'
+import { Matrix4, Vector3 } from 'three'
 import {
   finishAt,
   lookOf,
   isWide,
+  wideDoors,
   mates,
   roomsOf,
   farWalls,
@@ -16,8 +17,8 @@ import {
 } from './plan.js'
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
-import { lattice, timber } from './korean.js'
-import { drawWalls, stretches, windowHole } from './walls.js'
+import { lattice, paperDoor, paperWindow, sill, timber, wallTimber } from './korean.js'
+import { deck, drawWalls, stretches, veranda, windowHole } from './walls.js'
 
 export const frames = [
   '#8b4928',
@@ -28,6 +29,7 @@ export const frames = [
   '#5f4030',
   '#6f8f86',
   '#8b5a34',
+  '#7a5436',
 ]
 
 // A window as it is built: a casing against the wall on both sides, a sill, the frame, and glass
@@ -36,6 +38,7 @@ export function sash(m, h, width, height, round = false, joined = [false, false]
   const i = h.window
   const color = h.tint.window || frames[i],
     bars = h.tint.bars || ([0, 5].includes(i) ? white : color)
+  if (i === 8) return paperWindow(m, color, width, height, joined, h.bare && !low)
   if (round) {
     m.shape('pane', '#ffffff', 0, 0, 0, 0.92, 0.92, 0.026)
     m.shape('ring', color, 0, 0, 0, 1.06, 1.06, 2.6)
@@ -142,7 +145,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
   const color = h.tint.wall || walls[h.wall],
-    trim = h.wall === 1 ? '#414a47' : h.wall === 3 || h.wall === 4 ? timber : wood
+    trim = h.wall === 1 ? '#414a47' : [3, 4, 8].includes(h.wall) ? timber : wood
   // Under tiles or thatch the beams show.
   const cap = h.roof === 3 || h.roof === 4 ? timber : h.tint.roof || roofs[h.roof]
   function scaled(sx, sy, sz, build) {
@@ -168,7 +171,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
       for (const { x, z, w, d } of floors) {
         if (!i) m.shadow(x, 0, z, w + 1.6, d + 1.4)
         // A Korean house stands on a low bed of stone.
-        if (!i && (h.wall === 3 || h.wall === 4)) m.box('#bdb5a8', x, 0.03, z, w + 0.56, 0.09, d + 0.56)
+        if (!i && [3, 4, 8].includes(h.wall)) m.box('#bdb5a8', x, 0.03, z, w + 0.56, 0.09, d + 0.56)
         m.box(h.framed ? trim : color, x, 0.035, z, w + 0.09, 0.07, d + 0.09)
       }
       for (const room of h.rooms ? roomsOf(p) : [cells]) {
@@ -239,6 +242,41 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           capped: open || (cut && i === level),
         },
       )
+      const sides = i ? [] : veranda(h)
+      // Doors on the veranda stand as high as its boards.
+      const raised = new Set(sides.flatMap((run) => run.doors.map((d) => d.id)))
+      if (h.wall === 8 && !inside)
+        for (const run of stretches(
+          segments.filter((s) => s.normal),
+          ({ id }) => far && !far.has(id),
+        )) {
+          const { v, normal, at, from, to, pieces, low } = run
+          const middle = (from + to) / 2,
+            along = v ? -normal : normal,
+            local = (u) => (u - middle) * along
+          const own = sides.find(
+            (s) => s.v === v && s.at === at && s.normal === normal && s.from <= from && s.to >= to,
+          )
+          const openings = pieces.filter((s) => s.type !== 'wall')
+          // Posts about two metres apart, where the wall is whole.
+          const posts = [from, to]
+          for (let u = from + 1, last = from; u < to - 0.6; u += 0.5)
+            if (u - last > 1.4 && !openings.some((s) => u > s.from - 0.05 && u < s.to + 0.05)) {
+              posts.push(u)
+              last = u
+            }
+          m.pick = 'wall:' + i
+          m.at(v ? at : middle, 0, v ? middle : at, v ? (normal * pi) / 2 : normal > 0 ? 0 : pi, () =>
+            wallTimber(m, h.tint.wall, -(to - from) / 2, (to - from) / 2, {
+              posts: posts.map(local),
+              spans: (own?.spans ?? []).map(([a, b]) => [local(a), local(b)].sort((p, q) => p - q)),
+              doors: (own?.doors ?? []).map((d) => local(d.v ? d.z : d.x)),
+              outer: top && !h.roofless && !flat && h.roof !== 1,
+              low,
+              deck,
+            }),
+          )
+        }
       const beside = (one, step) =>
         segments.some(
           (o) =>
@@ -272,7 +310,13 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           } else {
             // The frame goes no higher than the door itself.
             const jamb = low ? height : 2.24
-            if (own.door >= 8) {
+            if (own.door === 10)
+              return paperDoor(m, own.tint.door, {
+                low,
+                front: !!normal && !inside && !low,
+                step: !i && !!normal && !raised.has(id),
+              })
+            if (wideDoors.includes(own.door)) {
               const all = mates(p, id),
                 at = all.indexOf(id),
                 // The porch belongs over the front door, not over the garage.
@@ -294,6 +338,11 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             }
             for (const side of [-1, 1]) m.box(trim, side * 0.475, jamb / 2, 0, 0.089, jamb, 0.225)
             if (!low) m.box(trim, 0, 2.23, 0, 1.07, 0.14, 0.24)
+            if (raised.has(id) && !low) {
+              m.box(trim, 0, sill / 2, 0, 1, sill, 0.17)
+              m.frame = m.frame.clone().multiply(new Matrix4().makeTranslation(0, sill, 0))
+              m.frame.scale(new Vector3(1, (2.24 - sill) / 2.24, 1))
+            }
             if (!low && !inside && normal) {
               insetDoor(m, own, 0.92, doorPart)
               entrance(m, h, 0.699)

@@ -1,3 +1,4 @@
+import { deck, decks } from './walls.js'
 import { frontDoor, layout, rectangles } from './plan.js'
 import { stairPosition, storey } from './plan.js'
 import { footprint } from './walk.js'
@@ -1143,7 +1144,21 @@ export function world(canvas) {
       // Walking through a door there is nothing to fade, only the eye comes to its new height.
       const near = moved < 1
       if (moved > 3 || (eye.inside !== inside && !near)) fade()
-      const tall = outside ? 1.65 : 1.45
+      // Up on the boards of a veranda the eye is higher.
+      const deckHere =
+        outside &&
+        state.houses.some(
+          (h, i) =>
+            h?.wall === 8 &&
+            decks(h).some(
+              (d) =>
+                f.x - plots[i].x > d.x0 &&
+                f.x - plots[i].x < d.x1 &&
+                f.z - plots[i].z > d.z0 &&
+                f.z - plots[i].z < d.z1,
+            ),
+        )
+      const tall = deckHere ? 1.65 + deck.top : outside ? 1.65 : 1.45
       eye = {
         x: f.x,
         z: f.z,

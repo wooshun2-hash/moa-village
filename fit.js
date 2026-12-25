@@ -3,6 +3,7 @@
 import { lookup } from './catalog.js'
 import { layout, onFloor, stairPoint, storey } from './plan.js'
 import { place } from './walk.js'
+import { deck, decks } from './walls.js'
 
 const pi = Math.PI
 const isCeiling = (item) => item.group === 5 && item.i >= 8
@@ -112,6 +113,7 @@ export function structure(house, level = 0) {
   }
   for (const { x, z, v, len } of layout(house.plans[level]).segments)
     boxes.push(v ? box(x, z, 0.16, len + 0.14) : box(x, z, len + 0.14, 0.16))
+  if (!level) for (const d of decks(house)) boxes.push({ ...d, y0: 0, y1: deck.top })
   const { stair } = house.plans[0]
   if (stair) {
     // The steps, and room to get on and off them.

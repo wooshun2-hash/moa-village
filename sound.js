@@ -86,14 +86,6 @@ export function createSound(enabled) {
       ;[784, 988, 1319].forEach((f, i) => tone(f, f, 0.3, 0.12, { at: i * 0.08 }))
     },
   }
-  const ground = {
-    grass: () => rustle(wobble(1100), 0.1, 0.1, { q: 0.7 }),
-    path: () => rustle(wobble(2100), 0.07, 0.11, { q: 1.2 }),
-    wood() {
-      tone(wobble(150), 90, 0.08, 0.17, { type: 'triangle' })
-      rustle(wobble(900), 0.04, 0.09)
-    },
-  }
   const chirp = () => {
     const f = 2300 + Math.random() * 1500,
       count = 2 + Math.floor(Math.random() * 4)
@@ -105,7 +97,6 @@ export function createSound(enabled) {
   }
   return {
     play: (name) => ready() && sounds[name](),
-    step: (surface) => ready() && ground[surface](),
     // Quiet life around whoever is walking: birds or crickets, and the river when it is near.
     around({ outdoors, night, water }) {
       const on = ctx && enabled() && outdoors && !document.hidden

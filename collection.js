@@ -87,6 +87,7 @@ const shelves = [
     0,
     '평상|툇마루|장독대|가마솥 아궁이|기와 담장|솟을대문|한옥 정자|솟대|소반|방석|이불과 요|반닫이|사방탁자|한국화 병풍|달항아리|한지 스탠드',
   ],
+  ['한옥 짓기', -1, '툇마루 한옥 벽|한옥 여닫이문|창호지 창'],
 ]
 export const fittings = ['porch', 'awning', 'ledge', 'lantern']
 export const shelfNames = shelves.map(([name]) => name)
@@ -95,9 +96,14 @@ export const additions = shelves.flatMap(([shelf, room, names], group) =>
     const type =
       group === 14
         ? fittings[Math.floor(i / 4)]
-        : ({ 11: 'paper', 12: 'floor', 13: 'facade', 15: 'ceiling', 16: i < 2 ? 'door' : 'roof' }[
-            group
-          ] ?? 'extra')
+        : ({
+            11: 'paper',
+            12: 'floor',
+            13: 'facade',
+            15: 'ceiling',
+            16: i < 2 ? 'door' : 'roof',
+            18: ['wall', 'door', 'window'][i],
+          }[group] ?? 'extra')
     return {
       name,
       // The first half of the Korean things stands in the yard.
@@ -110,7 +116,7 @@ export const additions = shelves.flatMap(([shelf, room, names], group) =>
       id: type + (group * 16 + i),
       style: -1,
       // The number the house keeps for it.
-      n: group === 16 ? [8, 9, 8][i] : i,
+      n: { 16: [8, 9, 8], 18: [8, 10, 8] }[group]?.[i] ?? i,
     }
   }),
 )

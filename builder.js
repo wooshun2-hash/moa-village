@@ -30,6 +30,7 @@ import {
   wideSlots,
   withOpenings,
   withUpper,
+  wideDoors,
 } from './plan.js'
 
 const green = '#18c08a',
@@ -327,7 +328,7 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor }) 
       }
       ghost = id === null ? null : { type: 'hole', kind: tool, id }
       // A wide door takes three places in a row, or as many as there are.
-      if (ghost && lookFor(tool)?.i >= 8)
+      if (ghost && tool === 'doors' && wideDoors.includes(lookFor(tool)?.i))
         for (let count = 3; count > 1 && !ghost.ids; count--)
           ghost.ids = roomFor(e, plan(), tool, count, id)
     } else if (tool === 'stair') {

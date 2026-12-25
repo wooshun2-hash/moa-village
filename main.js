@@ -5,7 +5,7 @@ import { fit, furnitureSolids } from './solids.js'
 import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
 import { clockText, createLesson, remaining } from './lesson.js'
-import { bridgeHeight, clearOfStreets, intoRiver, riverX } from './streets.js'
+import { intoRiver, riverX } from './streets.js'
 import {
   stairRoute,
   stairPosition,
@@ -29,6 +29,7 @@ import {
   roomsOf,
   farWalls,
   frontDoor,
+  wideDoors,
 } from './plan.js'
 import { hanger, isSmall } from './fit.js'
 import { demoHouses, modern, vacant } from './demo.js'
@@ -607,9 +608,12 @@ function catalogue() {
   if (query)
     return items.filter((a) => plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)))
   if (!tab) return items.filter((a) => saved.includes(a.id))
-  const all = items.filter(
-    (a) => sections[tab][shelf[tab] ?? 0][1](a) && (style < 0 || a.room < 0 || a.style === style),
-  )
+  const all = items
+    .filter(
+      (a) => sections[tab][shelf[tab] ?? 0][1](a) && (style < 0 || a.room < 0 || a.style === style),
+    )
+    // The Korean wall, door and window come first, not behind all the plain ones.
+    .sort((a, b) => (b.group === 18) - (a.group === 18))
   if (style >= 0) return all
   // One of each kind. Its other shapes are found once it stands there. Trees differ by name.
   const names = new Set()
@@ -683,7 +687,9 @@ function matchLooks() {
   for (const p of h.plans)
     if (p.looks)
       p.looks = Object.fromEntries(
-        Object.entries(p.looks).filter(([id, l]) => !p[kind].includes(Number(id)) || l.i >= 8),
+        Object.entries(p.looks).filter(
+          ([id, l]) => !p[kind].includes(Number(id)) || (kind === 'doors' && wideDoors.includes(l.i)),
+        ),
       )
   delete brush[kind]
   change(h)
@@ -1049,7 +1055,9 @@ function paints() {
         ? toggles(parts.map(([key, label]) => ['tint:' + key, label, key === part]))
         : '') +
         (kind === 'windows' ? button('panes', Grid2X2, look.bare ? '창살 넣기' : '창살 빼기') : '') +
-        (look.i < 8 ? button('match', Copy, '모두 똑같이', '모두 이 모양으로 바꾸기') : ''),
+        (!(kind === 'doors' && wideDoors.includes(look.i))
+          ? button('match', Copy, '모두 똑같이', '모두 이 모양으로 바꾸기')
+          : ''),
       look[part],
     )
   }
@@ -1578,8 +1586,10 @@ function filters() {
 // The house with the chosen thing in it.
 function draft() {
   const { item, x, z, r, c, index } = selection
-  const h = structuredClone(selection.base ?? own())
+  let h = structuredClone(selection.base ?? own())
   if (item.room === -1) {
+    // The wall with a veranda is built round the plan of the house.
+    if (item.type === 'wall' && nth(item) === 8) h = asPlan(h)
     const { area } = selection
     const key = item.type === 'facade' && area === 1 ? 'upperFacade' : item.type
     if (item.type === 'facade' && area === 0) {
@@ -2831,13 +2841,7 @@ onresize = () => {
   if (s.aerial && s.fullMap) s.zoom = mapZoom()
   render()
 }
-function underfoot() {
-  const { x, z } = s.pos
-  if (s.inside !== null || bridgeHeight(x, z)) return 'wood'
-  return clearOfStreets(x, z, 0) ? 'grass' : 'path'
-}
 let last = 0,
-  strode = 0,
   listenAt = 0,
   tickAt = 0,
   refreshAt = { x: 0, z: 0 }
@@ -2890,11 +2894,6 @@ function step(now) {
   }
   const moved = advance(pos, (dx * distance) / len, (dz * distance) / len, stepTo)
   if (walkingTo && moved < 0.35) walkingTo = null
-  strode += moved * distance
-  if (strode > 0.85) {
-    strode = 0
-    noises.step(underfoot())
-  }
 }
 // Take one step, or go through the door it touches. False means something is in the way.
 function stepTo(x, z) {

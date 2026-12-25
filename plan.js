@@ -23,7 +23,7 @@ export function line(a, b) {
 }
 // A window or door may have a shape and colours of its own, kept in the plan under its place:
 // `i` the shape, `c` the colour, and for windows `bars`, `shutters` and `bare`.
-function validLooks(looks) {
+function validLooks({ looks, windows }) {
   const color = (c) => c == null || (typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c))
   return (
     looks == null ||
@@ -36,7 +36,7 @@ function validLooks(looks) {
           l &&
           Number.isInteger(l.i) &&
           l.i >= 0 &&
-          l.i <= 8 &&
+          l.i <= (windows.includes(Number(id)) ? 8 : 10) &&
           [l.c, l.bars, l.shutters].every(color) &&
           [undefined, true].includes(l.bare),
       ))
@@ -80,7 +80,7 @@ export function validPlans(plans) {
         if (dx > cols || dz > rows) return false
       }
       return (
-        validLooks(p.looks) &&
+        validLooks(p) &&
         [...p.doors, ...p.windows].every((id) => walls.delete(id) && walls.delete(nextEdge(id)))
       )
     })
@@ -435,7 +435,8 @@ export function blocked(p, x, z) {
   return layout(p).segments.some((w) => w.type !== 'door' && touches(w, x, z))
 }
 // Garage doors and wide glass ones only count as the way in when there is no other.
-export const isWide = (p, id) => (p.looks?.[id]?.i ?? 0) >= 8
+export const wideDoors = [8, 9]
+export const isWide = (p, id) => wideDoors.includes(p.looks?.[id]?.i)
 const entries = (p) =>
   layout(p)
     .segments.filter((w) => w.type === 'door' && w.normal)
@@ -687,7 +688,7 @@ export function mates(p, id) {
   const shape = (at) => (p.doors.includes(at) ? (p.looks?.[at]?.i ?? 0) : 0)
   const all = [id],
     pace = 2 * (nextEdge(id) - id)
-  if (shape(id) < 8) return all
+  if (!wideDoors.includes(shape(id))) return all
   for (const step of [-pace, pace])
     for (let at = id + step; shape(at) === shape(id) && inLine(id, at); at += step) all.push(at)
   return all.sort((a, b) => a - b)

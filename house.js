@@ -8,11 +8,23 @@ import { attic, roof, roofs } from './roof.js'
 import { Vector3 } from 'three'
 import { pi, wood, dark, white, gold, flowers } from './shapes.js'
 import { lookup } from './catalog.js'
-import { koreanLeaf, timber } from './korean.js'
+import { koreanLeaf, paperDoor, timber, wallTimber } from './korean.js'
+import { deck } from './walls.js'
 import { object } from './objects.js'
-const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#f6efe1', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
+const walls = [
+  '#ffebbc',
+  '#fffbef',
+  '#e7d1ad',
+  '#f6efe1',
+  '#ecc887',
+  '#c78a52',
+  '#9edad3',
+  '#ffc4a2',
+  '#f6efe1',
+]
 const doors = ['#299f94', '#528492', '#7a5233', '#80583a', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
 function windowPart(m, i, tint) {
+  if (i === 8) return sash(m, { window: i, tint: { window: tint } }, 1, 2)
   const h = { window: i, tint: { window: tint } },
     size = i === 1 ? 2.22 : 1.46
   if (i === 7) return m.at(0, 0, 0, 0, () => sash(m, h, 1, 1, true))
@@ -20,6 +32,7 @@ function windowPart(m, i, tint) {
   windowTrim(m, h, 1.3, 0, size)
 }
 function doorPart(m, i, tint) {
+  if (i === 10) return paperDoor(m, tint, { front: true, step: true })
   if (i >= 8) {
     const h = { door: i, tint: { door: tint } }
     for (const n of [-1, 0, 1]) m.at(n, 0, 0, 0, () => wideDoor(m, h, 2.16, [n < 0, n > 0]))
@@ -128,6 +141,20 @@ function panel(m, house, width, front = false) {
 }
 function wallCard(m, i, c) {
   const color = c || walls[i]
+  if (i === 8) {
+    // A stretch of it with its veranda, a door and a window on either side.
+    m.box(color, 0, storey - 0.29, 0, 4, 0.58, 0.14)
+    for (const x of [-1.75, 1.75]) m.box(color, x, storey / 2, 0, 0.5, storey, 0.14)
+    for (const x of [-1, 1]) m.at(x, 1.36, 0, 0, () => sash(m, { window: 8, tint: {} }, 1, 2))
+    m.at(0, 0.12, 0, 0, () => paperDoor(m, null, { front: true }))
+    return wallTimber(m, null, -2, 2, {
+      posts: [-1.95, 1.95],
+      spans: [[-2, 2]],
+      doors: [0],
+      outer: true,
+      deck,
+    })
+  }
   if (patterned.includes(i)) m.finish('wall', i, color, 0, storey / 2, 0, storey, storey, 0.19)
   else m.box(color, 0, storey / 2, 0, storey, storey, 0.19)
   if (i !== 3) return
