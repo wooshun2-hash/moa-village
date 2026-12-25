@@ -247,10 +247,10 @@ function terrain(index, simple, frontX, frontZ, ground) {
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
-  const steps = Math.max(1, Math.round((6.2 - frontZ) / 0.56) - 1)
+  const steps = Math.max(1, Math.round((6.2 - frontZ) / 0.56) - 2)
   path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
-  // A mailbox by the path of every plot, clear of the ground that can be built on.
-  m.at(frontX + 1.2, 0, 5.44, 0, () => {
+  // A mailbox by the path of every plot.
+  m.at(frontX + 1.2, 0, 4.88, 0, () => {
     m.box('#8b5a34', 0, 0.38, 0, 0.13, 0.76, 0.13)
     m.round('#e2503c', 0, 0.94, 0, 0.42, 0.4, 0.6)
     m.box('#fff6df', 0, 0.98, 0.305, 0.27, 0.06, 0.02)
@@ -1140,15 +1140,24 @@ export function world(canvas) {
     if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = 0.021
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
-      if (moved > 3 || eye.inside !== inside) fade()
-      eye = { x: f.x, z: f.z, inside, walked: moved < 1 ? eye.walked + moved : 0 }
+      // Walking through a door there is nothing to fade, only the eye comes to its new height.
+      const near = moved < 1
+      if (moved > 3 || (eye.inside !== inside && !near)) fade()
+      const tall = outside ? 1.65 : 1.45
+      eye = {
+        x: f.x,
+        z: f.z,
+        inside,
+        walked: near ? eye.walked + moved : 0,
+        tall: near ? eye.tall + (tall - eye.tall) * Math.min(1, moved * 1.5) : tall,
+      }
       shown = glide = null
       camera = perspective
       const stairs = !outside && state.houses[inside].plans?.[0].stair
       const step = stairs && stairPosition(stairs, f.x - plots[inside].x, f.z - plots[inside].z)
       const elevation = step?.riding ? step.height : state.level * storey
       const bob = tier ? 0.024 * Math.sin(eye.walked * 5.4) : 0
-      camera.position.set(f.x, (outside ? 1.65 + bridgeHeight(f.x, f.z) : 1.45 + elevation) + bob, f.z)
+      camera.position.set(f.x, eye.tall + (outside ? bridgeHeight(f.x, f.z) : elevation) + bob, f.z)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pitch, yaw, 0)
       camera.fov = Math.min(106, (aspect < 0.8 ? 94 : 68) / zoom)

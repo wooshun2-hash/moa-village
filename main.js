@@ -28,6 +28,7 @@ import {
   paintRoom,
   roomsOf,
   farWalls,
+  frontDoor,
 } from './plan.js'
 import { hanger, isSmall } from './fit.js'
 import { demoHouses, modern, vacant } from './demo.js'
@@ -92,6 +93,7 @@ import {
   Timer,
   Grid2X2,
 } from 'lucide'
+import { additions } from './collection.js'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { world } from './world.js'
 import { keepInYard, reach } from './yard.js'
@@ -534,6 +536,33 @@ function visit(i) {
   walkingTo = null
   render()
 }
+// Out of the house by its front door, looking at the street.
+function leave(i) {
+  const house = s.houses[i],
+    door = house.plans
+      ? (frontDoor(house.plans[0]) ??
+        layout(house.plans[0]).segments.find((w) => w.type === 'door' && w.normal))
+      : { x: 0, z: (house.depth ?? 4.5) / 2, normal: 1 }
+  if (!door) return visit(i)
+  const { x, z, v, normal } = door
+  s.inside = null
+  s.level = 0
+  near = i
+  s.pos = { x: plots[i].x + x + (v ? normal * 0.7 : 0), z: plots[i].z + z + (v ? 0 : normal * 0.7) }
+  s.yaw = v ? (normal > 0 ? -Math.PI / 2 : Math.PI / 2) : normal > 0 ? Math.PI : 0
+  s.pitch = 0
+  s.zoom = 1
+  walkingTo = null
+  render()
+}
+// Over the doorstep on foot: the place and the way one looks stay the same.
+function cross(i, x, z) {
+  s.inside = s.inside === null ? i : null
+  s.level = 0
+  near = i
+  s.pos = { x, z }
+  render()
+}
 function goToFloor(i, level) {
   const p = s.houses[i].plans[level]
   const dest = landing(p, level && s.houses[i].plans[0].stair)
@@ -549,7 +578,7 @@ function goToFloor(i, level) {
 }
 function enter() {
   if (s.aerial) return visit(teacher ? near : s.mine)
-  if (s.inside !== null) return visit(s.inside)
+  if (s.inside !== null) return leave(s.inside)
   if (!canVisit(near))
     return toast(
       s.houses[near]
@@ -884,7 +913,8 @@ function specials() {
   )
 }
 function itemCard(item) {
-  const index = item.group != null ? item.kind : lookup[item.id].index
+  // The place of its picture: the second sheet starts where the additions do.
+  const index = lookup[item.id].index - (item.shelf ? items.length - additions.length : 0)
   return (
     '<button data-do="item:' +
     item.id +
@@ -907,7 +937,7 @@ function itemCard(item) {
     '" style="background-position:' +
     ((index % 16) / 15) * 100 +
     '% ' +
-    (Math.floor(index / 16) / (item.shelf ? 16 : 27)) * 100 +
+    (Math.floor(index / 16) / (item.shelf ? 17 : 27)) * 100 +
     '%"></span><strong>' +
     (variant && item.room >= 0 ? styles[item.style] : item.name) +
     '</strong></button>'
@@ -1269,6 +1299,9 @@ function markup() {
         praiseButton() +
         letterButton() +
         '</div>' +
+        '<div class="keys float"><i></i><b>WASD</b>걷기<b>E</b>' +
+        (s.inside !== null ? '밖으로' : '집에 들어가기') +
+        '<b>M</b>지도<b>Esc</b>마우스 꺼내기</div>' +
         '<div class="pad">' +
         [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
           .map((icon, i) =>
@@ -1331,7 +1364,7 @@ function modal(title, content, look = '') {
   activeKeys.clear()
 }
 const walkHelp =
-  '<p><b>마을 산책</b><br>화면을 끌어 둘러보고 방향키나 WASD로 걸어요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>'
+  '<p><b>마을 산책</b><br>마우스를 움직이면 고개가 돌아가고 방향키나 WASD로 걸어요. Esc를 누르면 마우스가 다시 나와요. 폰과 태블릿은 화면을 끌어 둘러봐요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>'
 const moodNames = { day: '낮', dusk: '노을', night: '밤' }
 const effectNames = { auto: '자동', high: '화려하게', low: '가볍게' }
 const pickOne = (label, name, options, current) =>
@@ -2592,8 +2625,8 @@ function thingAt(e) {
 function letGo() {
   if (!drag?.item || !drag.moved) return
   s.preview = null
-  const { x, z } = own().parts[selection.index]
-  Object.assign(selection, { x, z })
+  const { x, z, r } = own().parts[selection.index]
+  Object.assign(selection, { x, z, r })
   update()
 }
 // Two fingers bring the view closer or further away.
@@ -2608,6 +2641,7 @@ function lift(e) {
   if (fingers.size < 2) pinch = null
 }
 canvas.onpointerdown = (e) => {
+  if (looking()) return
   if (e.pointerType === 'touch') {
     if (e.isPrimary) fingers.clear()
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -2728,9 +2762,11 @@ document.addEventListener('pointerdown', (e) => {
 for (const event of ['pointerup', 'pointercancel'])
   document.addEventListener(event, () => steps.forEach((k) => activeKeys.delete(k)))
 onblur = () => activeKeys.clear()
+// The key by its place, so that WASD also work while the keyboard is set to Hangul.
+const keyOf = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key).toLowerCase()
 onkeydown = (e) => {
   if (dialog.open || front || choosing) return
-  const key = e.key.toLowerCase()
+  const key = keyOf(e)
   if (s.design && (key === 'delete' || key === 'backspace')) action('dropPicked')
   if (s.design && key === 'r') action('spin')
   if (s.design && key === 'escape') return action(erasing() ? 'erase' : 'unpick')
@@ -2746,9 +2782,38 @@ onkeydown = (e) => {
     activeKeys.add(key)
     walkingTo = null
     if (key === 'e' && !e.repeat) enter()
+    if (key === 'm' && !e.repeat) action('map')
   }
 }
-onkeyup = (e) => activeKeys.delete(e.key.toLowerCase())
+onkeyup = (e) => activeKeys.delete(keyOf(e))
+// With a mouse the view follows the hand without pressing, as in games seen through the eyes of
+// the player. Esc gives the pointer back, a click on the picture takes it again.
+const strolling = () => s.walk && !s.aerial && !s.showcase && !dialog.open && !front && !choosing
+const looking = () => document.pointerLockElement === canvas
+async function lookAround() {
+  if (!strolling() || looking() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return
+  try {
+    await canvas.requestPointerLock()
+  } catch {
+    // Browsers refuse for a moment after Esc. The next click works, and dragging always does.
+  }
+}
+document.addEventListener('pointerlockchange', () => {
+  document.body.classList.toggle('looking', looking())
+  drag = null
+  if (looking()) walkingTo = null
+})
+document.addEventListener('mousemove', (e) => {
+  // Some browsers send one wild jump now and then.
+  if (!looking() || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return
+  s.yaw -= e.movementX * 0.0024
+  s.pitch = Math.min(1.32, Math.max(-1.24, s.pitch + e.movementY * 0.0024))
+  game.draw(seen())
+})
+// The click that starts the walk, or one on the picture while walking.
+document.addEventListener('click', (e) => {
+  if (e.target === canvas || e.target.closest?.('[data-do]')) lookAround()
+})
 // Phones play sideways. Browsers that can hold the screen that way get a button for it; iPhones cannot.
 const turn = $('#turn button')
 turn.hidden = !document.fullscreenEnabled || !screen.orientation?.lock
@@ -2778,6 +2843,7 @@ let last = 0,
   refreshAt = { x: 0, z: 0 }
 function step(now) {
   requestAnimationFrame(step)
+  if (looking() && !strolling()) document.exitPointerLock()
   if (s.walk && !s.aerial && !s.showcase) {
     const swung = game.doors(
       { ...s.pos, level: s.inside === null ? 0 : s.level },
@@ -2850,18 +2916,19 @@ function stepTo(x, z) {
         const out =
           s.level === 0 &&
           layout(plan).segments.some((w) => w.type === 'door' && w.normal && touches(w, X, Z, 0.21))
-        if (out) visit(inside)
+        if (out) cross(inside, x, z)
         return out
       }
     } else {
       const halfDepth = (house.depth ?? 4.5) / 2
-      if (Z > halfDepth - 0.2 && Math.abs(X) < 0.74) {
-        visit(inside)
+      const doorway = Math.abs(X) < 0.6 && Z > 0
+      if (Z > halfDepth && doorway) {
+        cross(inside, x, z)
         return true
       }
       if (
         Math.abs(X) > (house.width ?? 6) / 2 - 0.23 ||
-        Math.abs(Z) > halfDepth - 0.17 ||
+        (Math.abs(Z) > halfDepth - 0.17 && !doorway) ||
         house.walls.some((w) => hitWall(X, Z, w))
       )
         return false
@@ -2891,23 +2958,28 @@ function stepTo(x, z) {
       const from = { x: pos.x - p.x, z: pos.z - p.z }
       if (house) {
         const ground = house.plans?.[0]
-        let wall, door
+        let wall,
+          door,
+          over = false
         if (ground) {
-          wall = blocked(ground, X, Z) || onFloor(ground, X, Z)
+          over = onFloor(ground, X, Z)
+          wall = blocked(ground, X, Z)
           door = layout(ground).segments.some(
             (w) => w.type === 'door' && w.normal && touches(w, X, Z, 0.2),
           )
         } else {
           wall =
             Math.abs(X) < (house.width ?? 6) / 2 + 0.2 && Math.abs(Z) < (house.depth ?? 4.5) / 2 + 0.34
-          door = wall && Math.abs(X) < 0.72 && Z > 0
+          door = wall && Math.abs(X) < 0.6 && Z > 0
+          over = door && Z < (house.depth ?? 4.5) / 2 - 0.02
+          if (door && canVisit(i)) wall = false
         }
-        if (door && canVisit(i)) {
-          near = i
-          enter()
+        if (wall || ((door || over) && !canVisit(i))) return false
+        if (over) {
+          if (!door) return false
+          cross(i, x, z)
           return true
         }
-        if (wall || door) return false
         if (bumps(furnitureSolids(house), from, { x: X, z: Z })) return false
       }
       if (bumps(game.solids(i), from, { x: X, z: Z })) return false

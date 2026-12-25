@@ -693,7 +693,7 @@ dialog .soft {
 }
 .art.moreArt {
   background-image: url(/collection.webp);
-  background-size: 1600% 1700%;
+  background-size: 1600% 1800%;
 }
 
 .levels {
@@ -3014,4 +3014,47 @@ main.closed {
   #dock.wide .cards {
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   }
+}
+
+/* Walking with the mouse held: the view turns by itself, so the bar only names the keys. */
+.keys {
+  display: none;
+}
+.looking .walkbar,
+.looking .pad,
+.looking .tools {
+  display: none;
+}
+.looking .keys {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 18px;
+  font-size: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.keys b {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #24473f;
+  color: #fff;
+  font-size: 13px;
+}
+.keys b:not(:first-of-type) {
+  margin-left: 9px;
+}
+.keys i {
+  position: fixed;
+  bottom: calc(50vh - 26px);
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #0005;
+  border-radius: 50%;
+  background: #fffc;
 }

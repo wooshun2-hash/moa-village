@@ -1,3 +1,4 @@
+import { koreanModel, paperLamp, potPlant as onggiPlant } from './korean.js'
 import { pi, white, wood, leaf, gold, dark } from './shapes.js'
 const black = '#29333e',
   gray = '#94a3ac',
@@ -9,6 +10,9 @@ const black = '#29333e',
   oak = '#e6ac69'
 // `hung` leaves out the legs of what hangs on a wall.
 export function extraModel(m, item, tint, hung = false) {
+  if (item.group === 17) return koreanModel(m, item.i, tint)
+  if (item.id === 'extra29') return koreanModel(m, 13, tint)
+  if (item.id === 'extra148') return onggiPlant(m, tint)
   const c = tint || [mint, oak, red, pink, glass, gold, white, red, mint, leaf, pink][item.group]
   const k = item.i
   const box = (...args) => m.round(...args)
@@ -601,8 +605,7 @@ export function extraModel(m, item, tint, hung = false) {
             bulb(0, 18, 0, 21)
             break
           case 12:
-            ball(red, 0, 37, 0, 47, 54, 47)
-            row(2, 47, (y) => cyl(gold, 0, 37 + y, 0, 26, 7, 26))
+            paperLamp(m, tint, 42, 46, 10, 100)
             break
           case 13:
             for (let j = 0; j < 5; j++) {

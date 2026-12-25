@@ -28,7 +28,7 @@ const shelves = [
   [
     '조명',
     0,
-    '버섯 등|집게 독서등|달 무드등|구름 조명|수정등|캔들 세트|캠핑 랜턴|용암 램프|원형 펜던트|샹들리에|레일 조명|라탄 천장등|종이 등롱|별 펜던트|선풍기 등|세 줄 식탁등',
+    '버섯 등|집게 독서등|달 무드등|구름 조명|수정등|캔들 세트|캠핑 랜턴|용암 램프|원형 펜던트|샹들리에|레일 조명|라탄 천장등|한지 등|별 펜던트|선풍기 등|세 줄 식탁등',
   ],
   [
     '생활 가전',
@@ -48,7 +48,7 @@ const shelves = [
   [
     '식물과 정원',
     5,
-    '선인장|대나무|해바라기|튤립|분재|야생화 덩굴문|수련|장미 덤불|소철|채소 온실|모닥불|우물|풍차|수레|물뿌리개|새집',
+    '선인장|대나무|해바라기|튤립|옹기 화분|야생화 덩굴문|수련|장미 덤불|소철|채소 온실|모닥불|우물|풍차|수레|물뿌리개|새집',
   ],
   [
     '반려동물과 취미',
@@ -82,6 +82,11 @@ const shelves = [
   ],
   // These carry on after the eight doors and roofs of the first sheet.
   ['넓은 문', -1, '차고 문|넓은 유리문|평평한 지붕'],
+  [
+    '한옥',
+    0,
+    '평상|툇마루|장독대|가마솥 아궁이|기와 담장|솟을대문|한옥 정자|솟대|소반|방석|이불과 요|반닫이|사방탁자|한국화 병풍|달항아리|한지 스탠드',
+  ],
 ]
 export const fittings = ['porch', 'awning', 'ledge', 'lantern']
 export const shelfNames = shelves.map(([name]) => name)
@@ -95,7 +100,8 @@ export const additions = shelves.flatMap(([shelf, room, names], group) =>
           ] ?? 'extra')
     return {
       name,
-      room,
+      // The first half of the Korean things stands in the yard.
+      room: group === 17 && i < 8 ? 5 : room,
       type,
       group,
       i,

@@ -16,13 +16,14 @@ import {
 } from './plan.js'
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
+import { lattice, timber } from './korean.js'
 import { drawWalls, stretches, windowHole } from './walls.js'
 
 export const frames = [
   '#8b4928',
   '#333f45',
   '#fdfcf8',
-  '#6b3a26',
+  '#7a5436',
   '#a9713f',
   '#5f4030',
   '#6f8f86',
@@ -71,11 +72,14 @@ export function sash(m, h, width, height, round = false, joined = [false, false]
       // The sill stands out enough to throw a shadow.
       else across(color, -height / 2 - 0.02, face * 0.15, trim + 0.03, 0.06, 0.16)
     }
-  m.shape('glass', '#ffffff', middle, 0, 0, glassW, glassH, 0.022)
+  // The Korean window has paper in it.
+  if (i === 3) lattice(m, bars, middle, 0, 0, glassW, glassH, h.bare || low)
+  else m.shape('glass', '#ffffff', middle, 0, 0, glassW, glassH, 0.022)
   if (h.bare) return
   // Where two windows meet, each has half of the post.
   for (const [n, side] of [-1, 1].entries())
     if (joined[n]) m.box(bars, side * (width / 2 - 0.0125), 0, 0, 0.025, glassH, 0.09)
+  if (i === 3) return
   if (i === 2) {
     // Two leaves that slide past each other
     for (const [n, side] of [-1, 1].entries()) {
@@ -90,11 +94,11 @@ export function sash(m, h, width, height, round = false, joined = [false, false]
     }
     return
   }
-  const n = i === 3 ? 4 : i === 4 ? 5 : 2
+  const n = i === 4 ? 5 : 2
   const wide = slim ? 0.03 : 0.038
   for (let j = 1; j < n; j++) m.box(bars, middle + glassW * (j / n - 0.5), 0, 0, wide, glassH, 0.07)
   if (slim) return m.box(bars, middle, height * 0.28, 0, glassW, wide, 0.072)
-  const rows = i === 3 ? 4 : 2
+  const rows = 2
   for (let j = 1; j < rows; j++) m.box(bars, middle, height * (j / rows - 0.5), 0, glassW, wide, 0.072)
 }
 export function insetDoor(m, h, width, doorPart) {
@@ -138,8 +142,9 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
   const color = h.tint.wall || walls[h.wall],
-    trim = h.wall === 1 ? '#414a47' : wood
-  const cap = h.tint.roof || roofs[h.roof]
+    trim = h.wall === 1 ? '#414a47' : h.wall === 3 || h.wall === 4 ? timber : wood
+  // Under tiles or thatch the beams show.
+  const cap = h.roof === 3 || h.roof === 4 ? timber : h.tint.roof || roofs[h.roof]
   function scaled(sx, sy, sz, build) {
     const prev = m.frame
     m.frame = prev.clone().scale(new Vector3(sx, sy, sz))
@@ -162,6 +167,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
       const laid = finishAt(h, i, 'floor')
       for (const { x, z, w, d } of floors) {
         if (!i) m.shadow(x, 0, z, w + 1.6, d + 1.4)
+        // A Korean house stands on a low bed of stone.
+        if (!i && (h.wall === 3 || h.wall === 4)) m.box('#bdb5a8', x, 0.03, z, w + 0.56, 0.09, d + 0.56)
         m.box(h.framed ? trim : color, x, 0.035, z, w + 0.09, 0.07, d + 0.09)
       }
       for (const room of h.rooms ? roomsOf(p) : [cells]) {

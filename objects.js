@@ -1,3 +1,4 @@
+import { pavilion, tallGate, tiledWall } from './korean.js'
 import { pi, wood, white, blue, dark, gold, leaf, flowers, tree, bush } from './shapes.js'
 
 const palette = ['#ffae42', '#649ba5', '#ec735c', '#7b9b7a', '#e5c282', '#a7673d', '#4fbdad', '#f493ac']
@@ -268,6 +269,10 @@ export function object(m, item, tint, hung = false) {
       else box(frame, 0, 0.16, 0, 1.45 * w, 0.32, 0.58)
       flowers(m, 0, k === 1 ? 0.54 : 0.25, 0, 8 + s, c, 0.28 * h)
     }
+    // The Korean kind of these is built apart.
+    if (s === 3 && k === 4) return tiledWall(m, tint)
+    if (s === 3 && k === 5) return tallGate(m, tint)
+    if (s === 3 && k === 15) return pavilion(m, tint)
     if (k === 3) {
       const col = tint || (s === 0 ? white : frame)
       for (let j = 0; j < 6; j++) {

@@ -185,7 +185,8 @@ export function drawWalls(
     }
     if (!low) board(trim, from, to, height - 0.04, 0.086, 0.192)
     for (const [k, u] of [run.from, run.to].entries())
-      if (ends[k] !== 'on') board(normal ? trim : wood, u - 0.08, u + 0.08, height / 2, height, 0.19)
+      if (ends[k] !== 'on')
+        board(normal || h.wall === 3 ? trim : wood, u - 0.08, u + 0.08, height / 2, height, 0.19)
     if (normal && !low && !cut && h.wall === 1 && run.to - run.from >= 1.5)
       for (let n = 0; n < 4; n++)
         m.box(

@@ -18,6 +18,7 @@ const tabletop = {
   7: [5, 12, 13, 14, 15],
   9: [0, 4],
   10: [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  17: [14, 15],
 }
 // Big ornaments are made smaller on a table: vase, cushion, bear, clock, fishbowl, books, speaker.
 const shrink = { 3: 0.5, 4: 0.85, 5: 0.58, 8: 0.5, 9: 0.5, 10: 0.8, 11: 0.5 }
@@ -38,14 +39,14 @@ export const hanger = (item) => (item.type === 'decor' && item.kind === 8 ? cloc
 // Furniture that stands with its back to a wall when it comes into a room.
 const backed = {
   furniture: [5, 6, 7, 12, 13, 14, 15, 17, 18, 19, 20, 21, 23],
-  extra: [20, 22, 23, 24, 26, 28, 33, 39, 42, 45, 105, 113],
+  extra: [20, 22, 23, 24, 26, 28, 33, 39, 42, 45, 105, 113, 283, 284, 285],
 }
 const isBacked = (item) => !!backed[item.type]?.includes(item.kind)
 // Where small things go by themselves, best first: kinds of furniture, then other pieces.
 const desks = [2, 8, 11, 23, 3, 13],
   counters = [8, 13, 2, 3, 11, 23],
   seats = [0, 5, 9, 1],
-  chests = [28, 24, 20, 30, 42]
+  chests = [283, 284, 28, 24, 20, 30, 42]
 function likes(item, under) {
   if (under.type === 'furniture') {
     const cushion = item.type === 'decor' && item.kind === 4

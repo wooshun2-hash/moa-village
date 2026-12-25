@@ -35,6 +35,7 @@ export const sections = {
     ['책장·옷장', kindIn('furniture', [6, 7, 15], [19, 20, 21, 26, 28])],
     ['주방', kindIn('furniture', [12, 13, 14])],
     ['욕실', kindIn('furniture', [16, 17, 18, 19])],
+    ['한옥 가구', kindIn('furniture', [], span(280, 287))],
     ['TV·거울', kindIn('furniture', [20], [18, 22, 23, 29])],
   ],
   3: [
@@ -42,6 +43,7 @@ export const sections = {
     ['꽃·식물', kindIn('garden', [2, 12, 13], [144, ...span(146, 152)])],
     ['울타리·길', kindIn('garden', [3, 4, 5, 11, 14])],
     ['연못·쉼터', kindIn('garden', [6, 7, 10, 15], [142, 143, 154, 155])],
+    ['한옥 마당', kindIn('garden', [], span(272, 279))],
     ['놀이·운동', kindIn('garden', [], [...span(128, 141)])],
     ['마당 소품', kindIn('garden', [8, 9], [153, 156, 157, 158, 159])],
   ],

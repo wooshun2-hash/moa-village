@@ -8,9 +8,10 @@ import { attic, roof, roofs } from './roof.js'
 import { Vector3 } from 'three'
 import { pi, wood, dark, white, gold, flowers } from './shapes.js'
 import { lookup } from './catalog.js'
+import { koreanLeaf, timber } from './korean.js'
 import { object } from './objects.js'
-const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#ffefcd', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
-const doors = ['#299f94', '#528492', '#eb664b', '#a45b30', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
+const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#f6efe1', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
+const doors = ['#299f94', '#528492', '#7a5233', '#80583a', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
 function windowPart(m, i, tint) {
   const h = { window: i, tint: { window: tint } },
     size = i === 1 ? 2.22 : 1.46
@@ -27,6 +28,8 @@ function doorPart(m, i, tint) {
   }
   const c = tint || doors[i],
     arch = i === 0 || i === 7
+  // Korean doors stand in plain timber.
+  const casing = i === 2 || i === 3 ? timber : white
   const w = i === 7 ? 1.63 : 1.23,
     h = arch ? 1.48 : 2.08
   // A frame round the opening, so that the room behind shows when the door stands open.
@@ -34,7 +37,7 @@ function doorPart(m, i, tint) {
     top = 2.36,
     side = (wide - w) / 2
   for (const a of [-1, 1]) {
-    m.box(white, a * (w / 2 + side / 2), arch ? h / 2 : top / 2, -0.02, side, arch ? h : top, 0.12)
+    m.box(casing, a * (w / 2 + side / 2), arch ? h / 2 : top / 2, -0.02, side, arch ? h : top, 0.12)
     m.box(dark, a * (w / 2 + 0.03), h / 2, 0.02, 0.06, h, 0.21)
   }
   if (arch) {
@@ -48,7 +51,7 @@ function doorPart(m, i, tint) {
     }
     m.shape('ring', dark, 0, h, 0.05, w + 0.1, w + 0.1, 0.5)
   } else {
-    m.box(white, 0, (h + top) / 2, -0.02, w, top - h, 0.12)
+    m.box(casing, 0, (h + top) / 2, -0.02, w, top - h, 0.12)
     m.box(dark, 0, h + 0.03, 0.02, w + 0.12, 0.06, 0.21)
   }
   m.round('#cdad86', 0, 0.055, 0.28, 1.7, 0.11, 0.66)
@@ -57,6 +60,7 @@ function doorPart(m, i, tint) {
   })
 }
 function doorLeaf(m, i, c, w, h, arch) {
+  if (i === 2 || i === 3) return koreanLeaf(m, i, c, w, h)
   m.box(c, 0, h / 2, 0.11, w, h, 0.12)
   if (arch) {
     m.shape('disk', c, 0, h, 0.11, w, 0.12, w, 0, pi / 2)
@@ -76,7 +80,6 @@ function doorLeaf(m, i, c, w, h, arch) {
         1.25,
         0.05,
       )
-    if (i === 3) for (let j = 0; j < 5; j++) m.box(c, 0, 0.7 + j * 0.27, 0.22, w, 0.048, 0.04)
     if (i === 5) m.box(c, 0, 1.27, 0.23, 1.51, 0.13, 0.1, 0.84)
   }
   for (let j = -2; j <= 2; j++)
@@ -94,8 +97,16 @@ function panel(m, house, width, front = false) {
   if (front) outerWall(m, i, c, width)
   else m.box(c, 0, 1.4, 0, width, 2.8, 0.17)
   for (const side of [-1, 1]) {
-    m.box([1, 2].includes(i) ? '#e5dfcb' : wood, side * (width / 2 - 0.09), 1.4, 0, 0.19, 2.8, 0.26)
-    if (i === 3 || i === 0) m.box(wood, side * 0.86, 1.4, 0.065, 0.14, 2.8, 0.15)
+    m.box(
+      [1, 2].includes(i) ? '#e5dfcb' : i === 3 ? timber : wood,
+      side * (width / 2 - 0.09),
+      1.4,
+      0,
+      0.19,
+      2.8,
+      0.26,
+    )
+    if (i === 3 || i === 0) m.box(i === 3 ? timber : wood, side * 0.86, 1.4, 0.065, 0.14, 2.8, 0.15)
     if (i === 5 || i === 6)
       for (let j = 0; j < 11; j++)
         m.box(c, side * (width / 4 + 0.37), j * 0.24 + 0.16, 0.1, width / 2 - 0.79, 0.212, 0.08)
@@ -120,8 +131,8 @@ function wallCard(m, i, c) {
   if (patterned.includes(i)) m.finish('wall', i, color, 0, storey / 2, 0, storey, storey, 0.19)
   else m.box(color, 0, storey / 2, 0, storey, storey, 0.19)
   if (i !== 3) return
-  for (const x of [-1.4, 0, 1.4]) m.box(wood, x, storey / 2, 0, 0.16, storey, 0.26)
-  for (const y of [0.1, storey - 0.08]) m.box(wood, 0, y, 0, storey, 0.18, 0.26)
+  for (const x of [-1.4, 0, 1.4]) m.box(timber, x, storey / 2, 0, 0.16, storey, 0.26)
+  for (const y of [0.1, storey - 0.08]) m.box(timber, 0, y, 0, storey, 0.18, 0.26)
 }
 export function sample(m, item, c) {
   if (item.group === 14) return fitting(m, item.type, item.i, c)
@@ -175,7 +186,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
             const glassWidth = house.window === 1 ? 1.93 : house.window === 7 ? 1.1 : 1.43
             const glassHeight = house.window === 1 ? 2.24 : 1.46
             const sill = 1.44 - glassHeight / 2
-            const frame = house.wall === 1 ? '#3c4748' : wood
+            const frame = house.wall === 1 ? '#3c4748' : [3, 4].includes(house.wall) ? timber : wood
             function solid(x, y, w, h) {
               if (w <= 0) return
               m.box(house.tint.wall || walls[house.wall], x, y, 0, w, h, 0.18)
