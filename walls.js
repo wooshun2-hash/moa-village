@@ -102,6 +102,15 @@ export function drawWalls(m, runs, { h, paper = () => ({}), floor, color, trim, 
         const { y, height: size, round } = windowHole(h.window)
         return { from: p.from, to: p.to, low: y - size / 2, high: y + size / 2, round }
       })
+      // Windows side by side share one hole, so no wall shows between them.
+      .sort((a, b) => a.from - b.from)
+      .reduce((list, o) => {
+        const last = list.at(-1)
+        const same = last && !o.round && last.to === o.from && last.low === o.low && last.high === o.high
+        if (same && o.low > 0) last.to = o.to
+        else list.push(o)
+        return list
+      }, [])
     const cuts = (list) => [...new Set(list)].sort((a, b) => a - b)
     // Paper may change where a room on either side ends.
     const changes = []

@@ -143,18 +143,29 @@ export function entrance(m, h, spacing) {
     })
 }
 // `at` names one window of the house, such as 0:123. Its trim can be left off.
-export function windowTrim(m, h, w, y, size, at = '') {
+// A louvred shutter, or a boarded one with two battens.
+function shutter(m, c, size, boarded) {
+  const w = 0.28,
+    height = size + 0.02
+  for (const side of [-1, 1]) m.box(c, (side * (w - 0.045)) / 2, 0, 0, 0.045, height, 0.055)
+  if (boarded) {
+    for (let k = -1; k <= 1; k++) m.box(c, k * 0.066, 0, -0.004, 0.06, height, 0.035)
+    for (const k of [-1, 1]) m.box(c, 0, k * size * 0.32, 0.022, w, 0.09, 0.03)
+    return
+  }
+  for (const k of [-1, 0, 1]) m.box(c, 0, (k * (height - 0.06)) / 2, 0, w, 0.06, 0.055)
+  const slats = m.simple ? 4 : 14
+  for (let k = 0; k < slats; k++)
+    m.box(c, 0, ((k + 0.5) / slats - 0.5) * (height - 0.1), 0, w - 0.08, 0.07, 0.014, 0, 0.6)
+}
+export function windowTrim(m, h, w, y, size, at = '', joined = []) {
   const on = (kind) => h[kind] >= 0 && !h.off?.includes(kind + ':' + at)
   // Shutters belong to the shape of the window.
   if ([0, 5, 6].includes(h.window)) {
     const i = h.window,
-      c = h.tint.shutters || h.tint.window || ['#389888', '#744632', '#faf8cd'][i && i - 4]
-    for (const side of [-1, 1])
-      m.at(side * (w / 2 + 0.13), y, 0.1, 0, () => {
-        m.round(c, 0, 0, 0, 0.25, size + 0.06, 0.07)
-        for (let k = -3; k <= 3; k++)
-          m.box(i ? dark : '#76b798', 0, (k * size) / 8.4, 0.035, 0.19, 0.05, 0.03)
-      })
+      c = h.tint.shutters || h.tint.window || ['#389888', '#744632', '#f4f1e4'][i && i - 4]
+    for (const [n, side] of [-1, 1].entries())
+      if (!joined[n]) m.at(side * (w / 2 + 0.23), y, 0.115, 0, () => shutter(m, c, size, i === 5))
   }
   if (on('awning'))
     m.tagged('awning:' + at, () =>

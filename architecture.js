@@ -17,45 +17,81 @@ import { drawWalls, stretches, windowHole } from './walls.js'
 
 export const frames = [
   '#8b4928',
-  '#445660',
-  '#f2eee1',
-  '#82412a',
-  '#9f6237',
-  '#744632',
-  '#faf8cd',
-  '#fff2db',
+  '#333f45',
+  '#fdfcf8',
+  '#6b3a26',
+  '#a9713f',
+  '#5f4030',
+  '#6f8f86',
+  '#8b5a34',
 ]
 
-// Both faces share recessed glass between the wall segments.
-export function sash(m, h, width, height, round = false) {
+// A window as it is built: a casing against the wall on both sides, a sill, the frame, and glass
+// set back between them. Windows side by side (`joined`, left and right) make one wide window.
+export function sash(m, h, width, height, round = false, joined = [false, false], low = false) {
   const i = h.window
   const color = h.tint.window || frames[i],
     bars = h.tint.bars || ([0, 5].includes(i) ? white : color)
   if (round) {
     m.shape('pane', '#ffffff', 0, 0, 0, 0.92, 0.92, 0.026)
-    m.shape('ring', h.tint.window || '#8b5a34', 0, 0, 0, 1.06, 1.06, 2)
+    m.shape('ring', color, 0, 0, 0, 1.06, 1.06, 2.6)
     if (h.bare) return
-    m.box(bars, 0, 0, 0, 0.056, 0.86, 0.075)
-    m.box(bars, 0, 0, 0, 0.86, 0.056, 0.075)
+    m.box(bars, 0, 0, 0, 0.05, 0.86, 0.07)
+    m.box(bars, 0, 0, 0, 0.86, 0.05, 0.07)
     return
   }
-  const bar = i === 1 ? 0.055 : 0.075
-  const glassH = height - 2 * bar,
-    glassW = width - 2 * bar
-  for (const d of [-1, 1]) {
-    m.box(color, (d * (width - bar)) / 2, 0, 0, bar, height, 0.175)
-    m.box(color, 0, (d * (height - bar)) / 2, 0, width, bar, 0.175)
+  const slim = i === 1
+  const bar = slim ? 0.05 : 0.065,
+    trim = slim ? 0.05 : 0.085
+  const ends = joined.map((on) => (on ? 0 : bar)),
+    glassW = width - ends[0] - ends[1],
+    glassH = height - 2 * bar,
+    middle = (ends[0] - ends[1]) / 2
+  // A piece as wide as the window, reaching past its free ends.
+  const across = (c, y, z, past, tall, deep) => {
+    const [a, b] = joined.map((on) => (on ? 0 : past))
+    m.box(c, (b - a) / 2, y, z, width + a + b, tall, deep)
   }
-  m.shape('glass', '#ffffff', 0, 0, 0, glassW, glassH, 0.026)
+  for (const [n, side] of [-1, 1].entries()) {
+    across(color, (side * (height - bar)) / 2, 0, 0, bar, 0.2)
+    if (joined[n]) continue
+    m.box(color, (side * (width - bar)) / 2, 0, 0, bar, height, 0.2)
+  }
+  if (!low)
+    for (const face of [-1, 1]) {
+      const z = face * 0.108
+      for (const [n, side] of [-1, 1].entries())
+        if (!joined[n]) m.box(color, side * (width / 2 + trim / 2 - 0.012), 0, z, trim, height, 0.045)
+      across(color, height / 2 + trim / 2 - 0.012, z, trim - 0.012, trim, 0.05)
+      if (slim) across(color, -height / 2 - trim / 2 + 0.012, z, trim - 0.012, trim, 0.05)
+      // The sill stands out enough to throw a shadow.
+      else across(color, -height / 2 - 0.02, face * 0.15, trim + 0.03, 0.06, 0.16)
+    }
+  m.shape('glass', '#ffffff', middle, 0, 0, glassW, glassH, 0.022)
   if (h.bare) return
-  const n = i === 3 ? 4 : i === 4 ? 5 : i === 2 ? 3 : 2
-  for (let j = 1; j < n; j++)
-    m.box(bars, width * (j / n - 0.5), 0, 0, i === 1 ? 0.032 : 0.044, glassH, 0.075)
-  if (i !== 1 && i !== 2) {
-    const rows = i === 3 ? 4 : 2
-    for (let j = 1; j < rows; j++) m.box(bars, 0, height * (j / rows - 0.5), 0, glassW, 0.05, 0.076)
+  // Where two windows meet, each has half of the post.
+  for (const [n, side] of [-1, 1].entries())
+    if (joined[n]) m.box(bars, side * (width / 2 - 0.0125), 0, 0, 0.025, glassH, 0.09)
+  if (i === 2) {
+    // Two leaves that slide past each other
+    for (const [n, side] of [-1, 1].entries()) {
+      const w = glassW / 2 + 0.025,
+        x = middle + (side * (glassW - w)) / 2,
+        z = side * 0.026
+      for (const d of [-1, 1]) {
+        m.box(bars, x + (d * (w - 0.045)) / 2, 0, z, 0.045, glassH, 0.05)
+        m.box(bars, x, (d * (glassH - 0.045)) / 2, z, w, 0.045, 0.05)
+      }
+      if (n) m.box('#9aa3a6', x - w / 2 + 0.022, 0, z + 0.03, 0.016, 0.16, 0.016)
+    }
+    return
   }
-  if (i === 1) m.box(bars, 0, height * 0.28, 0, glassW, 0.038, 0.08)
+  const n = i === 3 ? 4 : i === 4 ? 5 : 2
+  const wide = slim ? 0.03 : 0.038
+  for (let j = 1; j < n; j++) m.box(bars, middle + glassW * (j / n - 0.5), 0, 0, wide, glassH, 0.07)
+  if (slim) return m.box(bars, middle, height * 0.28, 0, glassW, wide, 0.072)
+  const rows = i === 3 ? 4 : 2
+  for (let j = 1; j < rows; j++) m.box(bars, middle, height * (j / rows - 0.5), 0, glassW, wide, 0.072)
 }
 export function insetDoor(m, h, width, doorPart) {
   const prev = m.frame
@@ -156,7 +192,18 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           capped: open || (cut && i === level),
         },
       )
-      for (const { id, x, z, v, normal, type, len } of segments) {
+      const beside = (one, step) =>
+        segments.some(
+          (o) =>
+            o.type === 'window' &&
+            o.v === one.v &&
+            o.normal === one.normal &&
+            Math.abs(o.x - one.x - (one.v ? 0 : step)) < 0.01 &&
+            Math.abs(o.z - one.z - (one.v ? step : 0)) < 0.01 &&
+            !!(far && !far.has(o.id)) === !!(far && !far.has(one.id)),
+        )
+      for (const segment of segments) {
+        const { id, x, z, v, normal, type, len } = segment
         if (type === 'wall') continue
         const low = far && !far.has(id)
         const angle = v ? (normal < 0 ? -pi / 2 : pi / 2) : normal < 0 ? pi : 0
@@ -165,9 +212,12 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           m.pick = (type === 'window' ? 'windows:' : 'doors:') + i + ':' + id
           if (type === 'window') {
             const { y, height: size, round } = windowHole(h.window)
-            if (low) return m.at(0, height + 0.24, 0, 0, () => sash(m, h, len, 0.5))
-            if (normal && !inside) windowTrim(m, h, len, y - 0.12, size, i + ':' + id)
-            m.at(0, y - 0.12, 0, 0, () => sash(m, h, len, size, round))
+            // Which way along the wall is this window's own right hand
+            const right = v === normal < 0 ? len : -len
+            const joined = round ? [false, false] : [beside(segment, -right), beside(segment, right)]
+            if (low) return m.at(0, height + 0.24, 0, 0, () => sash(m, h, len, 0.5, false, joined, true))
+            if (normal && !inside) windowTrim(m, h, len, y - 0.12, size, i + ':' + id, joined)
+            m.at(0, y - 0.12, 0, 0, () => sash(m, h, len, size, round, joined))
           } else {
             // The frame goes no higher than the door itself.
             const jamb = low ? height : 2.24

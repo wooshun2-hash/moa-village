@@ -1969,13 +1969,15 @@ function action(id, arg) {
       s.level = 0
       render()
       break
-    case 'design':
+    case 'design': {
+      // The storey in view, or that of the part just pressed.
+      const storeyNow = fixture?.level || (s.cut ? s.level : 0)
       dialog.close()
       reset()
       if (shelf[1] === ceilings) shelf[1] = 0
       builder.use(arg ?? (isLot(own()) ? 'room' : 'pick'))
       s.design = true
-      s.level = 0
+      s.level = storeyNow
       // Seen almost from above and square on, like drawing on paper.
       s.yaw = 0.06
       s.cut = true
@@ -1983,6 +1985,7 @@ function action(id, arg) {
       s.zoom = 1
       render()
       break
+    }
     case 'finish':
       // Step back and look at the whole house, roof and all.
       leaveDesign()

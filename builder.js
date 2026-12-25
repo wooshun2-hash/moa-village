@@ -38,7 +38,7 @@ export const hints = {
   room: '바닥을 끌어서 네모를 그려요. 집에 겹쳐 그리면 이어져요.',
   wall: '집 안에 선을 그으면 방이 나뉘어요.',
   doors: '초록 칸을 누르면 문이 생기고, 달린 문을 누르면 없어져요.',
-  windows: '초록 칸을 누르면 창문이 생기고, 달린 창문을 누르면 없어져요.',
+  windows: '초록 칸을 누르면 창문, 벽을 따라 쭉 끌면 넓은 통창이 돼요.',
   stair: '계단을 놓을 바닥을 눌러요. 2층도 같이 생겨요.',
   erase: '바닥을 끌면 그만큼 지워져요. 벽이나 문은 눌러서 지워요.',
 }
@@ -276,7 +276,8 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     if (tool === 'doors' || tool === 'windows')
       for (const id of spacedSlots(plan(), tool))
         if (ghost?.id !== id) boxes.push(holeBox(tool, id, '#8af0c4'))
-    if (ghost?.type === 'hole') boxes.push(holeBox(ghost.kind, ghost.id, green))
+    if (ghost?.type === 'hole')
+      for (const id of ghost.ids ?? [ghost.id]) boxes.push(holeBox(ghost.kind, id, green))
     if (ghost?.type === 'stair') boxes.push(...stairBox(ghost.stair, green))
     if (ghost?.type === 'hit') boxes.push(...shapeOf(ghost.hit, tool === 'pick' ? yellow : red))
     else if (picked && !moving) boxes.push(...shapeOf(picked, yellow))
@@ -304,12 +305,13 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
 
   function aim(e) {
     if (tool === 'doors' || tool === 'windows') {
+      // On a small screen many places lie under one finger, so the nearest of all counts.
       const there = closest(e, plan()[tool], 2, 40)
-      if (there !== null) {
+      const id = closest(e, spacedSlots(plan(), tool), 2, 90)
+      if (there !== null && (id === null || closest(e, [there, id], 2, Infinity) === there)) {
         ghost = { type: 'hit', hit: { kind: tool, id: there } }
         return
       }
-      const id = closest(e, spacedSlots(plan(), tool), 2, 90)
       ghost = id === null ? null : { type: 'hole', kind: tool, id }
     } else if (tool === 'stair') {
       const at = grid(e)
@@ -318,6 +320,31 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
       const found = at && nearestStair(withoutStair(), at.x, at.z, turn)
       ghost = found && { type: 'stair', key, stair: found.stair }
     }
+  }
+  // Windows side by side, from the one first pressed to the one under the hand.
+  function row(e) {
+    // Windows already there are passed over and kept.
+    const slots = new Set([...openingSlots(plan(), 'windows'), ...plan().windows]),
+      from = coords(drag.first),
+      pace = nextEdge(drag.first) - drag.first
+    const list = (dir) => {
+      const ids = []
+      for (let id = drag.first; slots.has(id) && coords(id).v === from.v; id += 2 * pace * dir) {
+        const at = coords(id)
+        if (from.v ? at.x !== from.x : at.z !== from.z) break
+        ids.push(id)
+      }
+      return ids
+    }
+    const [ahead, behind] = [list(1), list(-1)]
+    const last = closest(e, [...ahead, ...behind], 2, Infinity)
+    // A shaky press on a window is still a press.
+    if (last === drag.first && plan().windows.includes(last)) {
+      ghost = { type: 'hit', hit: { kind: 'windows', id: last } }
+      return
+    }
+    const ids = ahead.includes(last) ? ahead : behind
+    ghost = { type: 'hole', kind: 'windows', id: drag.first, ids: ids.slice(0, ids.indexOf(last) + 1) }
   }
   // Kept while hovering, so the layouts of these plans stay cached.
   let bare = null
@@ -362,6 +389,7 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     } else {
       drag = {}
       aim(e)
+      if (tool === 'windows' && ghost) drag.first = ghost.id ?? ghost.hit.id
     }
     paint()
     game.draw(s)
@@ -442,7 +470,8 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
         a: { x: Math.min(first.a.x, last.a.x), z: Math.min(first.a.z, last.a.z) },
         b: { x: Math.max(first.b.x, last.b.x), z: Math.max(first.b.z, last.b.z) },
       }
-    } else aim(e)
+    } else if (tool === 'windows' && drag.first !== undefined) row(e)
+    else aim(e)
     paint()
     game.draw(s)
   }
@@ -481,8 +510,10 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
       if (was.ghost?.type === 'rub') rub(was.ghost)
       else if (was.drag.hit) remove(was.drag.hit)
     } else if (was.ghost?.type === 'hit') remove(was.ghost.hit)
-    else if (was.ghost?.type === 'hole') commit(opening(plan(), was.ghost.id, tool))
-    else if (was.ghost?.type === 'stair') place(was.ghost.stair)
+    else if (was.ghost?.type === 'hole') {
+      const ids = (was.ghost.ids ?? [was.ghost.id]).filter((id) => !plan()[tool].includes(id))
+      if (ids.length) commit(ids.reduce((p, id) => opening(p, id, tool) ?? p, plan()))
+    } else if (was.ghost?.type === 'stair') place(was.ghost.stair)
     else if (tool === 'stair') toast('계단은 앞뒤로 3칸쯤 빈 바닥이 필요해요')
     else toast('벽 가까이에 놓아 주세요')
     render()

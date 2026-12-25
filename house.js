@@ -1,5 +1,5 @@
 import { fitting, entrance, windowTrim } from './exterior.js'
-import { architecture, frames, sash, insetDoor } from './architecture.js'
+import { architecture, sash, insetDoor } from './architecture.js'
 import { onFloor, storey } from './plan.js'
 import { patterned } from './walls.js'
 import { fit } from './solids.js'
@@ -11,43 +11,12 @@ import { lookup } from './catalog.js'
 import { object } from './objects.js'
 const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#ffefcd', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
 const doors = ['#299f94', '#528492', '#eb664b', '#a45b30', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
-function windowPart(m, i, tint, interior = false) {
-  const w = [1.17, 1.68, 1.55, 1.48, 1.17, 1.2, 1.45, 1.13][i],
-    h = i === 1 ? 1.94 : 1.22
-  const frame = tint || frames[i]
-  if (i === 1) {
-    sash(m, { window: 1, tint: { window: tint } }, 1.93, 2.24)
-    return
-  }
-  if (i === 7) {
-    attic(m, 0, 0)
-    return
-  }
-  m.box(frame, 0, 0, 0, w + 0.16, h + 0.16, 0.12)
-  m.box('#417388', 0, 0, 0.08, w, h, 0.065)
-  m.shape('glass', '#ffffff', 0, -0.08, 0.117, w - 0.09, h - 0.22, 0.025)
-  const count = [2, 2, 3, 5, 4, 2, 2][i],
-    trim = i === 0 || i === 5 ? white : frame
-  for (let j = 1; j < count; j++) m.box(trim, w * (j / count - 0.5), 0, 0.15, 0.064, h, 0.06)
-  if (i !== 1 && i !== 2)
-    for (let j = 0; j < (i === 3 ? 4 : 1); j++)
-      m.box(trim, 0, i === 3 ? j * 0.25 - 0.37 : 0.08, 0.15, w, 0.06, 0.06)
-  if ([0, 5, 6].includes(i)) {
-    for (const side of [-1, 1]) {
-      const x = side * (w / 2 + 0.21),
-        c = tint || (i === 0 ? '#389888' : frame)
-      m.round(c, x, 0, 0.06, 0.31, h + 0.1, 0.13)
-      for (let k = -3; k <= 3; k++)
-        m.box(i === 0 ? '#76b798' : dark, x, k * 0.155, 0.14, 0.26, 0.06, 0.045)
-    }
-  }
-  m.box(white, 0, -h / 2 - 0.1, 0.07, w + 0.35, 0.13, 0.38)
-  if (!interior && (i === 0 || i === 6)) {
-    m.round(wood, 0, -0.83, 0.23, 1.32, 0.29, 0.34)
-    m.box('#c77943', 0, -0.74, 0.23, 1.41, 0.09, 0.41)
-    m.ball('#64a935', 0, -0.62, 0.24, 1.45, 0.27, 0.42)
-    flowers(m, 0, -0.68, 0.25, 14, '#ff4771', 0.18)
-  }
+function windowPart(m, i, tint) {
+  const h = { window: i, tint: { window: tint } },
+    size = i === 1 ? 2.22 : 1.46
+  if (i === 7) return m.at(0, 0, 0, 0, () => sash(m, h, 1, 1, true))
+  sash(m, h, 1.3, size)
+  windowTrim(m, h, 1.3, 0, size)
 }
 function doorPart(m, i, tint) {
   const c = tint || doors[i],
@@ -146,7 +115,7 @@ export function sample(m, item, c) {
       wallCard(m, i, c)
       break
     case 'window':
-      windowPart(m, i, c, true)
+      windowPart(m, i, c)
       break
     case 'door':
       doorPart(m, i, c)

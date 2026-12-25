@@ -592,7 +592,8 @@ export function world(canvas) {
   function refresh(state) {
     let changed = false
     const { mine, walk, inside, houses, cut, pos, preview } = state
-    streets.visible = forest.visible = inside === null
+    // The village goes on outside the windows.
+    streets.visible = forest.visible = true
     const focus = walk ? pos : plots[mine]
     plots.forEach(({ x, z }, i) => {
       const dist = Math.hypot(focus.x - x, focus.z - z)
@@ -1055,8 +1056,7 @@ export function world(canvas) {
     for (const [id, node] of nodes) {
       if (inside !== null) {
         node.on = node.hedge.on = undefined
-        node.plot.visible = node.hedge.groups[0].visible = false
-        node.building.visible = id === inside
+        node.plot.visible = node.hedge.groups[0].visible = node.building.visible = true
         continue
       }
       let clear = true
@@ -1079,7 +1079,7 @@ export function world(canvas) {
     }
     air.outdoors.value = Number(outside)
     if (walk && !state.aerial && !state.showcase) {
-      scene.fog.density = outside ? 0.021 : 0
+      scene.fog.density = 0.021
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
       if (moved > 3 || eye.inside !== inside) fade()
       eye = { x: f.x, z: f.z, inside, walked: moved < 1 ? eye.walked + moved : 0 }
