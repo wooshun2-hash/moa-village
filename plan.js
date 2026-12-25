@@ -202,6 +202,122 @@ export function rectangles(cells) {
   }
   return out
 }
+// The wings of a house of any outline, widest first, each with a ridge along its length.
+// A wing meeting an earlier one stops under that ridge, so their slopes cross in a valley.
+const wingCache = new WeakMap()
+export function roofWings(cells) {
+  if (wingCache.has(cells)) return wingCache.get(cells)
+  const sum = Array.from({ length: cols + 1 }, () => new Int16Array(rows + 1))
+  const count = (grid, a, b, c, d) => grid[c][d] - grid[a][d] - grid[c][b] + grid[a][b]
+  const tally = (grid, has) => {
+    for (let x = 0; x < cols; x++)
+      for (let z = 0; z < rows; z++)
+        grid[x + 1][z + 1] = grid[x][z + 1] + grid[x + 1][z] - grid[x][z] + Number(has(edge(x, z)))
+  }
+  tally(sum, (id) => cells.has(id))
+  const full = []
+  for (let a = 0; a < cols; a++)
+    for (let b = 0; b < rows; b++)
+      for (let c = a + 1; c <= cols; c++)
+        for (let d = b + 1; d <= rows; d++) {
+          if (count(sum, a, b, c, d) !== (c - a) * (d - b)) break
+          full.push([a, b, c, d])
+        }
+  const left = new Set(cells),
+    fresh = Array.from({ length: cols + 1 }, () => new Int16Array(rows + 1)),
+    picked = []
+  while (left.size) {
+    tally(fresh, (id) => left.has(id))
+    let best,
+      most = 0
+    for (const r of full) {
+      const gain = count(fresh, ...r)
+      if (!gain) continue
+      const score = gain * 1000 + (r[2] - r[0]) * (r[3] - r[1])
+      if (score > most) {
+        most = score
+        best = r
+      }
+    }
+    // What is new about this wing tells which way it grows out of the ones before it.
+    let [x0, z0, x1, z1] = [cols, rows, 0, 0]
+    for (const id of left) {
+      const { x, z } = coords(id)
+      if (x < best[0] || x >= best[2] || z < best[1] || z >= best[3]) continue
+      left.delete(id)
+      x0 = Math.min(x0, x)
+      x1 = Math.max(x1, x + 1)
+      z0 = Math.min(z0, z)
+      z1 = Math.max(z1, z + 1)
+    }
+    picked.push({ box: best, fresh: [x0, z0, x1, z1] })
+  }
+  const wings = []
+  for (const { box, fresh } of picked) {
+    const partX = fresh[2] - fresh[0] < box[2] - box[0],
+      partZ = fresh[3] - fresh[1] < box[3] - box[1]
+    const turned = partX === partZ ? box[3] - box[1] > box[2] - box[0] : partZ
+    // Ends along the ridge, and sides across it.
+    let [from, to, near, far] = turned
+      ? [box[1], box[3], box[0], box[2]]
+      : [box[0], box[2], box[1], box[3]]
+    const joined = [false, false]
+    let parent,
+      beside = false
+    for (const [n, w] of wings.entries()) {
+      const [lo, hi] = [w.near, w.far],
+        mid = (lo + hi) / 2
+      if (w.turned !== turned) {
+        if (near < w.from || far > w.to) continue
+        if (!joined[0] && from >= lo && from < mid && to > mid) {
+          from = mid
+          joined[0] = true
+        } else if (!joined[1] && to <= hi && to > mid && from < mid) {
+          to = mid
+          joined[1] = true
+        } else continue
+        const side = joined[1] && to === mid ? -1 : 1
+        w.busy.push({
+          side: turned ? side : -side,
+          x: (near + far) / 2 / 2 - (w.from + w.to) / 4,
+          w: (far - near) / 2,
+        })
+      } else {
+        // Side by side: a lower roof that starts at the other's end wall.
+        if (near < lo || far > hi) continue
+        if (from >= w.from && from < w.to && to > w.to) {
+          from = w.to
+          beside = true
+          joined[0] = true
+        } else if (to <= w.to && to > w.from && from < w.from) {
+          to = w.from
+          beside = true
+          joined[1] = true
+        } else continue
+      }
+      if (parent === undefined || w.far - w.near < wings[parent].far - wings[parent].near) parent = n
+    }
+    wings.push({ turned, from, to, near, far, joined, parent, beside, busy: [] })
+  }
+  const result = wings.map(({ turned, from, to, near, far, joined, parent, beside, busy }) => {
+    const along = (from + to) / 4 - (turned ? 4 : 5),
+      across = (near + far) / 4 - (turned ? 5 : 4)
+    return {
+      x: turned ? across : along,
+      z: turned ? along : across,
+      len: (to - from) / 2,
+      span: (far - near) / 2,
+      turned,
+      // Turning a quarter puts the far end first.
+      joined: turned ? [joined[1], joined[0]] : joined,
+      parent,
+      beside,
+      busy: busy.map((b) => (turned ? { ...b, x: -b.x } : b)),
+    }
+  })
+  wingCache.set(cells, result)
+  return result
+}
 export function onFloor(p, x, z) {
   return (
     x >= -5 &&

@@ -50,6 +50,7 @@ function validHouse(h) {
     h.walls.every((w) => [w.x, w.z, w.dx, w.dz].every(coord) && color(w.c))
   )
 }
+export const praiseKinds = 6
 export class Room {
   constructor(ctx, sql) {
     this.ctx = ctx
@@ -62,6 +63,10 @@ export class Room {
     sql.exec('CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
     // Houses still being built. Classmates only learn that a gift box stands there.
     sql.exec('CREATE TABLE IF NOT EXISTS wrapped (id INTEGER PRIMARY KEY)')
+    // One sticker a visitor may leave on each finished house. The teacher visits as -1.
+    sql.exec(
+      'CREATE TABLE IF NOT EXISTS praise (house INTEGER, visitor INTEGER, kind INTEGER, PRIMARY KEY (house, visitor))',
+    )
     this.misses = []
   }
   rows(query, ...params) {
@@ -130,6 +135,23 @@ export class Room {
       else if (!quiet) client.send(box)
     }
   }
+  praises() {
+    return this.rows('SELECT * FROM praise ORDER BY house, visitor').map((r) => [
+      r.house,
+      r.visitor,
+      r.kind,
+    ])
+  }
+  // A visitor puts a sticker on someone else's finished house, swaps it, or takes it off (null).
+  praise(by, { id, kind }) {
+    if (id === by || !this.rows('SELECT id FROM plots WHERE id=?', Number(id)).length) return
+    if (this.wrapped().has(id)) return
+    if (kind === null) this.sql.exec('DELETE FROM praise WHERE house=? AND visitor=?', id, by)
+    else if (Number.isInteger(kind) && kind >= 0 && kind < praiseKinds)
+      this.sql.exec('INSERT OR REPLACE INTO praise VALUES(?,?,?)', id, by, kind)
+    else return
+    this.broadcast({ type: 'praise', id, by, kind })
+  }
   settings() {
     return { mode: this.get('mode') ?? 'order', locked: this.get('locked') === '1' }
   }
@@ -142,6 +164,7 @@ export class Room {
         type: 'ready',
         teacher: true,
         plots: this.residents({ teacher: true }),
+        praises: this.praises(),
         ...this.settings(),
       }),
     )
@@ -152,6 +175,7 @@ export class Room {
       if (typeof data.locked === 'boolean') this.set('locked', data.locked ? '1' : '0')
     }
     if (data.type === 'evict') this.evict(data.id, data.name)
+    if (data.type === 'praise' && this.get('key')) this.praise(-1, data)
     if (['settings', 'evict', 'members'].includes(data.type)) this.members(socket)
   }
   members(socket) {
@@ -172,6 +196,7 @@ export class Room {
     this.sql.exec('DELETE FROM plots WHERE id=?', id)
     this.sql.exec('DELETE FROM recovery WHERE id=?', id)
     this.sql.exec('DELETE FROM wrapped WHERE id=?', id)
+    this.sql.exec('DELETE FROM praise WHERE house=? OR visitor=?', id, id)
     for (const client of this.ctx.getWebSockets())
       if (client.deserializeAttachment()?.id === id) {
         client.serializeAttachment(null)
@@ -234,6 +259,7 @@ export class Room {
         type: 'ready',
         id,
         plots: this.residents({ mine: id }),
+        praises: this.praises(),
         recovery: this.recoveryCode(id),
         fresh: !existing,
         // Older rooms have no teacher, so whoever settled first looks after them.
@@ -258,6 +284,7 @@ export class Room {
         data.id !== home
       )
         return this.manage(socket, data)
+      if (data.type === 'praise') return this.praise(id, data)
       if (data.type === 'save') {
         if (!validHouse(data.house))
           return socket.send(JSON.stringify({ type: 'rejected', seq: data.seq }))

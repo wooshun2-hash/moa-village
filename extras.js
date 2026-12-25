@@ -894,7 +894,7 @@ export function extraModel(m, item, tint) {
             break
           case 15:
             panel(white, 329, 21, 211)
-            box(glass, 0, 21, 0, 299, 6, 184)
+            m.shape('pool', white, 0, 21, 0, 299, 6, 184)
             row(2, 54, (x) => {
               m.shape('ring', gray, x, 31, 98, 47, 47, 47, 0, pi / 2, pi / 2)
               box(gray, x, 24, 78, 4, 32, 4)

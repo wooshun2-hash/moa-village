@@ -1,0 +1,194 @@
+// Light, wind and materials shared by everything drawn in the village.
+import * as T from 'three'
+
+export const air = {
+  time: { value: 0 },
+  // 0 stands still, 1 is a light breeze.
+  wind: { value: 0 },
+  night: { value: 0 },
+  outdoors: { value: 1 },
+  sunDir: { value: new T.Vector3(-0.42, 0.75, 0.38).normalize() },
+  sunColor: { value: new T.Color('#fff0d2') },
+  zenith: { value: new T.Color('#4fb4ea') },
+  horizon: { value: new T.Color('#dff3f5') },
+}
+export const noise = /* glsl */ `
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return noise(p)*.55+noise(p*2.1+7.)*.29+noise(p*4.3+3.)*.16;}
+`
+// The sky as seen in direction d, down to the hills on the horizon.
+export const heavens = /* glsl */ `
+vec3 heavens(vec3 d){float h=max(0.,d.y);
+        vec3 c=mix(horizon,zenith,pow(h,.55));
+        float s=max(0.,dot(d,normalize(sunDir*vec3(1.,.62,1.))));
+        c+=sunColor*(.32*pow(s,9.)+.5*pow(s,90.))*(1.-.8*night);
+        c=mix(c,vec3(1.,.97,.85),smoothstep(.9975,.9984,s));
+        vec2 p=d.xz/(d.y+.16);float n=fbm(p*1.25+time*vec2(.009,.004)),m=fbm(p*1.25+vec2(.05,.09)+time*vec2(.009,.004));
+        float cover=smoothstep(.5,.68,n)*smoothstep(.02,.16,d.y);
+        vec3 puff=mix(vec3(1.),horizon*.82,smoothstep(-.02,.14,m-n+.05));
+        c=mix(c,mix(puff,zenith*1.6+.05,night*.85),cover*.92);
+        vec2 q=d.xz/(abs(d.y)+.4)*46.;float star=step(.985,hash(floor(q)))*smoothstep(.32,.05,length(fract(q)-.5));
+        c+=star*night*(1.-cover)*smoothstep(.05,.3,d.y)*(.6+.4*sin(time*2.+hash(floor(q))*40.));
+        vec2 a=normalize(d.xz+1e-5);
+        float far=.035+.05*noise(a*3.+20.)+.02*noise(a*11.+40.);
+        float close=.012+.03*noise(a*5.+60.)+.009*noise(a*37.+80.);
+        c=mix(c,mix(horizon,zenith*.8+vec3(.02,.08,.06),.42),smoothstep(far+.004,far-.004,d.y));
+        c=mix(c,mix(horizon,vec3(.27,.5,.36)*(1.-.75*night),.5),smoothstep(close+.004,close-.004,d.y));
+        return c;}
+`
+// Rewrites the shader of a built-in material. `vertex` may move `drift` (world space) and `colour`
+// changes diffuseColor; both can read vWorld and the values in `air`.
+export function patch(material, { head = '', vertex = '', colour = '', glow = '', uniforms = {} }) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, air, uniforms)
+    const shared =
+      'varying vec3 vWorld;varying vec3 vLocal;uniform float time,wind,night,outdoors;uniform vec3 sunDir,sunColor,zenith,horizon;\n' +
+      noise +
+      head
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#define BANKED\n#include <common>\n' + shared)
+      .replace(
+        '#include <project_vertex>',
+        `vec4 spot=vec4(transformed,1.);
+        #ifdef USE_INSTANCING
+        spot=instanceMatrix*spot;
+        #endif
+        vWorld=(modelMatrix*spot).xyz;vLocal=position;vec3 drift=vec3(0.);
+        ${vertex}
+        #include <project_vertex>
+        if(drift!=vec3(0.)){mvPosition.xyz+=(viewMatrix*vec4(drift,0.)).xyz;gl_Position=projectionMatrix*mvPosition;}`,
+      )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + shared)
+      .replace('#include <color_fragment>', '#include <color_fragment>\n' + colour)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + glow)
+  }
+  material.customProgramCacheKey = () => head + vertex + colour + glow
+  return material
+}
+const clouds = `diffuseColor.rgb*=1.-outdoors*.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`
+// Solid things: a little brushwork, and shade gathering where walls meet the ground.
+export const painted = (material) =>
+  patch(material, {
+    colour: `{vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));float side=1.-abs(n.y);
+      vec2 at=abs(n.y)>.6?vWorld.xz:vec2(vWorld.x+vWorld.z,vWorld.y);
+      diffuseColor.rgb*=.93+.1*fbm(at*2.3)+.05*noise(at*17.);
+      diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.76,.72,.77),vec3(1.),smoothstep(-.1,1.15,vWorld.y)),side*.9);
+      ${clouds}}`,
+  })
+const breeze = (strength) =>
+  `{float g=sin(time*1.7+spot.x*.7+spot.z*.45)+.5*sin(time*3.9+spot.x*2.1+spot.z*1.7);
+   drift=wind*${strength}*vec3(g,-.25*abs(g),g*.55);}`
+// Leaves glow when the sun is behind them, and get deeper towards the bottom of the crown.
+const leafy = {
+  vertex: breeze(0.03),
+  head: `float hash3(vec3 p){p=fract(p*vec3(.1031,.1130,.1377)+.17);p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
+    float noise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0,1);
+    return mix(mix(mix(hash3(i),hash3(i+e.yxx),f.x),mix(hash3(i+e.xyx),hash3(i+e.yyx),f.x),f.y),
+    mix(mix(hash3(i+e.xxy),hash3(i+e.yxy),f.x),mix(hash3(i+e.xyy),hash3(i+1.),f.x),f.y),f.z);}\n`,
+  colour: `{float h=smoothstep(-.5,.5,vLocal.y);
+    diffuseColor.rgb*=mix(vec3(.6,.72,.78),vec3(1.16,1.12,.92),h);
+    float tuft=noise3(vWorld*2.7),leaf=noise3(vWorld*vec3(10.,13.,10.));
+    diffuseColor.rgb*=mix(vec3(.8,.87,.93),vec3(1.12,1.1,1.),smoothstep(.3,.68,tuft));
+    diffuseColor.rgb*=1.+.24*smoothstep(.56,.66,leaf)-.16*smoothstep(.42,.32,leaf);
+    ${clouds}}`,
+  glow: `totalEmissiveRadiance+=diffuseColor.rgb*sunColor*(1.-night)*.12*pow(max(0.,dot(normalize(vViewPosition),-normalize((viewMatrix*vec4(sunDir,0.)).xyz))),2.);`,
+}
+export const grove = patch(new T.MeshLambertMaterial(), leafy)
+function ball(radius, detail, lumps = 0) {
+  let g = new T.IcosahedronGeometry(radius, detail)
+  if (g.index) g = g.toNonIndexed()
+  const p = g.attributes.position,
+    n = g.attributes.normal,
+    v = new T.Vector3()
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i).normalize()
+    n.setXYZ(i, v.x, v.y, v.z)
+    const bump =
+      1 + lumps * (Math.sin(v.x * 7 + 1) * Math.sin(v.y * 6 + 2) + Math.sin(v.z * 8 + v.x * 3) * 0.6)
+    p.setXYZ(i, v.x * radius * bump, v.y * radius * bump, v.z * radius * bump)
+  }
+  return g
+}
+// A fir tier with a ragged hem.
+function firTier() {
+  const n = 18
+  const at = []
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2,
+      r = j % 2 ? 0.5 : 0.4,
+      y = j % 2 ? -0.5 : -0.42
+    at.push(new T.Vector3(Math.cos(a) * r, y, Math.sin(a) * r))
+  }
+  const top = new T.Vector3(0, 0.5, 0),
+    under = new T.Vector3(0, -0.3, 0)
+  const p = [],
+    normal = []
+  for (let j = 0; j < n; j++) {
+    const a = at[j],
+      b = at[(j + 1) % n]
+    p.push(top, b, a, under, a, b)
+    for (const v of [top, b, a]) {
+      const d = new T.Vector3(v.x || (a.x + b.x) / 2, 0, v.z || (a.z + b.z) / 2).normalize()
+      normal.push(new T.Vector3(d.x, 0.45, d.z).normalize())
+    }
+    for (let k = 0; k < 3; k++) normal.push(new T.Vector3(0, -1, 0))
+  }
+  const g = new T.BufferGeometry().setFromPoints(p)
+  g.setAttribute(
+    'normal',
+    new T.Float32BufferAttribute(
+      normal.flatMap((v) => [v.x, v.y, v.z]),
+      3,
+    ),
+  )
+  g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(p.length * 2), 2))
+  return g
+}
+export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), fir: firTier() }
+// Panes are clear and bright by day and glow softly after dark. From inside they show the sky.
+export const glazing = patch(new T.MeshStandardMaterial({ roughness: 1 }), {
+  head: heavens,
+  colour: `{float slant=vWorld.x+vWorld.z+vWorld.y*.55;
+    float up=smoothstep(.2,2.6,vWorld.y);
+    vec3 sky=mix(mix(horizon,vec3(.62,.86,.93),.6),mix(zenith,vec3(.4,.72,.88),.55),up);
+    float band=smoothstep(.0,.03,sin(slant*2.1)-.62)*.2+smoothstep(.0,.03,sin(slant*2.1+.75)-.955)*.24;
+    diffuseColor.rgb=mix(sky*.86,vec3(1.),band)*outdoors*(1.-.9*night);}`,
+  glow: `if(outdoors<.5){vec3 d=normalize(vWorld-cameraPosition);
+    vec3 view=heavens(normalize(vec3(d.x,max(d.y,.0),d.z)));
+    vec3 field=mix(horizon,vec3(.42,.66,.27),.75)*(1.-.78*night);
+    view=mix(view,mix(view,field,.85),smoothstep(.004,-.03,d.y));
+    totalEmissiveRadiance+=view*.9;}
+    else{float edge=1.-dot(vLocal.xy,vLocal.xy)*1.5;
+    vec3 room=mix(vec3(.72,.33,.12),vec3(1.,.7,.36),edge);
+    totalEmissiveRadiance+=night*room*(.42+.2*edge)+(1.-night)*.1*vec3(.7,.9,1.);}`,
+})
+// Lanterns and bulbs.
+export const lampGlass = patch(new T.MeshStandardMaterial({ roughness: 0.6 }), {
+  glow: 'totalEmissiveRadiance+=diffuseColor.rgb*(.25+1.5*night);',
+})
+const ripple = (edge) => ({
+  colour: `{float depth=${edge};vec2 q=vWorld.xz;float flow=time*.32;
+    float a=noise(q*2.2+vec2(.3*flow,-flow*1.6)),b=noise(q*3.7+vec2(-.4*flow,-flow*2.3)+4.);
+    float web=1.-smoothstep(.0,.13,abs(a-b));
+    vec3 deep=mix(vec3(.07,.42,.6),zenith*.55,.35),shallow=vec3(.36,.8,.76);
+    diffuseColor.rgb=mix(shallow,deep,smoothstep(.05,.75,depth));
+    diffuseColor.rgb+=web*.12*(1.-.6*night);
+    float foam=smoothstep(.2,.02,depth-.09*noise(q*4.+flow*2.));
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,1.,.97),foam*.8);
+    float glint=smoothstep(.86,.95,noise(q*vec2(17.,9.)+flow*5.)*noise(q*7.3-flow*3.)*1.62);
+    diffuseColor.rgb+=glint*sunColor*.8*(1.-.5*night);
+    diffuseColor.rgb*=1.-.55*night;}`,
+})
+export const river = patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
+  ...ripple('1.-abs(vBank*2.-1.)'),
+  head: 'varying float vBank;\n#ifdef BANKED\nattribute float bank;\n#endif\n',
+  vertex: 'vBank=bank;',
+})
+export const pool = patch(
+  new T.MeshLambertMaterial(),
+  ripple('min(1.-2.*abs(vLocal.x),1.6*(1.-2.*abs(vLocal.z)))+.25'),
+)
+export const pond = patch(new T.MeshLambertMaterial(), ripple('1.-2.*length(vLocal.xz)'))

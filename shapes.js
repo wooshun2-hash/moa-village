@@ -1,5 +1,6 @@
 import { surface } from './surfaces.js'
 import * as T from 'three'
+import { foliage, glazing, grove, lampGlass, painted, pond, pool } from './look.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 const geometries = {
@@ -13,35 +14,14 @@ const geometries = {
   disk: new T.CylinderGeometry(0.5, 0.5, 1, 32),
   ring: new T.TorusGeometry(0.45, 0.05, 6, 24),
 }
-geometries.glass = geometries.box
-const pane = document.createElement('canvas')
-pane.width = 128
-pane.height = 256
-const brush = pane.getContext('2d')
-const sky = brush.createLinearGradient(0, 0, 24, 256)
-for (const [v, c] of [
-  [0, '#395e70'],
-  [0.32, '#5b96ad'],
-  [0.6, '#a4dce0'],
-  [0.64, '#8ac0c7'],
-  [1, '#497489'],
-])
-  sky.addColorStop(v, c)
-brush.fillStyle = sky
-brush.fillRect(0, 0, 128, 256)
-brush.transform(1, 0, -0.38, 1, 0, 0)
-brush.fillStyle = '#e0ffff54'
-for (const [x, w] of [
-  [55, 4],
-  [65, 13],
-  [141, 7],
-  [153, 2],
-])
-  brush.fillRect(x, 0, w, 256)
-const reflection = new T.CanvasTexture(pane)
-reflection.colorSpace = T.SRGBColorSpace
-const glazing = new T.MeshStandardMaterial({ map: reflection, roughness: 0.22, metalness: 0.07 })
-const material = new T.MeshStandardMaterial({ roughness: 1, flatShading: true })
+Object.assign(geometries, foliage, {
+  glass: geometries.box,
+  lamp: geometries.round,
+  water: geometries.disk,
+  pool: geometries.box,
+})
+const material = painted(new T.MeshStandardMaterial({ roughness: 1, flatShading: true }))
+const special = { glass: glazing, lamp: lampGlass, water: pond, pool, crown: grove, grove, fir: grove }
 const shadeCanvas = document.createElement('canvas')
 shadeCanvas.width = shadeCanvas.height = 64
 const ctx = shadeCanvas.getContext('2d')
@@ -90,6 +70,7 @@ export class Model {
   }
   shape(type, color, x, y, z, w, h, d, rz = 0, rx = 0, ry = 0) {
     if (this.simple && type === 'soft') type = 'ball'
+    if (this.simple && type === 'crown') type = 'grove'
     const local = new T.Matrix4().makeRotationFromEuler(new T.Euler(rx, ry, rz, 'YXZ'))
     local.setPosition(x, y, z).scale(new T.Vector3(w, h, d))
     ;(this.parts[type] ??= []).push([local.premultiply(this.frame), new T.Color(color), this.pick])
@@ -135,7 +116,7 @@ export class Model {
     for (const [type, list] of Object.entries(parts)) {
       const m = new T.InstancedMesh(
         geometries[type] ?? geometries.box,
-        type === 'shade' ? shade : type === 'glass' ? glazing : (this.finishes[type] ?? material),
+        type === 'shade' ? shade : (special[type] ?? this.finishes[type] ?? material),
         list.length,
       )
       m.userData.picks = list.map((p) => p[2])
@@ -173,7 +154,7 @@ export function tree(m, i, c) {
     m.cyl(wood, 0, 0.6, 0, 0.32, 1.2, 0.32)
     for (let k = 0; k < 3; k++)
       m.shape(
-        'cone',
+        'fir',
         c || ['#308666', '#3b996c', '#66bb72'][k],
         0,
         1.38 + k * 0.73,
@@ -201,10 +182,10 @@ export function tree(m, i, c) {
   for (let k = 0; k < 4; k++) {
     m.at(0, 1.1, 0, (k * pi) / 2 + 0.6, () => {
       m.cyl(wood, 0.29, 0.35, 0, 0.2, 1, 0.17, -0.75)
-      m.shape('soft', c || palette[k % 2], 0.66, 1.17 + m.rand() * 0.38, 0, 2.07, 2.14, 2.13)
+      m.shape('crown', c || palette[k % 2], 0.66, 1.17 + m.rand() * 0.38, 0, 2.07, 2.14, 2.13)
     })
   }
-  m.shape('soft', c || palette[2], 0, 3.22, 0, 2.43, 2.02, 2.46)
+  m.shape('crown', c || palette[2], 0, 3.22, 0, 2.43, 2.02, 2.46)
   if (i === 0 || i === 7)
     for (let k = 0; k < 13; k++)
       m.at(0, 0, 0, k * 2.4, () =>
@@ -214,5 +195,14 @@ export function tree(m, i, c) {
 export function bush(m, x, z, s = 1, c = '#74b83f') {
   m.shadow(x, 0, z, s * 2.4, s * 1.35)
   for (let j = -1; j <= 1; j++)
-    m.ball(j === 0 ? c : '#88c946', x + s * 0.49 * j, 0.36 * s, z, s, (1 - Math.abs(j) * 0.32) * s, s)
+    m.shape(
+      'crown',
+      j === 0 ? c : '#88c946',
+      x + s * 0.49 * j,
+      0.36 * s,
+      z,
+      s,
+      (1 - Math.abs(j) * 0.32) * s,
+      s,
+    )
 }

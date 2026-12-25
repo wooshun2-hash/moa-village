@@ -191,6 +191,35 @@ test('A house is a gift box to classmates until its owner opens it', () => {
   assert.equal(b.last('update').id, b.ready.id)
   assert(!seen(join('하준')).house)
 })
+test('Visitors leave one sticker on each finished house, never on a gift box or their own', () => {
+  const { join, teach } = village()
+  const owner = join('민수')
+  const guest = join('지우')
+  const teacher = teach()
+  const id = owner.ready.id
+  const stuck = (client) => client.inbox.filter((m) => m.type === 'praise')
+  guest.say({ type: 'praise', id, kind: 1 })
+  assert.equal(stuck(owner).length, 0)
+  owner.say({ type: 'wrap', on: false })
+  guest.say({ type: 'praise', id, kind: 1 })
+  assert.deepEqual(stuck(owner), [{ type: 'praise', id, by: guest.ready.id, kind: 1 }])
+  owner.say({ type: 'praise', id, kind: 1 })
+  for (const kind of [6, -1, 1.5, '1', undefined]) guest.say({ type: 'praise', id, kind })
+  guest.say({ type: 'praise', id: 29, kind: 1 })
+  assert.equal(stuck(owner).length, 1)
+  guest.say({ type: 'praise', id, kind: 4 })
+  teacher.say({ type: 'praise', id, kind: 0 })
+  assert.deepEqual(teach().ready.praises, [
+    [id, -1, 0],
+    [id, guest.ready.id, 4],
+  ])
+  guest.say({ type: 'praise', id, kind: null })
+  assert.deepEqual(join('서연').ready.praises, [[id, -1, 0]])
+  guest.say({ type: 'praise', id, kind: 2 })
+  teacher.say({ type: 'evict', id: guest.ready.id, name: '지우' })
+  assert.deepEqual(teach().ready.praises, [[id, -1, 0]])
+  assert.equal(guest.closed, 4005)
+})
 test('Children walk unseen: classmates never hear where anyone is, only the teacher who left', () => {
   const { join, teach, room } = village()
   const teacher = teach(),

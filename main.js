@@ -2,7 +2,8 @@ import { createBuilder, hints } from './builder.js'
 import { createLobby } from './lobby.js'
 import { advance, bumps } from './walk.js'
 import { furnitureSolids } from './solids.js'
-import { intoRiver } from './streets.js'
+import { createSound } from './sound.js'
+import { bridgeHeight, clearOfStreets, intoRiver, riverX } from './streets.js'
 import {
   stairRoute,
   stairPosition,
@@ -68,6 +69,11 @@ import {
   Copy,
   School,
   Gift,
+  Palette,
+  Flower2,
+  Lightbulb,
+  Sofa,
+  Sparkles,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, featured, colors, rooms, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -165,7 +171,8 @@ let history = [],
   future = [],
   saved = read('favorites', []),
   sound = read('sound', true),
-  audio
+  mood = read('mood', 'day'),
+  effects = read('effects', 'auto')
 let pages = 1,
   tab = 0,
   page = 0,
@@ -190,7 +197,7 @@ const svg = (icon) => createElement(icon).outerHTML
 const safe = (str) => String(str).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 function button(action, icon, label = '', title = label, cls = '', disabled = false) {
   return (
-    '<button data-do="' +
+    '<button type="button" data-do="' +
     action +
     '" class="' +
     cls +
@@ -212,18 +219,9 @@ function toast(text) {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => ($('#toast').className = ''), 2400)
 }
-function chime(freq = 510) {
-  if (!sound || !window.AudioContext) return
-  audio ??= new AudioContext()
-  const osc = audio.createOscillator(),
-    gain = audio.createGain()
-  osc.frequency.value = freq
-  gain.gain.setValueAtTime(0.038, audio.currentTime)
-  gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + 0.13)
-  osc.connect(gain).connect(audio.destination)
-  osc.start()
-  osc.stop(audio.currentTime + 0.14)
-}
+const noises = createSound(() => sound)
+game.setMood(mood)
+game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
 const builder = createBuilder({ game, s, own, change, render, toast })
 const buildTools = [
@@ -237,6 +235,7 @@ const buildTools = [
 ]
 function update() {
   if (s.design) return builder.refresh()
+  s.title = front
   game.refresh(s)
   game.draw(s)
 }
@@ -259,7 +258,26 @@ function change(h) {
   sync()
   reset()
   render()
-  chime(720)
+  feel(history.at(-1), h)
+}
+// Let the hands know what changed: new and moved things hop, a new roof or wall shakes the house.
+function feel(before, h) {
+  const old = new Map(before.parts.map((p) => [JSON.stringify(p), p]))
+  const fresh = h.parts.map((p, i) => [p, i]).filter(([p]) => !old.has(JSON.stringify(p)))
+  const same = JSON.stringify({ ...before, parts: 0 }) === JSON.stringify({ ...h, parts: 0 })
+  if (h.parts.length < before.parts.length || h.walls.length < before.walls.length)
+    return noises.play('erase')
+  noises.play(same && fresh.length ? 'place' : 'build')
+  if (s.design) return
+  if (!same) game.bounce(s.mine)
+  else if (fresh.length < 4)
+    for (const [p, i] of fresh)
+      game.pop(s.mine, i, {
+        x: p.x,
+        y: (p.level ?? 0) * storey,
+        z: p.z,
+        size: lookup[p.id].room === 5 ? 1.2 : 0.7,
+      })
 }
 function reset() {
   selection = null
@@ -294,6 +312,79 @@ function changeMode(walk) {
     render()
   }
 }
+// Stickers a visitor can leave on a finished house. The room stores only the number.
+const compliments = [
+  [Palette, '색이 예뻐요'],
+  [Flower2, '마당이 멋져요'],
+  [Sofa, '방이 아늑해요'],
+  [Lightbulb, '생각이 기발해요'],
+  [Sparkles, '정성이 느껴져요'],
+  [Heart, '여기 살고 싶어요'],
+]
+const praises = new Map()
+const praisesOf = (i) => praises.get(i) ?? new Map()
+function stick(id, by, kind) {
+  if (!praises.has(id)) praises.set(id, new Map())
+  if (kind === null) praises.get(id).delete(by)
+  else praises.get(id).set(by, kind)
+}
+const me = () => (teacher ? -1 : s.mine)
+const finished = (i) => !!s.houses[i] && !s.gifts[i]
+const visitor = (by) => (by === -1 ? '선생님' : (names[by] ?? '친구'))
+// Finished houses in the class that this visitor has not praised yet, nearest first.
+function unpraised() {
+  const from = plots[near] ?? plots[s.mine]
+  const far = (i) => (plots[i].x - from.x) ** 2 + (plots[i].z - from.z) ** 2
+  return plots
+    .map((_, i) => i)
+    .filter((i) => i !== me() && finished(i) && !praisesOf(i).has(me()))
+    .sort((a, b) => far(a) - far(b))
+}
+function praiseCard(i) {
+  const given = praisesOf(i)
+  const own = i === me()
+  const left = unpraised().filter((n) => n !== i)
+  modal(
+    own ? '받은 칭찬 ' + given.size : safe(names[i]) + '의 집 칭찬하기',
+    (own && !given.size
+      ? '<p>아직 받은 칭찬이 없어요. 친구들 집에 먼저 놀러 가 볼까요?</p>'
+      : '<div class="praise">' +
+        compliments
+          .map(([icon, words], kind) => {
+            const by = [...given].filter(([, k]) => k === kind).map(([v]) => visitor(v))
+            const text =
+              '<b>' + words + '</b>' + (by.length ? '<small>' + safe(by.join(', ')) + '</small>' : '')
+            return own
+              ? by.length
+                ? '<div>' + svg(icon) + '<span>' + text + '</span></div>'
+                : ''
+              : '<button type="button" data-do="stick:' +
+                  kind +
+                  '" aria-pressed="' +
+                  (given.get(me()) === kind) +
+                  '">' +
+                  svg(icon) +
+                  '<span>' +
+                  text +
+                  '</span></button>'
+          })
+          .join('') +
+        '</div>') +
+      (left.length
+        ? button(
+            'nextHouse',
+            Footprints,
+            '다음 집 구경 가기 · ' + left.length + '곳 남음',
+            '다음 집 구경 가기',
+            'go',
+          )
+        : unpraised().length
+          ? ''
+          : '<p class="hint">지금 완성된 집은 모두 칭찬했어요!</p>'),
+    'praises',
+  )
+  dialog.dataset.house = i
+}
 function titleFor(i) {
   if (i === s.mine && !teacher) return demo && s.houses[i].wall === 1 ? '모던 하우스' : '내 집'
   if (names[i]) return names[i] + '의 집'
@@ -301,8 +392,10 @@ function titleFor(i) {
 }
 function mapZoom() {
   const aspect = innerWidth / innerHeight
-  return Math.max(33, 40 / aspect) / Math.max(124, 108 / aspect)
+  return Math.max(33, 40 / aspect) / (lying() ? Math.max(94, 124 / aspect) : Math.max(124, 108 / aspect))
 }
+// The village is longer than it is wide, so on a wide screen the map lies on its side.
+const lying = () => innerWidth > innerHeight * 1.2
 function overview(full = false) {
   s.showcase = false
   reset()
@@ -314,8 +407,8 @@ function overview(full = false) {
   s.fullMap = full
   s.zoom = full ? mapZoom() : 1
   s.pitch = full ? 1.04 : 0.77
-  s.yaw = full ? 0 : 0.24
-  s.pos = full ? { x: 0, z: 46 } : { x: 0, z: 10 }
+  s.yaw = full ? (lying() ? -Math.PI / 2 : 0) : 0.24
+  s.pos = full ? { x: 0, z: choosing && lying() ? 31 : 47 } : { x: 0, z: 10 }
   render()
 }
 function showcase(i) {
@@ -612,10 +705,15 @@ function stack(...buttons) {
 function markup() {
   if (front) return lobby.front()
   const brand =
-    '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>모아마을</h1><span class="group"><i class="dot"></i>' +
+    '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>우리 반 마을</h1><span class="group"><i class="dot"></i>' +
     (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기') +
     '</span></button>'
-  if (choosing) return brand + lobby.pins(names, choosing.spot) + lobby.claimBar(choosing.spot)
+  if (choosing)
+    return (
+      brand +
+      lobby.pins(names, choosing.spot) +
+      lobby.claimBar(choosing.spot, plots.filter((_, i) => !names[i]).length)
+    )
   const mode =
     '<div class="float modes">' +
     (teacher
@@ -636,7 +734,9 @@ function markup() {
         )) +
     (code && !teacher && s.gifts[s.mine]
       ? button('unwrap', Gift, '완성', '집을 완성하고 친구들에게 공개하기', 'float reveal')
-      : '') +
+      : code && !teacher
+        ? button('praised', Heart, String(praisesOf(s.mine).size), '받은 칭찬', 'float hearts')
+        : '') +
     button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float') +
     button('settings', Settings, '', '설정과 도움말', 'float') +
     '</div>'
@@ -697,6 +797,7 @@ function markup() {
         button('map', MapIcon, '마을 지도') +
         button('street', Footprints, '집 앞으로') +
         button('enter', DoorOpen, '집 안으로', '집 방문', 'primary', !canVisit(near)) +
+        praiseButton() +
         '</div>'
       : '<div class="walkbar float">' +
         button('map', MapIcon, '마을 지도') +
@@ -721,6 +822,7 @@ function markup() {
           : teacher
             ? ''
             : button('visit', House, '내 집')) +
+        praiseButton() +
         '</div>' +
         '<div class="pad">' +
         [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
@@ -738,13 +840,26 @@ function markup() {
     (s.walk ? walkbar : left + (s.design ? designDock() : dock()) + actions())
   )
 }
+function praiseButton() {
+  const i = s.inside ?? near
+  if (!code || !finished(i) || i === me()) return ''
+  const n = praisesOf(i).size
+  return button(
+    'praise',
+    Heart,
+    '칭찬' + (n ? ' ' + n : ''),
+    '이 집 칭찬하기',
+    praisesOf(i).has(me()) ? 'given' : '',
+  )
+}
 function render() {
   $('main').innerHTML = markup()
   if (variant || query || favorites || room >= 0 || tab > 0)
     $('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   update()
 }
-function modal(title, content) {
+function modal(title, content, look = '') {
+  dialog.className = look
   dialog.innerHTML =
     '<header class="row"><h2>' + title + '</h2>' + button('close', X, '', '닫기') + '</header>' + content
   if (!dialog.open) dialog.showModal()
@@ -752,11 +867,23 @@ function modal(title, content) {
 }
 const walkHelp =
   '<p><b>마을 산책</b><br>화면을 끌어 둘러보고 방향키나 WASD로 걸어요. 지도에서 친구 집을 고르면 현관 앞으로 이동해요.</p>'
+const moodNames = { day: '낮', dusk: '노을', night: '밤' }
+const effectNames = { auto: '자동', high: '화려하게', low: '가볍게' }
+const pickOne = (label, name, options, current) =>
+  '<div class="row">' +
+  label +
+  '<div class="segments">' +
+  Object.entries(options)
+    .map(([id, text]) => button(name + ':' + id, null, text, text, id === current ? 'on' : ''))
+    .join('') +
+  '</div></div>'
+const looks = () =>
+  pickOne('하늘', 'mood', moodNames, mood) + pickOne('화면 효과', 'effects', effectNames, effects)
 function settings() {
   if (teacher)
     return modal(
       '마을 설정',
-      walkHelp + button('home', House, '처음 화면으로', '처음 화면으로', 'soft wide'),
+      looks() + walkHelp + button('home', House, '처음 화면으로', '처음 화면으로', 'soft wide'),
     )
   modal(
     '마을 설정',
@@ -778,6 +905,7 @@ function settings() {
             : button('wrap', Gift, '다시 포장', '다시 포장하기', 'soft')) +
           '</div>'
         : '') +
+      looks() +
       '<div class="row">내 집 바꾸기' +
       button('templates', HousePlus, '시작 집 선택', '시작 집 선택', 'soft') +
       '</div>' +
@@ -790,24 +918,35 @@ function settings() {
 const codeCard = () => '<p>내 복구 코드</p><strong class="code">' + safe(recovery) + '</strong>'
 function welcome() {
   modal(
-    '우리 반 마을에 왔어요',
-    codeCard() +
-      '<p>다른 기기에서 내 집을 열 때 별명과 함께 써요. 공책에 적고 친구에게는 알려주지 마세요.</p><p>짓는 동안 내 집은 친구들에게 선물상자로 보여요. 다 지으면 <b>완성</b>을 눌러 열어요.</p>' +
+    '내 땅이 생겼어요!',
+    '<div class="twin"><div class="deed"><b>' +
+      safe(nickname) +
+      '의 집</b><span>' +
+      plots[s.mine].name +
+      '</span><small>복구 코드</small><strong>' +
+      safe(recovery) +
+      '</strong></div><div><p><b>공책에 적어 두세요.</b> 다른 기기에서 내 집을 열 때 필요해요. 친구에게는 비밀!</p><p>짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면 <b>완성</b>을 눌러 짠 하고 공개해요.</p>' +
       (host
         ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.</p>'
         : '') +
-      button('close', Check, '적어 뒀어요', '적어 뒀어요', 'primary wide'),
+      button('close', null, '적었어요, 집 지으러 가기', '적어 뒀어요', 'go') +
+      '</div></div>',
+    'pair',
   )
 }
 function recoverForm(roomCode, name, message = '') {
   joining = { roomCode, name }
   modal(
     '내 집 찾기',
-    '<p>' +
+    '<div class="twin"><div><p>' +
       (message ||
         '이 마을에 ‘' + safe(name) + '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.') +
-      '</p><form id="recoverForm"><label>복구 코드<input name="recover" required maxlength="6" minlength="6" autocomplete="off" autocapitalize="characters" placeholder="6자리"></label><p>코드를 모르면 선생님에게 물어보세요.</p><button class="wide primary">내 집 열기</button></form><br>' +
-      button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'soft wide'),
+      '</p><p>코드를 모르면 선생님에게 물어보세요.</p></div><form id="recoverForm">' +
+      lobby.slots('recover', '', 'minlength="6" maxlength="6" aria-label="복구 코드"') +
+      '<button class="go">내 집 열기</button>' +
+      button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'plain') +
+      '</form></div>',
+    'pair',
   )
 }
 function mapView() {
@@ -942,8 +1081,33 @@ function action(id, arg) {
       }
       break
     case 'join':
-      lobby.joinForm(joining?.roomCode)
+      dialog.close()
+      if (!front) showFront()
+      if (joining) lobby.go('name', { code: joining.roomCode, name: '' })
+      else lobby.go('code')
+      joining = null
+      render()
       break
+    case 'toTitle':
+      lobby.go('title')
+      render()
+      break
+    case 'toCode':
+      lobby.go('code', { code: '' })
+      render()
+      break
+    case 'digit': {
+      const input = $('#codeForm input')
+      if (arg === 'abc') {
+        input.inputMode = 'text'
+        input.blur()
+        input.focus()
+        break
+      }
+      input.value = arg === 'back' ? input.value.slice(0, -1) : (input.value + arg).slice(0, 10)
+      typed(input)
+      break
+    }
     case 'teacher':
       lobby.teacherForm()
       break
@@ -966,7 +1130,17 @@ function action(id, arg) {
       break
     case 'claim':
       choosing.spot = n
+      // Fly down for a closer look, leaving room for the card at the side.
+      s.fullMap = false
+      s.zoom = 1.15
+      s.pitch = 0.8
+      s.yaw = 0.3
+      s.pos = { x: plots[n].x + (lying() ? 5 : 0), z: plots[n].z + 1 }
       render()
+      break
+    case 'unclaim':
+      choosing.spot = null
+      overview(true)
       break
     case 'settle':
       send({ name: choosing.name, token: choosing.token, plot: choosing.spot })
@@ -1111,6 +1285,18 @@ function action(id, arg) {
         if (id === 'wrap') toast('다시 포장했어요. 친구들에게는 선물상자로 보여요')
       }
       break
+    case 'mood':
+      mood = arg
+      store('mood', mood)
+      game.setMood(mood)
+      settings()
+      break
+    case 'effects':
+      effects = arg
+      store('effects', effects)
+      game.setEffects(effects)
+      settings()
+      break
     case 'templates':
       modal(
         '시작 집 선택',
@@ -1133,9 +1319,11 @@ function action(id, arg) {
       break
     case 'undo':
       historyStep(history, future)
+      noises.play('erase')
       break
     case 'redo':
       historyStep(future, history)
+      noises.play('place')
       break
     case 'grid':
       s.grid = !s.grid
@@ -1216,6 +1404,27 @@ function action(id, arg) {
       s.yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
       game.draw(s)
       break
+    case 'praise':
+      praiseCard(s.inside ?? near)
+      break
+    case 'praised':
+      praiseCard(s.mine)
+      break
+    case 'stick': {
+      const house = Number(dialog.dataset.house)
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else {
+        noises.play('praise')
+        send({ type: 'praise', id: house, kind: praisesOf(house).get(me()) === n ? null : n })
+      }
+      break
+    }
+    case 'nextHouse': {
+      const [next] = unpraised().filter((i) => i !== Number(dialog.dataset.house))
+      dialog.close()
+      if (next !== undefined) visit(next)
+      break
+    }
     case 'showcase':
       showcase(s.walk ? near : s.mine)
       break
@@ -1400,11 +1609,40 @@ function action(id, arg) {
       break
   }
 }
+// Six digits is a whole code, so carry on without another press.
+function typed(input) {
+  lobby.type(input)
+  if (input.name !== 'code' || !/^\d{6}$/.test(input.value)) return
+  const { value } = input
+  setTimeout(() => {
+    if (front && lobby.at().step === 'code' && lobby.at().code === value) toName()
+  }, 320)
+}
+function toName() {
+  lobby.go('name')
+  render()
+  $('#nameForm input').focus()
+}
+document.addEventListener('input', (e) => {
+  if (e.target.closest('.slots')) typed(e.target)
+  else if (e.target.closest('#nameForm')) lobby.at().name = e.target.value
+})
+$('main').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const { code: roomCode, name } = lobby.at()
+  if (e.target.id === 'codeForm') return toName()
+  if (!name.trim()) return
+  if (!roomCode) return action('toCode')
+  e.target.querySelector('input').blur()
+  lobby.go('name', { busy: true })
+  render()
+  enterRoom(roomCode, name.trim())
+})
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
   if (!key) return
   action(...key.split(':'))
-  if (!key.startsWith('step')) chime()
+  if (!/^(step|apply|undo|redo)/.test(key)) noises.play('click')
 })
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -1421,9 +1659,6 @@ dialog.addEventListener('submit', (e) => {
     })
   else if (e.target.id === 'recoverForm') {
     connect(joining.roomCode, joining.name, { recover: data.get('recover') })
-  } else {
-    const name = data.get('name').trim()
-    if (name) enterRoom(data.get('code').toUpperCase(), name)
   }
 })
 
@@ -1598,23 +1833,52 @@ onkeydown = (e) => {
   }
 }
 onkeyup = (e) => activeKeys.delete(e.key.toLowerCase())
+// Phones play sideways. Browsers that can hold the screen that way get a button for it; iPhones cannot.
+const turn = $('#turn button')
+turn.hidden = !document.fullscreenEnabled || !screen.orientation?.lock
+turn.onclick = async () => {
+  try {
+    await document.documentElement.requestFullscreen()
+    await screen.orientation.lock('landscape')
+  } catch {
+    turn.hidden = true
+    if (document.fullscreenElement) document.exitFullscreen()
+  }
+}
 onresize = () => {
   game.resize()
   if (s.aerial && s.fullMap) s.zoom = mapZoom()
   render()
 }
+function underfoot() {
+  const { x, z } = s.pos
+  if (s.inside !== null || bridgeHeight(x, z)) return 'wood'
+  return clearOfStreets(x, z, 0) ? 'grass' : 'path'
+}
 let last = 0,
+  strode = 0,
+  listenAt = 0,
   refreshAt = { x: 0, z: 0 }
 function step(now) {
   requestAnimationFrame(step)
-  if (s.walk && !s.aerial && !s.showcase)
-    game.doors(
+  if (s.walk && !s.aerial && !s.showcase) {
+    const swung = game.doors(
       { ...s.pos, level: s.inside === null ? 0 : s.level },
       Math.min(0.1, (now - last) / 1000),
       s.inside,
       canVisit,
     )
-  game.animate(Math.min(0.25, (now - last) / 1000))
+    if (swung) noises.play('door')
+  }
+  if (now > listenAt) {
+    listenAt = now + 400
+    noises.around({
+      outdoors: s.walk && !s.aerial && s.inside === null && !front,
+      night: mood === 'night',
+      water: s.walk ? Math.abs(s.pos.x - riverX(s.pos.z)) : 99,
+    })
+  }
+  game.animate(Math.min(0.25, (now - last) / 1000), dialog.open)
   game.draw(s)
   if (choosing) placePins()
   const distance = Math.min(0.14, (now - last) * 0.004)
@@ -1622,10 +1886,10 @@ function step(now) {
   if (!s.walk || s.aerial || s.showcase || dialog.open || (!activeKeys.size && !walkingTo)) return
   const has = (a, b) => Number(activeKeys.has(a) || activeKeys.has(b))
   const right = has('d', 'arrowright') - has('a', 'arrowleft'),
-    front = has('w', 'arrowup') - has('s', 'arrowdown')
+    ahead = has('w', 'arrowup') - has('s', 'arrowdown')
   const { pos, yaw, inside } = s
-  let dx = right * Math.cos(yaw) - front * Math.sin(yaw),
-    dz = -right * Math.sin(yaw) - front * Math.cos(yaw)
+  let dx = right * Math.cos(yaw) - ahead * Math.sin(yaw),
+    dz = -right * Math.sin(yaw) - ahead * Math.cos(yaw)
   if (walkingTo) {
     dx = walkingTo.x - pos.x
     dz = walkingTo.z - pos.z
@@ -1637,6 +1901,11 @@ function step(now) {
   }
   const moved = advance(pos, (dx * distance) / len, (dz * distance) / len, stepTo)
   if (walkingTo && moved < 0.35) walkingTo = null
+  strode += moved * distance
+  if (strode > 0.85) {
+    strode = 0
+    noises.step(underfoot())
+  }
 }
 // Take one step, or go through the door it touches. False means something is in the way.
 function stepTo(x, z) {
@@ -1803,10 +2072,12 @@ function showFront() {
   choosing = null
   saveStatus = '저장됨'
   s.mine = home
+  joining = null
   s.houses = demoHouses(read(saveKey, starter()))
   s.gifts = {}
   leaveDesign()
   front = true
+  lobby.go('title')
   overview()
 }
 // Fill the village with what the room sent. A plot without an owner is an empty lot.
@@ -1814,6 +2085,8 @@ function settle(data) {
   names = {}
   s.houses = plots.map(() => null)
   s.gifts = {}
+  praises.clear()
+  for (const p of data.praises ?? []) stick(...p)
   for (const p of data.plots) {
     names[p.id] = p.name
     s.houses[p.id] = p.house ?? null
@@ -1914,6 +2187,15 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
       else lobby.classroom({ ...desk, code, link: location.origin + '/?room=' + code, list: members })
+    } else if (type === 'praise') {
+      stick(id, data.by, data.kind)
+      if (data.kind !== null) game.cheer(id)
+      if (id === me() && data.kind !== null) {
+        noises.play('praise')
+        toast(visitor(data.by) + ': ' + compliments[data.kind][1])
+      }
+      if (dialog.open && dialog.className === 'praises') praiseCard(Number(dialog.dataset.house))
+      render()
     } else if (type === 'left') {
       refreshDesk()
     } else if (type === 'update' || type === 'cleared') {
@@ -1925,12 +2207,14 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         if (id !== s.mine || teacher || choosing) s.houses[id] = data.house ?? null
         if (data.opened) {
           game.unwrap(id)
-          chime(880)
+          noises.play('unwrap')
           if (id === s.mine && !teacher && !choosing) showcase(id)
           else toast(data.name + '의 집이 완성됐어요!')
         }
       } else {
         delete names[id]
+        praises.delete(id)
+        for (const given of praises.values()) given.delete(id)
         s.houses[id] = null
         s.gifts[id] = false
       }
@@ -1970,12 +2254,18 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
 function refused(reason, roomCode, name, from, teacherKey) {
   if (code || choosing) showFront()
   socket = null
-  const again = (message) => lobby.joinForm(roomCode, name, message)
+  if (!front && reason !== 4003) showFront()
+  // Back to the step that can put it right.
+  const again = (message, step = 'name') => {
+    lobby.go(step, { code: step === 'name' ? roomCode : '', name, message })
+    render()
+  }
+  lobby.at().busy = false
   const wrong =
     reason === 4007
       ? '코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요.'
       : '코드가 달라요. 다시 확인해 주세요.'
-  if (reason === 4001) again('마을에 빈 필지가 없어요. 선생님에게 말해 주세요.')
+  if (reason === 4001) again('마을에 빈 땅이 없어요. 선생님에게 말해 주세요.', 'code')
   else if (reason === 4002 && from !== undefined) again('다른 친구가 쓰는 별명이에요.')
   else if (reason === 4002) recoverForm(roomCode, name)
   else if (reason === 4003) toast('다른 기기에서 내 집을 열었어요')
@@ -1987,8 +2277,8 @@ function refused(reason, roomCode, name, from, teacherKey) {
     teacherKey ? lobby.keyForm(roomCode, wrong) : recoverForm(roomCode, name, wrong)
   else if (reason === 4008) {
     forget('room')
-    again('그런 마을이 없어요. 방 코드를 확인하세요.')
-  } else if (reason === 4009) again('선생님이 새 학생 입장을 막아 두었어요.')
+    again('그런 마을이 없어요. 방 코드를 확인하세요.', 'code')
+  } else if (reason === 4009) again('선생님이 새 학생 입장을 막아 두었어요.', 'code')
   else toast('입장하지 못했어요. 다시 해 주세요')
 }
 function placePins() {
@@ -2020,5 +2310,8 @@ if (previous && !previous.teacher) claimOldSeat(previous.code, previous.name)
 if (!demo) {
   showFront()
   const invited = route.get('room')?.toUpperCase()
-  if (invited && (previous?.teacher || invited !== previous?.code)) lobby.joinForm(invited)
+  if (invited && (previous?.teacher || invited !== previous?.code)) {
+    lobby.go('name', { code: invited })
+    render()
+  }
 }

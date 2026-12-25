@@ -1,6 +1,7 @@
 import { entrance, windowTrim } from './exterior.js'
 import { Vector3 } from 'three'
 import { farWalls, onFloor, stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
+import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
 
 // Both faces share recessed glass between the wall segments.
@@ -33,7 +34,7 @@ export function insetDoor(m, h, width, doorPart) {
   m.at(0, 0, -0.06, 0, () => doorPart(m, h.door, h.tint.door))
   m.frame = prev
 }
-export function architecture(m, h, cut, inside, level, quadrant, { walls, roofs, roof, doorPart }) {
+export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPart }) {
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
   const color = h.tint.wall || walls[h.wall],
@@ -179,12 +180,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, roofs,
           if (top && h.roof === 1 && w >= 4 && d >= 3.4) {
             m.at(x, 2.68, z, 0, () => scaled(w / 7, 1, d / 5.55, () => roof(m, h.roof, h.tint.roof)))
           }
-          if (top && h.roof !== 1 && w >= 1 && d >= 1) {
-            m.at(x, 3, z, 0, () =>
-              scaled(w / 6, Math.min(1, d / 3, w / 3), d / 4.5, () => roof(m, h.roof, h.tint.roof)),
-            )
-          }
         }
+        if (top && h.roof !== 1) m.at(0, 3, 0, 0, () => roofOver(m, h.roof, h.tint.roof, cells))
         for (const { x, z, v, normal, len } of segments) {
           if (!normal) continue
           if (!top) {
