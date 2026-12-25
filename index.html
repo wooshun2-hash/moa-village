@@ -1,18 +1,32 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-logo="/logo.svg" data-k="Q2h1YmJ5ZWR17J2YIOyggOyekeusvOyeheuLiOuLpC4=">
   <head>
     <meta charset="UTF-8" />
     <meta
       name="viewport"
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
     />
+    <meta name="copyright" content="Chubbyedu의 저작물입니다." />
+    <meta
+      name="description"
+      content="학생마다 땅을 받아 집을 짓고, 우리 반이 함께 사는 3D 마을을 만들어요."
+    />
+    <meta property="og:title" content="우리 반 마을" />
+    <meta
+      property="og:description"
+      content="학생마다 땅을 받아 집을 짓고, 우리 반이 함께 사는 3D 마을을 만들어요."
+    />
+    <meta property="og:image" content="https://village.chubbyedu.com/cover.webp" />
     <link rel="icon" href="/house.png" />
+    <link rel="alternate" hreflang="ko" href="https://village.chubbyedu.com/" />
+    <link rel="alternate" hreflang="en" href="https://village.chubbyedu.com/en/" />
     <title>우리 반 마을</title>
   </head>
   <body>
     <canvas id="game"></canvas>
     <main></main>
     <dialog></dialog>
+    <dialog id="signin"></dialog>
     <div id="toast" role="status"></div>
     <div id="turn">
       <i></i>
@@ -20,6 +34,7 @@
       <p>우리 반 마을은 가로 화면에서 할 수 있어요.<br />안 돌아가면 휴대폰의 세로 고정을 꺼 주세요.</p>
       <button hidden>가로 화면으로 열기</button>
     </div>
+    <p hidden>Chubbyedu의 저작물입니다.</p>
     <script type="module" src="/main.js"></script>
   </body>
 </html>

@@ -1,8 +1,13 @@
 import {
   ArrowLeft,
+  CircleCheck,
+  CloudUpload,
+  LogOut,
+  UserRound,
   Check,
   Copy,
   Delete,
+  Languages,
   KeyRound,
   Lock,
   LockOpen,
@@ -56,15 +61,24 @@ const pictures = {
     .join(''),
 }
 
+// Each language is called by its own name, so this one is not to be translated.
+const otherLanguage = () =>
+  document.documentElement.lang === 'en' ? String.fromCharCode(0xd55c, 0xad6d, 0xc5b4) : 'English'
+
 export const modeNames = {
   pick: ['선착순으로 고르기', '학생이 지도에서 빈 땅을 직접 골라요'],
   random: ['랜덤 배정', '입장하면 빈 땅 하나가 뽑혀요'],
   order: ['입장 순서대로', '마을 가운데 길부터 차례로 채워져요'],
 }
 // Screens around the village: the front page, the teacher's desk and choosing a plot.
-export function createLobby({ button, modal, safe, read, store }) {
+export function createLobby({ button, modal, safe, svg, read, store }) {
   const codes = new Map()
   const myRooms = () => read('rooms', [])
+  const forgetRooms = (codes) =>
+    store(
+      'rooms',
+      myRooms().filter((r) => !codes.includes(r.code)),
+    )
   function rememberRoom(code, key) {
     store('rooms', [{ code, key }, ...myRooms().filter((r) => r.code !== code)].slice(0, 10))
   }
@@ -77,7 +91,9 @@ export function createLobby({ button, modal, safe, read, store }) {
     return (
       '<div class="petals">' +
       '<i></i>'.repeat(9) +
-      '</div><h1><img src="/logo.svg" alt="우리 반 마을"></h1>' +
+      '</div><h1><img src="' +
+      document.documentElement.dataset.logo +
+      '" alt="우리 반 마을"></h1>' +
       button('teacher', School, '선생님', '선생님 · 방 만들기', 'desk-door') +
       '<div class="start">' +
       (last
@@ -100,6 +116,7 @@ export function createLobby({ button, modal, safe, read, store }) {
       '</div><nav>' +
       button('demo', null, '샘플 마을', '샘플 마을 구경') +
       button('demoPlan', null, '2층 집', '2층 집 샘플') +
+      button('language', Languages, otherLanguage(), otherLanguage()) +
       '</nav>'
     )
   }
@@ -174,20 +191,57 @@ export function createLobby({ button, modal, safe, read, store }) {
       )
       .join('') +
     '</fieldset>'
-  function teacherForm(message = '') {
-    const rooms = myRooms()
+  // `me` is undefined while we ask who is signed in, then { user, rooms }.
+  const accountBar = (me) =>
+    '<div class="account">' +
+    (me?.user
+      ? svg(UserRound) +
+        '<p><b>' +
+        safe(me.user.name) +
+        ' 선생님으로 로그인했어요</b><small>여는 마을은 내 계정에 저장돼요. 직접 지우거나 탈퇴할 때까지 남아 있어요.</small></p>' +
+        button('signOut', LogOut, '로그아웃', '로그아웃', 'soft')
+      : svg(CloudUpload) +
+        '<p><b>로그인하면 마을이 계속 저장돼요</b><small>어느 기기에서나 다시 열 수 있어요. 로그인하지 않고 연 마을은 90일 동안 안 쓰면 지워져요.</small></p>' +
+        button('signIn', null, '로그인', 'ChubbyEdu 로그인', 'primary', me === undefined)) +
+    '</div>'
+  function villages(me) {
+    const kept = me?.rooms ?? []
+    const here = myRooms().filter((r) => !kept.some((k) => k.code === r.code))
+    if (!kept.length && !here.length) return ''
+    const row = (r, about, extra = '') =>
+      '<div class="row village"><span><b>' +
+      safe(r.code) +
+      '</b><small>' +
+      about +
+      '</small></span>' +
+      extra +
+      button('manage:' + safe(r.code), School, '열기', safe(r.code) + ' 마을 관리', 'soft') +
+      '</div>'
+    return (
+      '<h3>내 마을</h3>' +
+      kept.map((r) => row(r, '학생 ' + r.people + '명')).join('') +
+      here
+        .map((r) =>
+          row(
+            r,
+            '이 기기에서 연 마을',
+            me?.user
+              ? button('keep:' + safe(r.code), CloudUpload, '계정에 저장', '계정에 저장', 'soft')
+              : '',
+          ),
+        )
+        .join('')
+    )
+  }
+  function teacherForm(message = '', me = undefined, mode = 'pick') {
     modal(
       '우리 반 마을 열기',
-      '<p>학생이 처음 들어왔을 때 집 지을 땅을 어떻게 받을까요?</p>' +
+      accountBar(me) +
         errorLine(message) +
-        '<form id="openForm">' +
-        modeChoice('pick') +
+        '<p>학생이 처음 들어왔을 때 집 지을 땅을 어떻게 받을까요?</p><form id="openForm">' +
+        modeChoice(mode) +
         '<button class="go">마을 열기</button></form>' +
-        (rooms.length
-          ? '<p>이 기기에서 연 마을</p><div class="options">' +
-            rooms.map((r) => button('manage:' + safe(r.code), School, safe(r.code))).join('') +
-            '</div>'
-          : '') +
+        villages(me) +
         button('keyForm', KeyRound, '다른 기기에서 연 마을 관리', '관리 코드로 열기', 'soft wide'),
       'broad',
     )
@@ -231,7 +285,17 @@ export function createLobby({ button, modal, safe, read, store }) {
         button('copyLink', Copy, '초대 링크 복사', '초대 링크 복사', 'soft') +
         button('showKey', KeyRound, '관리 코드', '관리 코드 보기', 'soft') +
         '</div>' +
+        (desk.owned
+          ? '<p class="kept">' + svg(CircleCheck) + '내 계정에 저장된 마을</p>'
+          : button(
+              'keep:' + safe(desk.code),
+              CloudUpload,
+              '내 계정에 저장',
+              '내 계정에 저장',
+              'soft wide',
+            ) + (desk.expires ? '<small>저장하지 않으면 90일 동안 안 쓸 때 지워져요</small>' : '')) +
         modeChoice(desk.mode) +
+        button('closeVillage', Trash2, '마을 지우기', '마을 지우기', 'soft wide drop') +
         '</div><div class="roster"><div class="row"><h3>학생 ' +
         desk.list.length +
         '<small> / 30명</small></h3>' +
@@ -321,6 +385,7 @@ export function createLobby({ button, modal, safe, read, store }) {
     pins,
     claimBar,
     rememberRoom,
+    forgetRooms,
     myRooms,
   }
 }

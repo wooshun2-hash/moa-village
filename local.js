@@ -2,6 +2,7 @@ import { WebSocketServer } from 'ws'
 import { DatabaseSync } from 'node:sqlite'
 import { mkdirSync } from 'node:fs'
 import { Room, newRoomCode } from './room.js'
+import { Keeper, answer } from './keeper.js'
 
 function openRoom(code) {
   const db = new DatabaseSync('.rooms/' + code + '.sqlite')
@@ -21,14 +22,49 @@ export function serveRooms(server) {
   const rooms = new Map()
   const ws = new WebSocketServer({ noServer: true, maxPayload: 32000 })
   mkdirSync('.rooms', { recursive: true })
-  server.middlewares.use('/new', (req, res, next) => {
-    if (req.method !== 'POST') return next()
-    const code = newRoomCode()
-    const { room, db } = openRoom(code)
-    const key = room.create(new URL(req.url, 'http://local').searchParams.get('mode'))
-    db.close()
-    res.statusCode = key ? 200 : 503
-    res.end(JSON.stringify({ code, key }))
+  const accounts = new Map()
+  const keeper = (id) => {
+    if (!accounts.has(id)) {
+      const db = new DatabaseSync(':memory:')
+      const exec = (query, ...params) => {
+        const rows = db.prepare(query).all(...params)
+        return { toArray: () => rows }
+      }
+      accounts.set(id, new Keeper({ exec }))
+    }
+    return accounts.get(id)
+  }
+  // Calls the village that is open, or opens it for just this call.
+  const village = (code) =>
+    new Proxy(
+      {},
+      {
+        get:
+          (_, method) =>
+          (...args) => {
+            if (rooms.has(code)) return rooms.get(code).room[method](...args)
+            const { room, db } = openRoom(code)
+            try {
+              return room[method](...args)
+            } finally {
+              db.close()
+            }
+          },
+      },
+    )
+  // Nobody can sign in for real here, so the cookie "teacher" says who it is.
+  server.middlewares.use(async (req, res, next) => {
+    const { pathname, searchParams } = new URL(req.url, 'http://local')
+    if (!['/new', '/keep', '/drop', '/me'].includes(pathname)) return next()
+    let body = ''
+    for await (const part of req) body += part
+    const name = req.headers.cookie?.match(/(?:^|; )teacher=([^;]+)/)?.[1]
+    const user = name ? { id: name, name: decodeURIComponent(name) } : null
+    const input = body ? JSON.parse(body) : { mode: searchParams.get('mode') }
+    const data = await answer(pathname, input, user, { village, keeper, newCode: newRoomCode })
+    res.statusCode = data ? 200 : 400
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(data ?? {}))
   })
   server.httpServer.on('upgrade', (req, socket, head) => {
     const code = req.url.match(/^\/room\/([A-Z0-9]{4,10})$/)?.[1]

@@ -23,6 +23,10 @@ import {
   pushWall,
   removeFloor,
   roomWalls,
+  settle,
+  strays,
+  shutRooms,
+  hasEntrance,
   rows,
   spacedSlots,
   stairPosition,
@@ -57,7 +61,18 @@ const facingOf = ({ dx, dz }) => (dz < 0 ? 0 : dx > 0 ? 1 : dz > 0 ? 2 : 3)
 
 // Building straight on the 3D house. Everything is measured in half-tile grid units.
 // `lookFor` tells the shape and colours for the next window or door, or nothing for the common ones.
-export function createBuilder({ game, s, own, change, render, toast, lookFor, outside }) {
+export function createBuilder({
+  game,
+  s,
+  own,
+  change,
+  render,
+  toast,
+  lookFor,
+  stamp,
+  missDoor,
+  outside,
+}) {
   const label = document.createElement('div')
   label.id = 'measure'
   document.body.append(label)
@@ -145,6 +160,20 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
 
   // A new wall may not cross the stair. When the floor itself changes, the stair makes way.
   function commit(next, both = swap(next), yields = false) {
+    const said = []
+    if (yields || tool === 'wall') {
+      const tidy = both.map((p, i) =>
+        p === plans()[i] ? { plan: p, lost: {} } : settle(plans()[i], p, !i),
+      )
+      both = tidy.map((t) => t.plan)
+      const lost = (k) => tidy.some((t) => t.lost[k])
+      if (lost('windows')) said.push('벽이 닿은 창문은 뺐어요.')
+      if (lost('entrance')) said.push('현관문은 앞쪽에 새로 달았어요.')
+      else if (lost('doors')) said.push('벽이 닿은 문은 뺐어요.')
+      if (said.length) said.push('취소를 누르면 되돌아가요')
+      if (!said.length && !lev() && shutRooms(both[0]) > shutRooms(plans()[0]))
+        said.push('새 방으로 들어가는 문도 달아 주세요')
+    }
     if (!validPlans(both)) {
       toast('한 층에 벽 140칸과 문·창문 50개까지 놓을 수 있어요')
       return false
@@ -156,22 +185,16 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
         return false
       }
       both = kept.plans
-      toast(kept.stair === 'moved' ? '계단도 같이 옮겼어요' : '자리가 없어서 계단은 치웠어요')
+      said.unshift(kept.stair === 'moved' ? '계단도 같이 옮겼어요.' : '자리가 없어서 계단은 치웠어요.')
     }
     const before = plans()
-    // The house keeps a way in when the wall with its only door goes.
-    if (before[0].doors.length && !both[0].doors.length && layout(both[0]).cells.size) {
-      const { doors } = withOpenings(both[0])
-      both = [
-        { ...both[0], doors, windows: both[0].windows.filter((id) => !doors.includes(id)) },
-        both[1],
-      ]
-    }
     both = both.map(keepLooks)
     change(
       { ...own(), plans: both, walls: [], parts: keepSides(own().parts, before, both, inYard) },
       true,
+      said.join(' '),
     )
+    if (hasEntrance(before[0]) && !hasEntrance(both[0])) missDoor()
     return true
   }
   function remove(hit) {
@@ -181,9 +204,9 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
       return commit(null, [lower, plans()[1]])
     }
     const all = hit.kind === 'wall' ? [] : mates(p, hit.id)
-    if (hit.kind === 'doors' && !lev() && p.doors.length === all.length)
-      return toast('문은 하나는 있어야 집에 들어갈 수 있어요')
-    if (hit.kind !== 'wall') return commit(all.reduce((q, id) => opening(q, id, null), p))
+    if (hit.kind !== 'wall') {
+      return commit(all.reduce((q, id) => opening(q, id, null), p))
+    }
     if (isOuter(p, hit.id)) return toast('바깥벽은 못 지워요. 지울 바닥을 끌어 보세요')
     commit(drawWall(p, wallRun(p, hit.id, true), true))
   }
@@ -312,6 +335,8 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
       if (w && d)
         boxes.push({ x: X((a.x + b.x) / 2), y: y + 0.02, z: Z((a.z + b.z) / 2), w, h: 0.03, d, c })
       text = w + ' × ' + d + '칸'
+      const loses = c && plan().windows.length && settle(plan(), addRoom(plan(), a, b), !s.level).lost
+      if (loses?.windows) text += ' · 창문이 빠져요'
       spot = [X((a.x + b.x) / 2), y, Z((a.z + b.z) / 2)]
     }
     if (ghost?.type === 'wall') {
@@ -467,7 +492,9 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
   }
   function rub({ a, b }) {
     const next = removeFloor(plan(), a, b)
-    if (next) commit(next, undefined, true)
+    if (next && !lev() && !layout(next).cells.size && plans()[1].edges.length)
+      toast('2층이 올라가 있어요. 2층부터 지워 주세요')
+    else if (next) commit(next, undefined, true)
     else toast('집 가운데는 뚫을 수 없어요. 가장자리부터 지워 보세요')
   }
   function start(e) {
@@ -542,9 +569,9 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
       if (!at) return
       const amount = Math.round(coords(hit.id).v ? at.x - drag.at.x : at.z - drag.at.z)
       if (moving && moving.amount === amount) return
-      const works = (p) => {
-        return validPlans(swap(p))
-      }
+      // A wall pushed past the ones beside it would tear the house open.
+      const loose = strays(plan())
+      const works = (p) => validPlans(swap(p)) && strays(p) <= loose
       const { plan: next, id, moved } = pushWall(plan(), hit.id, amount, works)
       moving = { kind: 'wall', amount, id, plans: moved ? swap(next) : plans() }
     } else if (hit.kind === 'stair') {
@@ -630,6 +657,9 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
           picked = { kind, id }
       } else if (was.moving && was.ghost?.type === 'stair') place(was.ghost.stair)
       else if (was.moving) toast('붙일 자리가 없어서 원래대로 뒀어요')
+      // A press with a card in hand puts that shape in its place.
+      else if (!moved && ['doors', 'windows'].includes(was.drag.hit.kind) && stamp(was.drag.hit.kind))
+        restyle(lookFor(was.drag.hit.kind))
     } else if (tool === 'room') {
       let { a, b } = was.ghost?.type === 'room' ? was.ghost : {}
       if (!moved) {
@@ -653,6 +683,7 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
       else if (was.drag.hit) remove(was.drag.hit)
     } else if (was.ghost?.type === 'hole') {
       const ids = (was.ghost.ids ?? [was.ghost.id]).filter((id) => !plan()[tool].includes(id))
+      stamp(tool)
       if (ids.length) commit(ids.reduce((p, id) => opening(p, id, tool, lookFor(tool)) ?? p, plan()))
     } else if (was.ghost?.type === 'stair') place(was.ghost.stair)
     else if (tool === 'stair') toast('계단은 앞뒤로 3칸쯤 빈 바닥이 필요해요')
@@ -686,6 +717,25 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
   }
   function clear() {
     drag = ghost = moving = picked = null
+  }
+  // Gives the picked window or door another shape or colour.
+  function restyle(look) {
+    const p = plan(),
+      put = (q, id) => opening(q, id, picked.kind, look)
+    const all = mates(p, picked.id),
+      { kind, id } = picked
+    // A window that becomes a wide one takes the free places beside it too.
+    const bare = all.reduce((q, at) => opening(q, at, null), p)
+    const free = (at) => at === id || (!bare.doors.includes(at) && !bare.windows.includes(at))
+    for (let count = widthOf(kind, look?.i); count > all.length; count--) {
+      const rows = wideSlots(bare, kind, count).filter(
+        (row) => row.includes(id) && row.every((at) => free(at) && isOuter(p, at) === isOuter(p, id)),
+      )
+      const middle = (row) => Math.abs(row.indexOf(id) - (count - 1) / 2)
+      const [row] = rows.sort((a, b) => middle(a) - middle(b))
+      if (row) return commit(row.reduce(put, bare))
+    }
+    return commit(all.reduce(put, p))
   }
   // A picked wall can disappear through undo or an edit elsewhere.
   function check() {
@@ -773,25 +823,7 @@ export function createBuilder({ game, s, own, change, render, toast, lookFor, ou
     get level() {
       return lev()
     },
-    // Gives the picked window or door another shape or colour.
-    restyle(look) {
-      const p = plan(),
-        put = (q, id) => opening(q, id, picked.kind, look)
-      const all = mates(p, picked.id),
-        { kind, id } = picked
-      // A window that becomes a wide one takes the free places beside it too.
-      const bare = all.reduce((q, at) => opening(q, at, null), p)
-      const free = (at) => at === id || (!bare.doors.includes(at) && !bare.windows.includes(at))
-      for (let count = widthOf(kind, look?.i); count > all.length; count--) {
-        const rows = wideSlots(bare, kind, count).filter(
-          (row) => row.includes(id) && row.every((at) => free(at) && isOuter(p, at) === isOuter(p, id)),
-        )
-        const middle = (row) => Math.abs(row.indexOf(id) - (count - 1) / 2)
-        const [row] = rows.sort((a, b) => middle(a) - middle(b))
-        if (row) return commit(row.reduce(put, bare))
-      }
-      return commit(all.reduce(put, p))
-    },
+    restyle,
     dropStair() {
       remove({ kind: 'stair' })
     },

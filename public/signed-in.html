@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>ChubbyEdu</title>
+    <style>
+      body {
+        display: grid;
+        place-content: center;
+        min-height: 90vh;
+        font: 700 20px/1.6 sans-serif;
+        text-align: center;
+        color: #17251d;
+      }
+    </style>
+  </head>
+  <body>
+    <p></p>
+    <script>
+      // The village waits for this word in the window that opened this one.
+      new BroadcastChannel('chubby-signed-in').postMessage('done')
+      const english = new URLSearchParams(location.search).get('lang') === 'en'
+      document.documentElement.lang = english ? 'en' : 'ko'
+      document.querySelector('p').textContent = english
+        ? 'You’re signed in. You can close this window.'
+        : '로그인했어요. 이 창을 닫아 주세요.'
+      setTimeout(() => window.close(), 300)
+    </script>
+  </body>
+</html>

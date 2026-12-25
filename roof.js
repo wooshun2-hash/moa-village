@@ -13,12 +13,21 @@ export const roofs = [
   '#dcd9d1',
 ]
 const rises = [2.06, 0, 1.03, 1.67, 1.42, 3.05, 1.94, 2.62]
-export function attic(m, y, z) {
-  m.shape('disk', dark, 0, y, z, 0.94, 0.12, 0.94, 0, pi / 2)
-  m.shape('disk', '#69bcd6', 0, y, z + 0.075, 0.78, 0.12, 0.78, 0, pi / 2)
-  m.shape('ring', white, 0, y, z + 0.15, 0.92, 0.92, 0.92)
-  m.box(white, 0, y, z + 0.15, 0.075, 0.77, 0.05)
-  m.box(white, 0, y, z + 0.15, 0.77, 0.075, 0.05)
+export function attic(m, y, z, size = 1) {
+  m.at(
+    0,
+    y,
+    z,
+    0,
+    () => {
+      m.shape('disk', dark, 0, 0, 0, 0.94, 0.12, 0.94, 0, pi / 2)
+      m.shape('disk', '#69bcd6', 0, 0, 0.075, 0.78, 0.12, 0.78, 0, pi / 2)
+      m.shape('ring', white, 0, 0, 0.15, 0.92, 0.92, 0.92)
+      m.box(white, 0, 0, 0.15, 0.075, 0.77, 0.05)
+      m.box(white, 0, 0, 0.15, 0.77, 0.075, 0.05)
+    },
+    size,
+  )
 }
 // The roof of the plain house, 6 by 4.5.
 export function roof(m, i, tint) {
@@ -212,7 +221,8 @@ function pitched(
       for (let j = 0; j < 16; j++) m.box(white, 0, 0.26 + j * 0.099, 0, 2.32 - j * 0.148, 0.12, 1.7)
       for (const k of [-1, 1]) m.box(wood, k * 0.68, 1.03, 0.05, 2.37, 0.21, 1.95, -k * 0.84)
       for (const k of [-1, 1]) m.box(c, k * 0.68, 1.17, 0.05, 2.45, 0.18, 1.99, -k * 0.84)
-      attic(m, 0.77, 0.85)
+      // High enough to clear the tiles in front of it.
+      attic(m, 0.94, 0.86, 0.84)
     })
     break
   }

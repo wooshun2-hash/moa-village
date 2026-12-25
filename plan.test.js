@@ -34,6 +34,12 @@ import {
   mates,
   frontDoor,
   wideSlots,
+  addRoom,
+  settle,
+  withOpenings,
+  hasEntrance,
+  isOuter,
+  props,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
   for (const width of [4, 6, 7.5, 9]) {
@@ -292,4 +298,32 @@ test('The garden path leads to the ordinary door, also beside a garage', () => {
   const at = openingSlots(garage, 'doors').filter((id) => !coords(id).v && coords(id).z === south)
   const both = opening(garage, at.at(-1), 'doors', { i: 0 })
   assert.equal(frontDoor(both).id, at.at(-1))
+})
+test('a room set against windows takes them out, and the house keeps a front door', () => {
+  const house = opening(withOpenings(room(4, 4, 14, 10)), edge(14, 6, true), 'windows')
+  const outer = (p) => p.windows.every((id) => isOuter(p, id))
+  // Beside the house: only the window between the two rooms goes.
+  const wing = settle(house, addRoom(house, { x: 14, z: 4 }, { x: 18, z: 10 }))
+  assert.equal(wing.plan.windows.length, house.windows.length - 1)
+  assert.deepEqual([outer(wing.plan), wing.lost.windows, wing.lost.entrance], [true, true, undefined])
+  // A corner that meets the middle of a window.
+  const corner = settle(house, addRoom(house, { x: 14, z: 7 }, { x: 18, z: 12 }))
+  assert.ok(!corner.plan.windows.includes(edge(14, 6, true)))
+  // In front: the old door leads into the new room and a new one leads out.
+  const porch = settle(house, addRoom(house, { x: 4, z: 10 }, { x: 14, z: 14 }))
+  assert.deepEqual(
+    [porch.plan.doors.length, hasEntrance(porch.plan), outer(porch.plan)],
+    [2, true, true],
+  )
+  assert.ok(validPlans([porch.plan, blank()]))
+  // Away from any window nothing changes.
+  const apart = settle(house, addRoom(house, { x: 0, z: 4 }, { x: 4, z: 10 }))
+  assert.deepEqual([apart.plan.windows.length, apart.lost.windows], [house.windows.length, false])
+})
+test('posts carry an upper floor only where it reaches far out', () => {
+  const upper = addRoom(blank(), { x: 4, z: 4 }, { x: 14, z: 12 })
+  assert.equal(props([upper, upper]).length, 0)
+  assert.equal(props([addRoom(blank(), { x: 4, z: 4 }, { x: 12, z: 12 }), upper]).length, 0)
+  assert.equal(props([addRoom(blank(), { x: 4, z: 4 }, { x: 8, z: 12 }), upper]).length, 2)
+  assert.equal(props([addRoom(blank(), { x: 4, z: 4 }, { x: 7, z: 7 }), upper]).length, 3)
 })

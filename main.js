@@ -1,11 +1,12 @@
 import { createBuilder, hints } from './builder.js'
 import { around, ground, nearest, tilt, twoFingers } from './mapview.js'
 import { createLobby } from './lobby.js'
+import { canSignIn, signIn, signOutAt, site } from './signin.js'
 import { advance, bumps } from './walk.js'
 import { fit, furnitureSolids } from './solids.js'
 import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
-import { clockText, createLesson, remaining } from './lesson.js'
+import { clockText, createLesson, lessonName, remaining } from './lesson.js'
 import { intoRiver, riverX } from './streets.js'
 import {
   stairRoute,
@@ -30,6 +31,7 @@ import {
   roomsOf,
   farWalls,
   frontDoor,
+  hasEntrance,
   widthOf,
   wallPiece,
   coverWall,
@@ -53,6 +55,8 @@ import {
   Minus,
   RotateCw,
   RotateCcw,
+  ChevronUp,
+  ChevronDown,
   Scan,
   House,
   Armchair,
@@ -122,6 +126,7 @@ function store(key, v) {
   }
 }
 const route = new URLSearchParams(location.search)
+const english = document.documentElement.lang === 'en'
 const demo = route.has('demo')
 const exteriorDemo = route.get('demo') === 'exterior'
 const planDemo = exteriorDemo || route.get('demo') === 'plan'
@@ -172,6 +177,8 @@ const s = {
   inside: null,
   yaw: 0.475,
   pitch: 0.56,
+  // How much lower than usual the opened house is looked at.
+  tilt: 0,
   zoom: 1,
   preview: null,
   houses: saves(),
@@ -256,13 +263,24 @@ function toast(text) {
   $('#toast').textContent = text
   $('#toast').className = 'show'
   clearTimeout(toastTimer)
-  toastTimer = setTimeout(() => ($('#toast').className = ''), 2400)
+  toastTimer = setTimeout(() => ($('#toast').className = ''), text.length > 30 ? 4500 : 2400)
 }
 const noises = createSound(() => sound)
 game.setMood(mood)
 game.setEffects(effects)
-const lobby = createLobby({ button, modal, safe, read, store })
-const builder = createBuilder({ game, s, own, change, render, toast, lookFor, outside: () => hanging() })
+const lobby = createLobby({ button, modal, safe, svg, read, store })
+const builder = createBuilder({
+  game,
+  s,
+  own,
+  change,
+  render,
+  toast,
+  lookFor,
+  stamp,
+  missDoor,
+  outside: () => hanging(),
+})
 const klass = createLesson({ button, modal, safe, nameOf: (id) => names[id] ?? '친구' })
 const tag = document.createElement('div')
 tag.id = 'tag'
@@ -347,7 +365,7 @@ function sync() {
   if (online) send({ type: 'save', house: own(), seq: ++seq })
 }
 // Things left without a spot by a new wall go away only when `clear` is set.
-function change(made, clear = false) {
+function change(made, clear = false, note = '') {
   const { house: h, lost } = fit.tidy(made, !clear)
   if (h.plans) h.plans = h.plans.map((p, i) => keepSkins(own().plans?.[i], p))
   if (h.parts.length > 200 || h.walls.length > 50)
@@ -361,7 +379,8 @@ function change(made, clear = false) {
   render()
   feel(history.at(-1), h)
   if (guide !== null) learned(history.at(-1), h)
-  if (lost) toast('자리가 없는 물건 ' + lost + '개를 치웠어요. 실행 취소로 되돌릴 수 있어요')
+  const gone = lost ? '자리가 없는 물건 ' + lost + '개를 치웠어요. 실행 취소로 되돌릴 수 있어요' : ''
+  if (note || gone) toast((note + ' ' + gone).trim())
 }
 // Let the hands know what changed: new and moved things hop, a new roof or wall shakes the house.
 function feel(before, h) {
@@ -494,6 +513,11 @@ function titleFor(i) {
   if (i === s.mine && !teacher) return demo && s.houses[i].wall === 1 ? '모던 하우스' : '내 집'
   if (names[i]) return names[i] + '의 집'
   return !s.houses[i] ? '빈 터' : styles[s.houses[i].wall] + ' 집'
+}
+// What the plate in front of a plot says.
+s.sign = (i) => {
+  const name = i === s.mine && !teacher ? nickname || names[i] : names[i]
+  return name ? name + '의 집' : titleFor(i)
 }
 function mapZoom() {
   const aspect = innerWidth / innerHeight
@@ -683,7 +707,7 @@ function catalogue() {
   if (variant && selection) {
     return items.filter((a) => a.type === selection.item.type && a.kind === selection.item.kind)
   }
-  const plain = (text) => text.replaceAll(' ', '')
+  const plain = (text) => text.replaceAll(' ', '').toLowerCase()
   if (query)
     return items.filter((a) => plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)))
   if (!tab) return items.filter((a) => saved.includes(a.id))
@@ -702,8 +726,18 @@ function catalogue() {
     return names.add(a.name)
   })
 }
+// Looks at the house from higher up or from lower down.
+function lean(from, by) {
+  if (s.gaze) s.gaze.pitch = Math.min(1.32, Math.max(-1.24, from + by))
+  else if (s.cut || s.design) {
+    const usual = s.design ? 0.42 : 0.64
+    s.tilt = Math.min(1.24 - usual, Math.max(0.06 - usual, from - by))
+  } else s.pitch = Math.min(1.32, Math.max(0.2, from + by))
+}
+const leaning = () => (s.gaze ? s.gaze.pitch : s.cut || s.design ? s.tilt : s.pitch)
 function enterDesign() {
   if (s.design) return
+  s.tilt = 0
   s.gaze = null
   s.design = true
   // Seen almost from above and square on, like drawing on paper.
@@ -716,6 +750,7 @@ function leaveDesign() {
   if (!s.design) return
   s.design = s.grid = false
   s.yaw = 0.475
+  s.tilt = 0
   builder.clear()
   builder.use('pick')
   builder.paint()
@@ -741,6 +776,13 @@ function lookFor(kind) {
   const look = brush[kind]
   return look && !sameLook(look, commonLook(kind)) ? look : undefined
 }
+// A shape just taken from its card goes on the next thing pressed, also on one that hangs already.
+let taken = null
+function stamp(kind) {
+  const fresh = taken === kind
+  taken = null
+  return fresh
+}
 const pickedHole = () => {
   const kind = holes()
   return kind && builder.picked?.kind === kind ? builder.picked : null
@@ -760,6 +802,7 @@ function setLook(patch) {
   if (pickedHole()) builder.restyle(lookFor(kind))
   // Without one in hand, a colour or the bars change on all of them. A shape is for the next one.
   else if (!('i' in patch)) return changeAll(patch)
+  else taken = kind
   render()
 }
 function changeAll(patch) {
@@ -926,18 +969,29 @@ function dropFixture(all) {
   if (kind === 'stair') delete h.plans[0].stair
   else {
     const floor = h.plans[level || 0]
-    // A house from before walls could be drawn is found by where it was tapped.
-    const far = (hole) => {
-      const c = coords(hole)
-      return Math.hypot((c.x + (c.v ? 0 : 1)) / 2 - 5 - at.x, (c.z + (c.v ? 1 : 0)) / 2 - 4 - at.z)
-    }
-    id ??= [...floor[kind]].sort((a, b) => far(a) - far(b))[0]
-    const all = mates(floor, id)
-    if (kind === 'doors' && !level && floor.doors.length === all.length)
-      return toast('문은 하나는 있어야 집에 들어갈 수 있어요')
-    h.plans[level || 0] = all.reduce((p, at) => opening(p, at, null), floor)
+    id ??= holeNear(floor, kind, at)
+    h.plans[level || 0] = mates(floor, id).reduce((p, at) => opening(p, at, null), floor)
   }
   change(h)
+  if (kind === 'doors') missDoor()
+}
+// A house from before walls could be drawn has its windows and doors found by where it was tapped.
+function holeNear(floor, kind, at) {
+  const far = (hole) => {
+    const c = coords(hole)
+    return Math.hypot((c.x + (c.v ? 0 : 1)) / 2 - 5 - at.x, (c.z + (c.v ? 1 : 0)) / 2 - 4 - at.z)
+  }
+  return [...floor[kind]].sort((a, b) => far(a) - far(b))[0]
+}
+const doorless = (h) => !!h.plans && !isLot(h) && !hasEntrance(h.plans[0])
+// While building a house may do without a door. It cannot be shown to the others like that.
+function missDoor() {
+  if (doorless(own()))
+    toast(
+      s.gifts[s.mine]
+        ? '바깥문이 없어요. 공개하기 전에 하나 달아 주세요'
+        : '바깥문이 없어요. 친구들이 들어올 문을 달아 주세요',
+    )
 }
 function fixtureBar() {
   const { kind, id } = fixture
@@ -1162,7 +1216,9 @@ function paints() {
       parts = tintParts(look),
       part = tintNow(look)
     return box(
-      (pickedHole() ? '이 ' : '모든 ') + (kind === 'doors' ? '문' : '창문'),
+      (pickedHole()
+        ? { doors: '이 문', windows: '이 창문' }
+        : { doors: '모든 문', windows: '모든 창문' })[kind],
       (parts.length > 1
         ? toggles(parts.map(([key, label]) => ['tint:' + key, label, key === part]))
         : '') +
@@ -1258,6 +1314,7 @@ function actions() {
 }
 // What a house still lacks, one thing at a time.
 const tasks = [
+  ['바깥문 달기', '문', (h) => hasEntrance(h.plans[0])],
   ['지붕 고르기', '지붕', (h) => !h.roofless],
   [
     '창문 더 달기',
@@ -1309,7 +1366,7 @@ function markup() {
       : '<i class="dot"></i>' +
         (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기')) +
     (busy
-      ? (lesson.n ? '<b>' + lesson.n + '차시</b>' : '') +
+      ? (lesson.n ? '<b>' + lessonName(lesson.n) + '</b>' : '') +
         (lesson.goal && !teacher ? '<em>' + safe(lesson.goal) + '</em>' : '') +
         (time === null ? '' : '<time data-clock>' + clockText(time) + '</time>')
       : '') +
@@ -1325,7 +1382,7 @@ function markup() {
     (teacher
       ? button('members', School, '우리 반') +
         button('lessonPlan', Timer, '수업 진행') +
-        button('mail', Mail, '편지' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
+        button('mail', Mail, '편지함' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
       : button('build', Hammer, '집 짓기', '집 짓기', s.walk ? '' : 'on') +
         button('walk', Footprints, '마을 산책', '마을 산책', s.walk ? 'on' : '')) +
     '</div>'
@@ -1357,6 +1414,12 @@ function markup() {
     '<div class="tools right">' +
     stack(button('in', Plus, '', '확대'), button('out', Minus, '', '축소')) +
     stack(button('ccw', RotateCcw, '', '왼쪽으로 회전'), button('cw', RotateCw, '', '오른쪽으로 회전')) +
+    (s.walk || s.gaze
+      ? ''
+      : '<div class="float stack lean">' +
+        (button('higher', ChevronUp, '', '더 위에서 보기') +
+          button('lower', ChevronDown, '', '더 낮게 보기')) +
+        '</div>') +
     (s.walk ? button('center', Scan, '', '시점 초기화', 'float circle') : '') +
     '</div>'
   const floorHouse = s.walk ? s.houses[s.inside] : own()
@@ -1365,9 +1428,7 @@ function markup() {
   const has = (i) => layout(plans[i]).cells.size > 0
   const label =
     lot || !plans || (s.walk && !floorHouse?.plans?.[1].edges.length)
-      ? lot && s.design
-        ? ''
-        : '<div class="hero">' + svg(MapPin) + safe(titleFor(s.walk ? near : s.mine)) + '</div>'
+      ? ''
       : '<div class="levels float">' +
         (s.walk ? '' : button('outside', House, '집 밖', '집 밖 보기', !s.cut && !s.gaze ? 'on' : '')) +
         [0, 1]
@@ -2015,7 +2076,35 @@ function action(id, arg) {
       break
     }
     case 'teacher':
-      lobby.teacherForm()
+      deskForm()
+      break
+    case 'language':
+      location.href = english ? '/' : '/en/'
+      break
+    case 'signIn':
+      enterAccount().then((ok) => ok && $('#openForm') && deskForm())
+      break
+    case 'signOut':
+      signOut()
+      break
+    case 'keep':
+      keepVillage(arg)
+      break
+    case 'closeVillage':
+      modal(
+        '마을 지우기',
+        '<p><b>' +
+          safe(code) +
+          '</b> 마을과 학생 ' +
+          members.length +
+          '명의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.</p>' +
+          button('members', null, '아니요', '아니요', 'soft wide') +
+          '<br><br>' +
+          button('villageClosed', Trash2, '마을 지우기', '마을 지우기', 'wide'),
+      )
+      break
+    case 'villageClosed':
+      dropVillage()
       break
     case 'keyForm':
       lobby.keyForm()
@@ -2070,7 +2159,7 @@ function action(id, arg) {
       send({ name: choosing.name, token: choosing.token, plot: choosing.spot })
       break
     case 'copyLink': {
-      const link = location.origin + '/?room=' + code
+      const { link } = deskNow()
       navigator.clipboard?.writeText(link).then(
         () => ($('[data-do=copyLink]').lastChild.textContent = '복사했어요'),
         () => prompt('이 주소를 복사하세요', link),
@@ -2122,7 +2211,7 @@ function action(id, arg) {
         '<p><b>' +
           safe(m.name) +
           '</b>의 집을 지우고 자리를 비워요. 지운 집은 되돌릴 수 없어요.</p>' +
-          button('members', null, '취소', '취소', 'soft wide') +
+          button('members', null, '아니요', '아니요', 'soft wide') +
           '<br><br>' +
           button('evicted:' + n, Trash2, '집을 지우고 비우기', '집을 지우고 비우기', 'wide'),
       )
@@ -2193,6 +2282,14 @@ function action(id, arg) {
       break
     case 'unwrap':
       if (isLot(own())) return toast('집을 먼저 지어 주세요')
+      if (doorless(own())) {
+        modal(
+          '문이 없어요!',
+          '<p>친구들이 집에 들어올 수 있게 바깥문을 하나 달아 주세요.</p>' +
+            button('shelf:문', DoorOpen, '문 달기', '문 달기', 'primary wide'),
+        )
+        break
+      }
       modal(
         '집을 완성했나요?',
         '<p>선물상자가 열리고 친구들이 내 집을 볼 수 있어요. 공개한 뒤에도 계속 고칠 수 있어요.</p>' +
@@ -2434,6 +2531,11 @@ function action(id, arg) {
       ;(s.gaze ?? s).yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
       game.draw(seen())
       break
+    case 'higher':
+    case 'lower':
+      lean(leaning(), id === 'higher' ? 0.17 : -0.17)
+      game.draw(seen())
+      break
     case 'praise':
       praiseCard(s.inside ?? near)
       break
@@ -2472,6 +2574,7 @@ function action(id, arg) {
         break
       }
       s.zoom = 1
+      s.tilt = 0
       s.pitch = s.walk ? -0.1 : 0.56
       s.yaw = s.walk ? 0 : s.design ? 0.06 : 0.475
       game.draw(seen())
@@ -2486,6 +2589,7 @@ function action(id, arg) {
       } else browse(tab)
       break
     case 'shelf':
+      if (dialog.open) dialog.close()
       openShelf(arg)
       break
     case 'filter':
@@ -2523,6 +2627,8 @@ function action(id, arg) {
         break
       }
       if (!selection) choose(current())
+      // With the eraser out, a window or door is taken in hand first.
+      if (!selection) return holes() ? action(id, arg) : undefined
       selection.c = selection.c === colors[n] ? null : colors[n]
       selection.wipe = false
       selection.item.room < 0 ? install() : putDown()
@@ -2591,8 +2697,11 @@ function action(id, arg) {
       dropFixture(arg === 'all')
       break
     case 'reshape': {
-      const { kind, level, id } = fixture
+      const { kind, level, at } = fixture
+      let { id } = fixture
       openShelf(homeOf[kind])
+      if (kind === 'doors' || kind === 'windows')
+        id ??= holeNear(asPlan(own()).plans[level || 0], kind, at) ?? null
       if (s.design || hanging()) {
         if (s.design) s.level = level || 0
         if (id !== null || kind === 'stair') builder.pick({ kind, id }, level || 0)
@@ -2860,23 +2969,38 @@ canvas.onpointerdown = (e) => {
       letGo()
       drag = null
       flight = null
-      pinch = { from: spread(), zoom: (s.gaze ?? s).zoom, at: [...fingers.values()] }
-      canvas.setPointerCapture(e.pointerId)
+      pinch = {
+        from: spread(),
+        zoom: (s.gaze ?? s).zoom,
+        at: [...fingers.values()],
+        still: [...fingers.values()].map((p) => ({ ...p })),
+      }
+      hold(canvas, e)
       return
     }
   }
-  if (!e.isPrimary || drag) return
+  // While the mouse looks around it cannot be captured, and there is nothing under it to press.
+  if (!e.isPrimary || drag || document.pointerLockElement) return
   // The other buttons of the mouse turn and tilt the view, whatever is in hand.
   if (e.button !== 0) {
-    if (front || s.design) return
+    if (front) return
     flight = null
-    canvas.setPointerCapture(e.pointerId)
+    hold(canvas, e)
     const { pitch, yaw } = s.gaze ?? s
-    drag = { x: e.clientX, y: e.clientY, pitch, yaw, thing: null, turning: true, moved: true }
+    drag = {
+      x: e.clientX,
+      y: e.clientY,
+      pitch,
+      yaw,
+      tilt: leaning(),
+      thing: null,
+      turning: true,
+      moved: true,
+    }
     return
   }
   flight = null
-  canvas.setPointerCapture(e.pointerId)
+  hold(canvas, e)
   drag = {
     anchor: s.aerial ? ground(s, screenNow(), e.clientX, e.clientY) : null,
     x: e.clientX,
@@ -2886,6 +3010,7 @@ canvas.onpointerdown = (e) => {
     item: grab(e),
     pitch: (s.gaze ?? s).pitch,
     yaw: (s.gaze ?? s).yaw,
+    tilt: leaning(),
     moved: false,
   }
   walkingTo = null
@@ -2893,6 +3018,12 @@ canvas.onpointerdown = (e) => {
     const stroke = { h: asPlan(own()), x: e.clientX, y: e.clientY }
     if (cover(e, stroke)) drag.stroke = stroke
   }
+}
+// The browser refuses this while the mouse is on its way into looking around.
+function hold(el, e) {
+  try {
+    el.setPointerCapture(e.pointerId)
+  } catch {}
 }
 canvas.onpointermove = (e) => {
   if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -2902,7 +3033,14 @@ canvas.onpointermove = (e) => {
     const at = [...fingers.values()]
     ;(s.gaze ?? s).zoom = Math.min(2.3, Math.max(0.68, (pinch.zoom * spread()) / pinch.from))
     // Two fingers turn the house as well.
-    if (!s.walk && !s.design && !s.gaze) s.yaw += twoFingers(pinch.at, at).turn
+    if (!s.walk && !s.gaze) {
+      s.yaw += twoFingers(pinch.at, at).turn
+      // The fingers are told apart by the browser, so wait until both have moved the same way.
+      const both = twoFingers(pinch.still, at)
+      const apart = Math.abs(both.scale - 1) > 0.06
+      if (both.together && !apart) lean(leaning(), -both.up * 0.006)
+      if (both.together || apart) pinch.still = at.map((p) => ({ ...p }))
+    }
     pinch.at = at
     game.draw(seen())
     return
@@ -2955,11 +3093,15 @@ canvas.onpointermove = (e) => {
   }
   {
     const lens = s.gaze ?? s
+    // Seen through the eyes, a hand going up looks up. Round a house it takes the house along.
+    const eyes = !!s.gaze || (s.walk && !s.showcase)
     lens.yaw = drag.yaw - dx * 0.008
-    lens.pitch = Math.min(
-      1.32,
-      Math.max(s.gaze || (s.walk && !s.aerial && !s.showcase) ? -1.24 : 0.2, drag.pitch + dy * 0.006),
-    )
+    if (!eyes && !s.walk) lean(drag.tilt, dy * 0.006)
+    else
+      lens.pitch = Math.min(
+        1.32,
+        Math.max(eyes ? -1.24 : 0.2, drag.pitch + dy * (eyes ? -0.006 : 0.006)),
+      )
     game.draw(seen())
   }
 }
@@ -3013,7 +3155,7 @@ const steps = ['arrowup', 'arrowleft', 'arrowdown', 'arrowright']
 document.addEventListener('pointerdown', (e) => {
   const el = e.target.closest('[data-do^="step"]')
   if (el) {
-    el.setPointerCapture(e.pointerId)
+    hold(el, e)
     activeKeys.add(steps[Number(el.dataset.do.slice(-1))])
     walkingTo = null
   }
@@ -3071,7 +3213,7 @@ document.addEventListener('mousemove', (e) => {
   // Some browsers send one wild jump now and then.
   if (!looking() || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return
   s.yaw -= e.movementX * 0.0024
-  s.pitch = Math.min(1.32, Math.max(-1.24, s.pitch + e.movementY * 0.0024))
+  s.pitch = Math.min(1.32, Math.max(-1.24, s.pitch - e.movementY * 0.0024))
   game.draw(seen())
 })
 // The click that starts the walk, or one on the picture while walking.
@@ -3287,6 +3429,84 @@ function enterRoom(roomCode, name) {
       ),
   )
 }
+// Who is signed in, and the villages in their account. Undefined until we have asked.
+let account
+async function whoAmI() {
+  try {
+    const res = await fetch('/me')
+    account = res.ok ? await res.json() : { user: null }
+  } catch {
+    account = { user: null }
+  }
+  return account
+}
+async function deskForm(message) {
+  lobby.teacherForm(message, account)
+  await whoAmI()
+  const picked = $('#openForm :checked')?.value
+  if (picked && dialog.open) lobby.teacherForm(message, account, picked)
+}
+async function enterAccount() {
+  if (!canSignIn()) {
+    location.href = site + location.pathname + '?desk=1'
+    return false
+  }
+  if (!(await signIn(document.documentElement.lang))) return false
+  return !!(await whoAmI()).user
+}
+// Nothing of the account stays behind on a shared computer.
+function signOut() {
+  lobby.forgetRooms((account?.rooms ?? []).map((r) => r.code))
+  if (read('room', null)?.teacher) store('room', null)
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = signOutAt
+  form.innerHTML = '<input name="return">'
+  form.firstChild.value = location.origin + location.pathname
+  document.body.append(form)
+  form.submit()
+}
+const post = async (path, data) => {
+  const res = await fetch(path, { method: 'POST', body: JSON.stringify(data) })
+  return (await res.json()).result
+}
+async function keepVillage(roomCode) {
+  if (!account) await whoAmI()
+  if (!account.user && !(await enterAccount())) return
+  const key = roomCode === code ? teacher : lobby.myRooms().find((r) => r.code === roomCode)?.key
+  const result = await post('/keep', { code: roomCode, key }).catch(() => null)
+  toast(
+    {
+      kept: '내 계정에 저장했어요. 이제 지워지지 않아요',
+      taken: '다른 선생님 계정에 저장된 마을이에요',
+      missing: '지워진 마을이에요',
+    }[result] ?? '저장하지 못했어요. 잠시 뒤에 다시 해 주세요',
+  )
+  if (result === 'missing') lobby.forgetRooms([roomCode])
+  if (result === 'kept' && roomCode === code) {
+    holding = { owned: true, expires: false }
+    if ($('.invite')) lobby.classroom(deskNow())
+  }
+  if ($('#openForm')) deskForm()
+}
+async function dropVillage() {
+  const gone = code
+  const result = await post('/drop', { code: gone, key: teacher }).catch(() => null)
+  if (result !== 'dropped') return toast('지우지 못했어요. 잠시 뒤에 다시 해 주세요')
+  lobby.forgetRooms([gone])
+  store('room', null)
+  dialog.close()
+  showFront()
+  toast('마을을 지웠어요')
+}
+let holding = { owned: false, expires: false }
+const deskNow = () => ({
+  ...desk,
+  ...holding,
+  code,
+  link: location.origin + location.pathname + '?room=' + code,
+  list: members,
+})
 async function openVillage(mode) {
   try {
     const res = await fetch('/new?mode=' + mode, { method: 'POST' })
@@ -3295,11 +3515,11 @@ async function openVillage(mode) {
     lobby.rememberRoom(made.code, made.key)
     connect(made.code, '', { teacherKey: made.key })
   } catch {
-    lobby.teacherForm('마을을 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요')
+    deskForm('마을을 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요')
   }
 }
 function manage(roomCode) {
-  const room = lobby.myRooms().find((r) => r.code === roomCode)
+  const room = [...lobby.myRooms(), ...(account?.rooms ?? [])].find((r) => r.code === roomCode)
   if (room) connect(roomCode, '', { teacherKey: room.key })
   else lobby.keyForm(roomCode)
 }
@@ -3432,6 +3652,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       teacher = teacherKey
       online = true
       front = false
+      holding = { owned: data.owned, expires: data.expires }
       lobby.rememberRoom(code, teacher)
       store('room', { code, teacher: true })
       settle(data)
@@ -3496,7 +3717,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       if (!deskAsked && !$('.invite')) return
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
-      else lobby.classroom({ ...desk, code, link: location.origin + '/?room=' + code, list: members })
+      else lobby.classroom(deskNow())
     } else if (type === 'lesson') {
       const before = takeLesson(data.lesson)
       if (!teacher && !front) {
@@ -3600,6 +3821,7 @@ function refused(reason, roomCode, name, from, teacherKey) {
     render()
   }
   lobby.at().busy = false
+  if (reason === 4008 && teacherKey) lobby.forgetRooms([roomCode])
   const wrong =
     reason === 4007
       ? '코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요.'
@@ -3652,6 +3874,10 @@ if (!demo) {
   if (invited && (previous?.teacher || invited !== previous?.code)) {
     lobby.go('name', { code: invited })
     render()
+  }
+  if (route.has('desk')) {
+    window.history.replaceState(null, '', location.pathname)
+    deskForm()
   }
 }
 // For trying things out by script. Left out of the published site.

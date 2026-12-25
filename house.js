@@ -6,7 +6,7 @@ import { fit } from './solids.js'
 import { extraModel } from './extras.js'
 import { attic, roof, roofs } from './roof.js'
 import { Vector3 } from 'three'
-import { pi, wood, dark, white, gold, flowers } from './shapes.js'
+import { glow, pi, wood, dark, white, gold, flowers } from './shapes.js'
 import { lookup } from './catalog.js'
 import { koreanLeaf, paperDoor, timber, wallTimber } from './korean.js'
 import { deck, windowHole } from './walls.js'
@@ -69,7 +69,7 @@ function doorPart(m, i, tint, width = 0.94, top = 2.26) {
         low = h + (Math.abs(x) < r ? Math.sqrt(r * r - x * x) : 0)
       m.box(white, x, (low + top) / 2, -0.02, step + 0.004, top - low, 0.12)
     }
-    m.shape('ring', dark, 0, h, 0.05, w + 0.1, w + 0.1, 0.5)
+    m.shape('arch', dark, 0, h, 0.05, w + 0.1, w + 0.1, 0.5)
   } else {
     m.box(casing, 0, (h + top) / 2, -0.02, w, top - h, 0.12)
     m.box(dark, 0, h + 0.02, 0.02, w + 0.08, 0.04, 0.21)
@@ -82,15 +82,19 @@ function doorPart(m, i, tint, width = 0.94, top = 2.26) {
 function doorLeaf(m, i, c, w, h, arch) {
   if (i === 2 || i === 3) return koreanLeaf(m, i, c, w, h)
   m.box(c, 0, h / 2, 0.11, w, h, 0.12)
+  if (arch) m.shape('disk', c, 0, h, 0.11, w, 0.12, w, 0, pi / 2)
+  // Standing open, a door shows its other side.
+  for (const side of [1, -1]) doorFace(m, i, c, w, h, arch, (out) => 0.11 + side * out)
+}
+function doorFace(m, i, c, w, h, arch, z) {
   // Heights are those of a door of 2.08 m.
   const k = h / 2.08
   if (arch) {
     const eye = w * 0.46
-    m.shape('disk', c, 0, h, 0.11, w, 0.12, w, 0, pi / 2)
-    m.shape('disk', '#28505c', 0, h - 0.04, 0.18, eye, 0.08, eye, 0, pi / 2)
-    m.shape('ring', gold, 0, h - 0.04, 0.24, eye, eye, 0.64)
-    m.box(white, 0, h - 0.04, 0.24, eye * 0.78, 0.035, 0.04)
-    m.box(white, 0, h - 0.04, 0.24, 0.035, eye * 0.78, 0.04)
+    m.shape('disk', '#28505c', 0, h - 0.04, z(0.07), eye, 0.08, eye, 0, pi / 2)
+    m.shape('ring', gold, 0, h - 0.04, z(0.13), eye, eye, 0.64)
+    m.box(white, 0, h - 0.04, z(0.13), eye * 0.78, 0.035, 0.04)
+    m.box(white, 0, h - 0.04, z(0.13), 0.035, eye * 0.78, 0.04)
   } else {
     const n = [1, 1, 2, 6, 4, 3, 2][i],
       gap = w < 1 ? 0.05 : 0.075
@@ -99,18 +103,18 @@ function doorLeaf(m, i, c, w, h, arch) {
         [1, 3, 6].includes(i) ? '#bce4e0' : dark,
         w * ((j + 0.5) / n - 0.5),
         1.27 * k,
-        0.18,
+        z(0.07),
         w / n - gap,
         1.25 * k,
         0.05,
       )
     if (i === 5)
-      m.box(c, 0, 1.27 * k, 0.23, Math.hypot(w, 1.25 * k) * 0.94, 0.1, 0.1, Math.atan2(1.25 * k, w))
+      m.box(c, 0, 1.27 * k, z(0.12), Math.hypot(w, 1.25 * k) * 0.94, 0.1, 0.1, Math.atan2(1.25 * k, w))
   }
   const boards = arch ? h - eyeRoom(w) : 0.55 * k
   for (let j = -2; j <= 2; j++)
-    m.box('#000000', (j * w) / 5, 0.03 + boards / 2, 0.169, 0.008, boards, 0.005)
-  m.ball(gold, w * 0.36, 0.95 * k + (arch ? 0.08 : 0), 0.255, 0.1, 0.1, 0.17)
+    m.box('#000000', (j * w) / 5, 0.03 + boards / 2, z(0.059), 0.008, boards, 0.005)
+  m.ball(gold, w * 0.36, 0.95 * k + (arch ? 0.08 : 0), z(0.145), 0.1, 0.1, 0.17)
 }
 // How much of an arched door its round window takes, below the arch.
 const eyeRoom = (w) => w * 0.23 + 0.16
@@ -206,10 +210,15 @@ export function sample(m, item, c) {
       object(m, item, c)
   }
 }
-export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false, peek = false) {
+// A ready-made house has a lamp of its own as long as no other hangs from its ceiling.
+export const hasOwnLamp = (house) =>
+  !house.plans && !house.parts.some((p) => lookup[p.id].group === 5 && lookup[p.id].i >= 8)
+// `cut` leaves the roof off, `peek` has everything that shows from within: a house is the same
+// one whether someone stands in front of it or in it.
+export function houseModel(m, house, cut, quadrant = 0, level = 0, clear = false, peek = false) {
   const width = house.width ?? 6,
     depth = house.depth ?? 4.5
-  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, doorPart, peek })
+  if (house.plans) architecture(m, house, cut, level, quadrant, { walls, doorPart, peek })
   else {
     const base = m.frame
     m.frame = base.clone().scale(new Vector3(width / 6, 1, depth / 4.5))
@@ -221,7 +230,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
         m.box(k % 2 ? '#e6ae75' : '#efbd87', 0, 0.06, (k - 7) * 0.301, 6, 0.12, 0.297)
     m.at(0, 0.12, 0, 0, () => {
       for (let k = 0; k < 4; k++) {
-        if (cut && !inside && (((k - quadrant) % 4) + 4) % 4 < 2) continue
+        if (cut && (((k - quadrant) % 4) + 4) % 4 < 2) continue
         const wide = k % 2 === 0
         m.at(0, 0, 0, (k * pi) / 2, () =>
           m.at(0, 0, wide ? 2.26 : 2.94, 0, () => {
@@ -235,7 +244,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               m.box(house.tint.wall || walls[house.wall], x, y, 0, w, h, 0.18)
               if (house.facade != null)
                 m.finish('facade', house.facade, house.tint.facade, x, y, 0.094, w, h, 0.014)
-              if ((cut || inside) && house.paper != null)
+              if ((cut || peek) && house.paper != null)
                 m.finish('paper', house.paper, house.tint.paper, x, y, -0.094, w, h, 0.014)
               if ([5, 6].includes(house.wall) && house.facade == null)
                 for (let j = 0.19; j < 2.8; j += 0.249)
@@ -256,8 +265,8 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               solid(x, 2.8 - above / 2, glassWidth, above)
               m.pick = 'windows'
               m.at(x, 1.44, 0, 0, () => sash(m, house, glassWidth, glassHeight))
-              if (!inside) m.at(x, 0, 0, 0, () => windowTrim(m, house, glassWidth, 1.44, glassHeight))
-              if (!inside && [0, 6].includes(house.window) && house.ledge == null) {
+              m.at(x, 0, 0, 0, () => windowTrim(m, house, glassWidth, 1.44, glassHeight))
+              if ([0, 6].includes(house.window) && house.ledge == null) {
                 m.pick = 'ledge:'
                 m.round(wood, x, 0.54, 0.195, 1.29, 0.24, 0.31)
                 m.ball('#66ac41', x, 0.68, 0.21, 1.32, 0.25, 0.33)
@@ -276,16 +285,8 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               for (let j = 0; j < 6; j++) m.box('#ad6c3d', 1.21 + j * 0.158, 1.4, 0.12, 0.07, 2.65, 0.1)
             if (k === 0) {
               m.pick = 'doors'
-              if (!inside) {
-                insetDoor(m, house, 1.44, doorPart)
-                entrance(m, house, 0.927)
-              } else
-                m.leaf(-0.72, 1.44, -pi * 0.46, () => {
-                  m.box(house.tint.door || '#ad7147', 0.72, 1.12, 0, 1.42, 2.22, 0.08)
-                  for (const y of [0.62, 1.62])
-                    for (const side of [-1, 1]) m.box(wood, 0.72, y, side * 0.045, 1.1, 0.76, 0.02)
-                  for (const side of [-1, 1]) m.ball(gold, 1.28, 1.1, side * 0.09, 0.11, 0.11, 0.11)
-                })
+              insetDoor(m, house, 1.44, doorPart)
+              entrance(m, house, 0.927)
               m.pick = 'lantern'
               if (house.lantern == null)
                 for (const s of [-1, 1]) {
@@ -297,13 +298,15 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
           }),
         )
       }
-      if (inside) {
-        m.box(white, 0, 2.84, 0, 6.2, 0.12, 4.75)
-        for (const x of [-2.1, 0, 2.1]) m.box(wood, x, 2.74, 0, 0.13, 0.14, 4.6)
-        if (!house.parts.some((p) => lookup[p.id].group === 5 && lookup[p.id].i >= 8)) {
+      if (peek) {
+        // The lowest roofs reach down to here.
+        m.box(white, 0, 2.62, 0, 6, 0.04, 4.6)
+        for (const x of [-2.1, 0, 2.1]) m.box(wood, x, 2.55, 0, 0.13, 0.12, 4.6)
+        if (hasOwnLamp(house)) {
           m.cyl(dark, 0, 2.55, 0, 0.042, 0.4, 0.042)
           m.shape('pot', gold, 0, 2.31, 0, 0.49, 0.27, 0.49, 0, pi)
-          m.ball('#fff3b0', 0, 2.19, 0, 0.24, 0.22, 0.24)
+          m.shape('bulb', '#fff3b0', 0, 2.19, 0, 0.24, 0.22, 0.24)
+          glow(m, 0, 2.2, 0, 1.5)
         }
       }
       if (!cut) m.tagged('roof', () => m.at(0, 2.76, 0, 0, () => roof(m, house.roof, house.tint.roof)))
@@ -314,10 +317,10 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
         m.box(
           c || white,
           x + (dx - x) / 2,
-          cut && !inside ? 0.53 : 1.32,
+          cut ? 0.53 : 1.32,
           z + (dz - z) / 2,
           Math.abs(dx - x) + 0.11,
-          cut && !inside ? 1.06 : 2.64,
+          cut ? 1.06 : 2.64,
           Math.abs(dz - z) + 0.11,
         )
     })
@@ -325,7 +328,6 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
   for (const [index, p] of house.parts.entries()) {
     if (
       house.plans &&
-      !inside &&
       !(peek && !cut) &&
       (p.level ?? 0) !== (cut ? level : 0) &&
       !(cut && level && lookup[p.id].room === 5)

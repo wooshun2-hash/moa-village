@@ -14,6 +14,7 @@ import {
   storey,
   layout,
   rectangles,
+  props,
 } from './plan.js'
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
@@ -156,7 +157,7 @@ export function wideDoor(m, h, height, ends) {
     for (const side of [-1, 1])
       m.box('#a9cdd3', x, height - tall * 1.5, side * 0.053, 0.38, tall * 0.56, 0.012)
 }
-export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPart, peek }) {
+export function architecture(m, h, cut, level, quadrant, { walls, doorPart, peek }) {
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
   const color = h.tint.wall || walls[h.wall],
@@ -169,8 +170,14 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
     build()
     m.frame = prev
   }
+  if (upper.size && !(cut && !level))
+    for (const { x, z } of props(h.plans)) {
+      m.shadow(x, 0, z, 0.7, 0.7)
+      m.box('#bdb5a8', x, 0.06, z, 0.34, 0.12, 0.34)
+      m.box(trim, x, storey / 2, z, 0.2, storey, 0.2)
+    }
   for (const [i, p] of h.plans.entries()) {
-    if (cut && !inside && i > level) continue
+    if (cut && i > level) continue
     const { cells, segments } = layout(p)
     const top = i === 1 || !upper.size
     // Without a roof the rooms lie open to the sky.
@@ -179,8 +186,10 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
     const flat = h.roof === 8 && top && !open
     // The rooms as they show through the windows and an open front door.
     const seen = !!peek
+    // The deck of a roof terrace reaches down into the rooms below it.
+    const lid = top && !open && h.roof === 1 && !h.plain ? 2.56 : 2.88
     const floors = rectangles(i && (cut || h.roofless || peek) ? stairOpening(cells, stairs) : cells)
-    const far = cut && !inside && level === i && farWalls(p, quadrant)
+    const far = cut && level === i && farWalls(p, quadrant)
     m.at(0, i * storey, 0, 0, () => {
       const laid = finishAt(h, i, 'floor')
       for (const { x, z, w, d } of floors) {
@@ -198,19 +207,19 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           m.ground('floor', kind >= 0 ? kind : 0, kind >= 0 ? c : '#f2c691', x, 0.122, z, w, d)
       }
       // A ceiling shows from inside, and from above where there is no roof over it.
-      if (inside || seen || (open && !cut)) {
+      if (seen || (open && !cut)) {
         const over = finishAt(h, i, 'ceiling')
         for (const room of h.rooms ? roomsOf(p) : [cells]) {
           const [cell] = room
           const { i: kind, c } = over(cell)
-          if (!(kind >= 0) && (open || !(inside || seen))) continue
+          if (!(kind >= 0) && (open || !seen)) continue
           for (const { x, z, w, d } of rectangles(i ? room : stairOpening(room, stairs))) {
-            if (kind >= 0) m.ground('ceiling', kind, c, x, 2.88, z, w, d, true)
-            else m.ground('ceiling', 10, '#fffdf6', x, 2.88, z, w, d, true)
+            if (kind >= 0) m.ground('ceiling', kind, c, x, lid, z, w, d, true)
+            else m.ground('ceiling', 10, '#fffdf6', x, lid, z, w, d, true)
             // Rafters are more than a picture.
             if (kind === 3 || kind === 4)
               for (let u = x - w / 2 + 0.35; u < x + w / 2; u += 0.7)
-                m.box(kind === 3 ? '#8a5a36' : '#e9dfcd', u, inside ? 2.81 : 2.94, z, 0.13, 0.15, d)
+                m.box(kind === 3 ? '#8a5a36' : '#e9dfcd', u, seen ? lid - 0.07 : 2.94, z, 0.13, 0.15, d)
           }
         }
       }
@@ -261,7 +270,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
       // Doors on the veranda stand as high as its boards.
       const rise = deck.top - 0.12
       const raised = new Set(sides.flatMap((run) => run.doors.map((d) => d.id)))
-      if (h.wall === 8 && !inside)
+      if (h.wall === 8)
         for (const run of stretches(
           segments.filter((s) => s.normal),
           ({ id }) => far && !far.has(id),
@@ -320,7 +329,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             const joined = round ? [false, false] : [beside(segment, -right), beside(segment, right)]
             if (low)
               return m.at(0, height + 0.24, 0, 0, () => sash(m, own, len, 0.5, false, joined, true))
-            if (normal && !inside) windowTrim(m, own, len, y - 0.12, size, i + ':' + id, joined)
+            if (normal) windowTrim(m, own, len, y - 0.12, size, i + ':' + id, joined)
             m.at(0, y - 0.12, 0, 0, () => sash(m, own, len, size, round, joined))
           } else {
             // The frame goes no higher than the door itself.
@@ -328,9 +337,21 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             if (own.door === 10)
               return paperDoor(m, own.tint.door, {
                 low,
-                front: !!normal && !inside && !low,
+                front: !!normal && !low,
                 step: !i && !!normal && !raised.has(id),
                 sill: raised.has(id) ? rise : undefined,
+                pockets: [-1, 1].map((side) =>
+                  [0.6, 0.85].every((far) => {
+                    const u = x + side * far * Math.cos(angle),
+                      w = z - side * far * Math.sin(angle)
+                    return segments.some(
+                      (o) =>
+                        o.v === v &&
+                        Math.abs(v ? o.x - x : o.z - z) < 0.01 &&
+                        Math.abs(v ? o.z - w : o.x - u) <= o.len / 2 + 0.01,
+                    )
+                  }),
+                ),
               })
             if (wideDoors.includes(own.door)) {
               const all = mates(p, id),
@@ -348,7 +369,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               m.leaf(-0.5, 1, -pi * 0.46, () =>
                 m.at(0.5, 0, 0, 0, () => wideDoor(m, own, low ? 0.6 : 2.16, ends)),
               )
-              if (!low && !inside && normal && at === Math.floor(all.length / 2))
+              if (!low && normal && at === Math.floor(all.length / 2))
                 entrance(m, onlyWide ? h : { ...h, porch: -1 }, all.length / 2 + 0.2)
               return
             }
@@ -357,14 +378,14 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             if (raised.has(id) && !low) {
               m.box(trim, 0, rise / 2, 0, 1, rise, 0.17)
               m.frame = m.frame.clone().multiply(new Matrix4().makeTranslation(0, rise, 0))
-              if (inside || !normal) m.frame.scale(new Vector3(1, (2.24 - rise) / 2.24, 1))
+              if (!normal) m.frame.scale(new Vector3(1, (2.24 - rise) / 2.24, 1))
             }
-            if (!low && !inside && normal) {
+            if (!low && normal) {
               insetDoor(m, own, 0.92, doorPart, raised.has(id) ? 2.26 - rise : 2.26)
               entrance(m, h, 0.699)
             } else {
               m.box('#dc9d5e', 0, 0.025, 0, 1, 0.05, 0.28)
-              if (inside || low || seen)
+              if (low || seen)
                 m.leaf(
                   -0.427,
                   0.87,
@@ -389,7 +410,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
         })
       }
       m.pick = undefined
-      if (!open && (!cut || (!inside && i < level))) {
+      if (!open && (!cut || i < level)) {
         // The slab over the ground floor is no roof of its own.
         const slab = top ? 'roof' : undefined
         m.pick = slab

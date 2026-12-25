@@ -1,3 +1,4 @@
+import { props } from './plan.js'
 import { Model, pi } from './shapes.js'
 import { object } from './objects.js'
 import { extraModel } from './extras.js'
@@ -22,11 +23,33 @@ const cache = new WeakMap()
 // Everything standing on one floor of a house and, on the ground floor, in its yard.
 export function furnitureSolids(house, level = 0) {
   if (!cache.has(house)) cache.set(house, [])
-  return (cache.get(house)[level] ??= house.parts
-    .filter((p) => (p.level ?? 0) === level && !fit.rest(house, p).wall)
-    .flatMap((p) => shapeOf(p.id).map((b) => place(b, p.x, p.z, (p.r * pi) / 2))))
+  return (cache.get(house)[level] ??= [
+    ...house.parts
+      .filter((p) => (p.level ?? 0) === level && !fit.rest(house, p).wall)
+      .flatMap((p) => shapeOf(p.id).map((b) => place(b, p.x, p.z, (p.r * pi) / 2))),
+    // The posts under an upper floor stand in the way as well.
+    ...(house.plans && !level ? props(house.plans) : []).map(({ x, z }) => ({
+      x0: x - 0.12,
+      x1: x + 0.12,
+      z0: z - 0.12,
+      z1: z + 0.12,
+    })),
+  ])
 }
-const round = ['ball', 'soft', 'cylinder', 'cone', 'pot', 'disk', 'ring', 'crown', 'fir', 'water']
+const round = [
+  'ball',
+  'soft',
+  'bulb',
+  'tube',
+  'cylinder',
+  'cone',
+  'pot',
+  'disk',
+  'ring',
+  'crown',
+  'fir',
+  'water',
+]
 // Every solid piece of an item with its height, for telling whether two items run into each other.
 function pieces(id, hung) {
   const item = lookup[id],
@@ -34,7 +57,7 @@ function pieces(id, hung) {
   ;(item.type === 'extra' ? extraModel : object)(m, item, undefined, hung)
   const boxes = []
   for (const [type, list] of Object.entries(m.parts)) {
-    if (type === 'shade') continue
+    if (type === 'shade' || type === 'halo') continue
     const k = round.includes(type) ? 0.45 : 0.5
     for (const [{ elements: e }] of list) {
       const half = (i) => k * (Math.abs(e[i]) + Math.abs(e[i + 4]) + Math.abs(e[i + 8]))

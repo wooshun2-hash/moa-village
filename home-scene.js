@@ -94,7 +94,6 @@ export function render(width, heightPx, options = {}) {
   renderer.toneMappingExposure = 1.06
   const scene = new T.Scene(),
     rand = random(41)
-  air.outdoors.value = 1
   air.sunDir.value.set(-0.55, 0.72, 0.5).normalize()
   scene.fog = new T.FogExp2('#bfe4f2', 0.0066)
   scene.add(new T.HemisphereLight('#eaf5ff', '#dfe0a8', 1.95))
@@ -187,7 +186,7 @@ export function render(width, heightPx, options = {}) {
       floors[i],
       z,
       turn,
-      () => (typeof house === 'number' ? giftBox(m, house) : houseModel(m, house, false, false)),
+      () => (typeof house === 'number' ? giftBox(m, house) : houseModel(m, house, false)),
       scale,
     )
   })
@@ -197,7 +196,7 @@ export function render(width, heightPx, options = {}) {
   m.at = function (x, y, ...rest) {
     if (y !== 2.76) at.call(this, x, y, ...rest)
   }
-  houseModel(m, site, false, false)
+  houseModel(m, site, false)
   m.at = at
   const lift = 2.0
   m.at(0, 0.12 + 2.76 + lift, 0, 0.0, () => {
