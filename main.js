@@ -87,7 +87,6 @@ import {
   Mail,
   Timer,
   Grid2X2,
-  Eye,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -291,15 +290,37 @@ function follow() {
   const at = game.project(s.mine, held.x, held.top + 0.25, held.z)
   tag.style.transform = 'translate(-50%,-100%) translate(' + at.x + 'px,' + at.y + 'px)'
 }
+// A ceiling is chosen while looking up at it from inside the room. From above it would pass for
+// a roof. The eye used for that is apart from the one that goes round the house.
+const ceilings = sections[1].findIndex(([name]) => name === '천장')
+function lookUp() {
+  const on =
+    !front &&
+    !s.walk &&
+    !s.design &&
+    !s.aerial &&
+    !tool &&
+    !fixture &&
+    !!own()?.plans &&
+    layout(own().plans[s.level]).cells.size > 0 &&
+    (selection?.item.type === 'ceiling' || (!selection && !query && tab === 1 && shelf[1] === ceilings))
+  if (!on) s.gaze = null
+  else if (s.gaze?.level !== s.level) {
+    const at = vantage(own().plans[s.level], roomNow())
+    const { x, z } = plots[s.mine]
+    s.gaze = { level: s.level, pos: { x: x + at.x, z: z + at.z }, yaw: at.yaw, pitch: 0.3, zoom: 0.85 }
+  }
+}
+const seen = () => (s.gaze ? { ...s, ...s.gaze, walk: true, inside: s.mine } : s)
 function update() {
   if (s.design) return builder.refresh()
   s.title = front
   spot()
-  game.refresh(s)
+  game.refresh(seen())
   const box =
     !front && fixture && !['roof', 'wall'].includes(fixture.kind) && game.extent(s.mine, fixture.pick)
   game.overlay(s.mine, box ? [{ ...box, c: '#ffc83d' }] : [])
-  game.draw(s)
+  game.draw(seen())
 }
 function sync() {
   if (!code) {
@@ -358,6 +379,7 @@ function changeMode(walk) {
   s.level = 0
   if (!walk) {
     tab = 1
+    if (shelf[1] === ceilings) shelf[1] = 0
     style = -1
     query = ''
     page = 0
@@ -800,7 +822,7 @@ function specials() {
       현관문: () => [card('design:doors', Plus, '문 달기·떼기')],
       벽지: () => none('paper', '벽지 없음'),
       바닥: () => none('floor', '기본 마루'),
-      천장: () => none('ceiling', '흰 천장'),
+      천장: () => none('ceiling', own().roofless ? '천장 없음' : '흰 천장'),
       '외벽 마감': () => none('facade', '마감 없음'),
       '현관 지붕': () => none('porch', '없음'),
       '창문 차양': () => none('awning', '없음'),
@@ -972,10 +994,15 @@ function actions() {
     (item.room >= 0 && !item.shelf
       ? button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')
       : '') +
-    (item.type === 'ceiling' ? button('peek', Eye, '안에서 보기') : '') +
     (lining.includes(item.type) && manyRooms()
       ? button('span:all', null, '집 전체', '집 전체에 깔기', selection.room == null ? 'on' : '') +
-        button('span:room', null, '방 하나만', '누른 방만 바꾸기', selection.room == null ? '' : 'on')
+        button(
+          'span:room',
+          null,
+          s.gaze ? '이 방만' : '방 하나만',
+          '방 하나만 바꾸기',
+          selection.room == null ? '' : 'on',
+        )
       : '') +
     (item.type === 'window' ? paintable() : '') +
     '<div class="swatches">' +
@@ -1082,7 +1109,7 @@ function markup() {
           null,
           s.walk || s.design || twoFloors ? i + 1 + '층' : '집 안',
           i + 1 + '층 보기',
-          (s.walk || s.cut) && s.level === i ? 'on' : '',
+          (s.walk || s.cut || s.gaze) && s.level === i ? 'on' : '',
           s.walk && !layout(floorHouse.plans[i]).cells.size,
         ),
       )
@@ -1092,11 +1119,16 @@ function markup() {
       ? '<div class="hero">' + svg(MapPin) + safe(titleFor(s.walk ? near : s.mine)) + '</div>'
       : '<div class="levels float">' +
         (!s.walk && !s.design
-          ? button('outside', House, '집 밖', '집 밖 보기', !s.cut ? 'on' : '')
+          ? button('outside', House, '집 밖', '집 밖 보기', !s.cut && !s.gaze ? 'on' : '')
           : '') +
         floors.join('') +
         (s.design ? '<b class="hint">' + hints[builder.tool] + '</b>' : '') +
-        (!s.walk && !s.design ? button('design', HousePlus, '방 고치기') : '') +
+        (s.gaze
+          ? '<b class="hint">천장 올려다보는 중</b>' +
+            (manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '')
+          : !s.walk && !s.design
+            ? button('design', HousePlus, '방 고치기')
+            : '') +
         '</div>'
   const left =
     '<div class="tools left">' +
@@ -1189,6 +1221,7 @@ function praiseButton() {
   )
 }
 function render() {
+  lookUp()
   $('main').innerHTML = markup()
   for (const on of document.querySelectorAll('.tabs .on, .chips .on'))
     on.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -1473,8 +1506,6 @@ function install() {
   const h = draft()
   if (JSON.stringify(h) !== JSON.stringify(own())) change(h)
   selection = held
-  // Seen from above, a ceiling has to lie over the rooms to be seen at all.
-  if (held.item.type === 'ceiling') s.preview = { ...own(), lid: true }
   render()
 }
 function choose(item, index) {
@@ -1526,6 +1557,16 @@ function middleOf(plan, at) {
     }
   return best
 }
+// What is on a shelf belongs indoors, outdoors or in both. The view goes where it can be seen.
+function lookWhere() {
+  if (isLot(own())) return
+  const name = sections[tab]?.[shelf[tab] ?? 0][0]
+  if (tab === 2 || tab === 4 || ['벽지', '바닥'].includes(name)) s.cut = true
+  else if (tab === 3 || tab === 5 || ['지붕', '벽'].includes(name)) {
+    s.cut = false
+    s.level = 0
+  }
+}
 function browse(n) {
   if (n === 5) {
     s.cut = false
@@ -1535,6 +1576,7 @@ function browse(n) {
     s.zoom = 1
   }
   tab = n
+  lookWhere()
   query = ''
   page = 0
   reset()
@@ -1922,6 +1964,7 @@ function action(id, arg) {
       break
     case 'outside':
       reset()
+      if (shelf[1] === ceilings) shelf[1] = 0
       s.cut = false
       s.level = 0
       render()
@@ -1929,6 +1972,7 @@ function action(id, arg) {
     case 'design':
       dialog.close()
       reset()
+      if (shelf[1] === ceilings) shelf[1] = 0
       builder.use(arg ?? (isLot(own()) ? 'room' : 'pick'))
       s.design = true
       s.level = 0
@@ -1974,19 +2018,21 @@ function action(id, arg) {
       break
     }
     case 'in':
-    case 'out':
+    case 'out': {
       s.fullMap = false
-      s.zoom = Math.min(
+      const lens = s.gaze ?? s
+      lens.zoom = Math.min(
         2.3,
-        Math.max(s.aerial ? mapZoom() : 0.68, s.zoom * (id === 'in' ? 1.16 : 1 / 1.16)),
+        Math.max(s.aerial ? mapZoom() : 0.68, lens.zoom * (id === 'in' ? 1.16 : 1 / 1.16)),
       )
       if (s.aerial) update()
-      else game.draw(s)
+      else game.draw(seen())
       break
+    }
     case 'ccw':
     case 'cw':
-      s.yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
-      game.draw(s)
+      ;(s.gaze ?? s).yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
+      game.draw(seen())
       break
     case 'praise':
       praiseCard(s.inside ?? near)
@@ -2016,6 +2062,10 @@ function action(id, arg) {
       visit(near)
       break
     case 'center':
+      if (s.gaze) {
+        s.gaze = null
+        return render()
+      }
       if (s.showcase) return showcase(near)
       if (s.aerial) {
         overview()
@@ -2024,7 +2074,7 @@ function action(id, arg) {
       s.zoom = 1
       s.pitch = s.walk ? -0.1 : 0.56
       s.yaw = s.walk ? 0 : s.design ? 0.06 : 0.475
-      game.draw(s)
+      game.draw(seen())
       break
     case 'tab':
       browse(n)
@@ -2048,6 +2098,7 @@ function action(id, arg) {
       shelf[tab] = n
       page = 0
       reset()
+      lookWhere()
       render()
       break
     case 'filter':
@@ -2110,23 +2161,20 @@ function action(id, arg) {
       render()
       break
     }
-    case 'peek':
-      {
-        const level = s.level
-        const at = vantage(own().plans[level], roomNow())
-        action('walk')
-        goToFloor(s.mine, level)
-        s.pos = { x: plots[s.mine].x + at.x, z: plots[s.mine].z + at.z }
-        s.yaw = at.yaw
-        s.pitch = 0.3
-        render()
-      }
+    case 'nextRoom': {
+      const rooms = roomsOf(own().plans[s.level])
+      const at = rooms.findIndex((r) => r.has(roomNow()))
+      ;[lastRoom] = rooms[(at + 1) % rooms.length]
+      reset()
+      s.gaze = null
+      render()
       break
+    }
     case 'span':
       roomwise = arg === 'room'
       selection.room = roomwise ? roomNow() : null
       install()
-      if (roomwise) toast('바꾸고 싶은 방을 누르세요')
+      if (roomwise && !s.gaze) toast('바꾸고 싶은 방을 누르세요')
       break
     case 'clad':
       selection.area = arg === 'all' ? undefined : n
@@ -2268,7 +2316,7 @@ function hitWall(x, z, wall, r = 0.18) {
 }
 function tap(e) {
   if (front || choosing) return
-  if (s.design) return
+  if (s.design || s.gaze) return
   if (s.showcase) return
   if (s.aerial) {
     const p = game.point(e.clientX, e.clientY, 1.5)
@@ -2366,8 +2414,8 @@ canvas.onpointerdown = (e) => {
     y: e.clientY,
     building: s.design && builder.start(e),
     item: grab(e),
-    pitch: s.pitch,
-    yaw: s.yaw,
+    pitch: (s.gaze ?? s).pitch,
+    yaw: (s.gaze ?? s).yaw,
     moved: false,
   }
   walkingTo = null
@@ -2402,16 +2450,17 @@ canvas.onpointermove = (e) => {
       x: Math.max(-42, Math.min(42, s.pos.x + drag.anchor.x - cursor.x)),
       z: Math.max(-3, Math.min(101, s.pos.z + drag.anchor.z - cursor.z)),
     }
-    game.draw(s)
+    game.draw(seen())
     return
   }
   {
-    s.yaw = drag.yaw - dx * 0.008
-    s.pitch = Math.min(
+    const lens = s.gaze ?? s
+    lens.yaw = drag.yaw - dx * 0.008
+    lens.pitch = Math.min(
       1.32,
-      Math.max(s.walk && !s.aerial && !s.showcase ? -1.24 : 0.2, drag.pitch + dy * 0.006),
+      Math.max(s.gaze || (s.walk && !s.aerial && !s.showcase) ? -1.24 : 0.2, drag.pitch + dy * 0.006),
     )
-    game.draw(s)
+    game.draw(seen())
   }
 }
 canvas.onpointerup = (e) => {
@@ -2510,7 +2559,7 @@ function step(now) {
     })
   }
   game.animate(Math.min(0.25, (now - last) / 1000), dialog.open)
-  game.draw(s)
+  game.draw(seen())
   follow()
   point(now)
   if (now > tickAt) {
@@ -2634,9 +2683,9 @@ function stepTo(x, z) {
   s.pos = { x, z }
   if (Math.hypot(refreshAt.x - x, refreshAt.z - z) > 4) {
     refreshAt = s.pos
-    game.refresh(s)
+    game.refresh(seen())
   }
-  game.draw(s)
+  game.draw(seen())
   return true
 }
 function send(data) {
@@ -3053,6 +3102,6 @@ if (import.meta.env.DEV)
     selected: () => selection,
     quiet(on, was = (window.__was ??= { refresh: game.refresh, draw: game.draw })) {
       Object.assign(game, on ? { refresh() {}, draw() {} } : was)
-      if (!on) game.refresh(s)
+      if (!on) game.refresh(seen())
     },
   }

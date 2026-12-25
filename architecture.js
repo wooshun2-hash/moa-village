@@ -82,7 +82,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
     // Without a roof the rooms lie open to the sky.
     const open = !!h.roofless && top
     const floors = rectangles(i && (cut || h.roofless) ? stairOpening(cells, stairs) : cells)
-    const far = cut && !inside && !h.lid && level === i && farWalls(p, quadrant)
+    const far = cut && !inside && level === i && farWalls(p, quadrant)
     m.at(0, i * storey, 0, 0, () => {
       const laid = finishAt(h, i, 'floor')
       for (const { x, z, w, d } of floors) {
@@ -97,9 +97,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
         for (const { x, z, w, d } of rectangles(covered))
           m.ground('floor', kind >= 0 ? kind : 0, kind >= 0 ? c : '#f2c691', x, 0.122, z, w, d)
       }
-      // A ceiling shows from inside, while it is being chosen, and where there is no roof above it.
-      const lid = h.lid && cut && level === i
-      if (inside || lid || (open && !cut)) {
+      // A ceiling shows from inside, and from above where there is no roof over it.
+      if (inside || (open && !cut)) {
         const over = finishAt(h, i, 'ceiling')
         for (const room of h.rooms ? roomsOf(p) : [cells]) {
           const [cell] = room
@@ -107,7 +106,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           if (!(kind >= 0) && (open || !inside)) continue
           for (const { x, z, w, d } of rectangles(i ? room : stairOpening(room, stairs))) {
             if (kind >= 0) m.ground('ceiling', kind, c, x, 2.88, z, w, d, true)
-            else m.box(white, x, 2.91, z, w, 0.06, d)
+            else m.ground('ceiling', 10, '#fffdf6', x, 2.88, z, w, d, true)
             // Rafters are more than a picture.
             if (kind === 3 || kind === 4)
               for (let u = x - w / 2 + 0.35; u < x + w / 2; u += 0.7)
