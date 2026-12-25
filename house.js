@@ -29,9 +29,28 @@ function doorPart(m, i, tint) {
     arch = i === 0 || i === 7
   const w = i === 7 ? 1.63 : 1.23,
     h = arch ? 1.48 : 2.08
-  m.box(white, 0, 1.1, -0.065, 1.44, 2.34, 0.08)
-  m.box(dark, 0, h / 2, 0, w + 0.22, h, 0.23)
-  if (arch) m.shape('disk', dark, 0, h, 0, w + 0.22, 0.22, w + 0.22, 0, pi / 2)
+  // A frame round the opening, so that the room behind shows when the door stands open.
+  const wide = (i === 7 ? 1.88 : 1.48) + 0.04,
+    top = 2.36,
+    side = (wide - w) / 2
+  for (const a of [-1, 1]) {
+    m.box(white, a * (w / 2 + side / 2), arch ? h / 2 : top / 2, -0.02, side, arch ? h : top, 0.12)
+    m.box(dark, a * (w / 2 + 0.03), h / 2, 0.02, 0.06, h, 0.21)
+  }
+  if (arch) {
+    const steps = m.simple ? 8 : 18,
+      r = w / 2,
+      step = wide / steps
+    for (let j = 0; j < steps; j++) {
+      const x = (j + 0.5) * step - wide / 2,
+        low = h + (Math.abs(x) < r ? Math.sqrt(r * r - x * x) : 0)
+      m.box(white, x, (low + top) / 2, -0.02, step + 0.004, top - low, 0.12)
+    }
+    m.shape('ring', dark, 0, h, 0.05, w + 0.1, w + 0.1, 0.5)
+  } else {
+    m.box(white, 0, (h + top) / 2, -0.02, w, top - h, 0.12)
+    m.box(dark, 0, h + 0.03, 0.02, w + 0.12, 0.06, 0.21)
+  }
   m.round('#cdad86', 0, 0.055, 0.28, 1.7, 0.11, 0.66)
   m.leaf(-w / 2, w, -pi * 0.44, () => m.at(w / 2, 0, 0, 0, () => doorLeaf(m, i, c, w, h, arch)), {
     front: true,
@@ -106,7 +125,7 @@ function wallCard(m, i, c) {
 }
 export function sample(m, item, c) {
   if (item.group === 14) return fitting(m, item.type, item.i, c)
-  const i = item.type === 'door' && item.shelf ? item.i + 8 : item.style
+  const i = item.shelf ? item.n : item.style
   switch (item.type) {
     case 'extra':
       extraModel(m, item, c)
@@ -133,10 +152,10 @@ export function sample(m, item, c) {
       object(m, item, c)
   }
 }
-export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false) {
+export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false, peek = false) {
   const width = house.width ?? 6,
     depth = house.depth ?? 4.5
-  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, doorPart })
+  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, doorPart, peek })
   else {
     const base = m.frame
     m.frame = base.clone().scale(new Vector3(width / 6, 1, depth / 4.5))
@@ -261,7 +280,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
     const indoors = house.plans
       ? onFloor(house.plans[p.level ?? 0], p.x, p.z)
       : Math.abs(p.x) < width / 2 && Math.abs(p.z) < depth / 2 + 0.05
-    if (indoors && !cut) continue
+    if (indoors && !cut && !peek) continue
     // Trees and fences would cover the ground being built on.
     if (clear && !indoors) continue
     const item = lookup[p.id]

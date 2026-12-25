@@ -134,7 +134,7 @@ export function wideDoor(m, h, height, ends) {
     for (const side of [-1, 1])
       m.box('#a9cdd3', x, height - tall * 1.5, side * 0.053, 0.38, tall * 0.56, 0.012)
 }
-export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPart }) {
+export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPart, peek }) {
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
   const color = h.tint.wall || walls[h.wall],
@@ -152,7 +152,11 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
     const top = i === 1 || !upper.size
     // Without a roof the rooms lie open to the sky.
     const open = !!h.roofless && top
-    const floors = rectangles(i && (cut || h.roofless) ? stairOpening(cells, stairs) : cells)
+    // A flat roof lies behind the walls, which go on up a little.
+    const flat = h.roof === 8 && top && !open
+    // The ground floor as it shows through an open front door.
+    const seen = !!peek && !i
+    const floors = rectangles(i && (cut || h.roofless || peek) ? stairOpening(cells, stairs) : cells)
     const far = cut && !inside && level === i && farWalls(p, quadrant)
     m.at(0, i * storey, 0, 0, () => {
       const laid = finishAt(h, i, 'floor')
@@ -163,18 +167,18 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
       for (const room of h.rooms ? roomsOf(p) : [cells]) {
         const [cell] = room
         const { i: kind, c } = laid(cell)
-        const covered = i && (cut || h.roofless) ? stairOpening(room, stairs) : room
+        const covered = i && (cut || h.roofless || peek) ? stairOpening(room, stairs) : room
         // The plain floor is the oak one in a lighter shade.
         for (const { x, z, w, d } of rectangles(covered))
           m.ground('floor', kind >= 0 ? kind : 0, kind >= 0 ? c : '#f2c691', x, 0.122, z, w, d)
       }
       // A ceiling shows from inside, and from above where there is no roof over it.
-      if (inside || (open && !cut)) {
+      if (inside || seen || (open && !cut)) {
         const over = finishAt(h, i, 'ceiling')
         for (const room of h.rooms ? roomsOf(p) : [cells]) {
           const [cell] = room
           const { i: kind, c } = over(cell)
-          if (!(kind >= 0) && (open || !inside)) continue
+          if (!(kind >= 0) && (open || !(inside || seen))) continue
           for (const { x, z, w, d } of rectangles(i ? room : stairOpening(room, stairs))) {
             if (kind >= 0) m.ground('ceiling', kind, c, x, 2.88, z, w, d, true)
             else m.ground('ceiling', 10, '#fffdf6', x, 2.88, z, w, d, true)
@@ -185,7 +189,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           }
         }
       }
-      if (i === 0 && (cut || h.roofless) && stairs) {
+      if (i === 0 && (cut || h.roofless || peek) && stairs) {
         const { x, z } = stairPoint(stairs, 0)
         m.pick = 'stair'
         m.at(x, 0.12, z, Math.atan2(-stairs.dx, -stairs.dz), () => {
@@ -222,7 +226,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           floor: i,
           color,
           trim,
-          papered: cut || open,
+          papered: cut || open || seen,
+          parapet: flat && !cut ? 0.4 : 0,
           cut,
           capped: open || (cut && i === level),
         },
@@ -287,7 +292,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               entrance(m, h, 0.699)
             } else {
               m.box('#dc9d5e', 0, 0.025, 0, 1, 0.05, 0.28)
-              if (inside || low)
+              if (inside || low || seen)
                 m.leaf(
                   -0.427,
                   0.87,
@@ -317,7 +322,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
         const slab = top ? 'roof' : undefined
         m.pick = slab
         for (const { x, z, w, d } of rectangles(i ? cells : stairOpening(cells, stairs))) {
-          if (top || h.framed) {
+          if (flat) m.box('#b5b2a9', x, 2.95, z, w, 0.07, d)
+          else if (top || h.framed) {
             m.box('#484637', x, 2.899, z, w + 0.15, 0.102, d + 0.15)
             m.box(cap, x, 2.965, z, w + 0.16, 0.09, d + 0.16)
           } else m.box(cap, x, 2.94, z, w + 0.1, 0.13, d + 0.1)
@@ -327,7 +333,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             m.pick = 'roof'
           }
         }
-        if (top && h.roof !== 1) m.at(0, 3, 0, 0, () => roofOver(m, h.roof, h.tint.roof, cells))
+        if (top && h.roof !== 1 && !flat) m.at(0, 3, 0, 0, () => roofOver(m, h.roof, h.tint.roof, cells))
         for (const { x, z, v, normal, len } of segments) {
           if (!normal) continue
           if (!top && h.rail !== 2) {
@@ -367,7 +373,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             }
           }
           m.pick = slab
-          if (top || h.framed)
+          if (flat) m.box(cap, x, storey + 0.43, z, v ? 0.22 : len + 0.22, 0.06, v ? len + 0.22 : 0.22)
+          else if (top || h.framed)
             m.at(x, 3.04, z, v ? pi / 2 : 0, () => {
               m.box(cap, 0, 0, 0, len + 0.24, 0.21, 0.24)
               if (!top || h.roof === 1) m.box(white, 0, 0.145, 0, len + 0.25, 0.09, 0.255)

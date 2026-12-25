@@ -660,8 +660,7 @@ function matchLooks() {
   change(h)
 }
 // Which shape of its type a card stands for.
-const nth = (item) =>
-  item.type === 'door' && item.shelf ? item.i + 8 : item.shelf ? item.i : item.style
+const nth = (item) => (item.shelf ? item.n : item.style)
 function lotDock() {
   return s.design
     ? '<section id="dock" class="lot"><div><h2>바닥을 끌어서 방을 그려요</h2><p>크기는 나중에 바꿀 수 있어요</p></div>' +

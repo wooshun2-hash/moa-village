@@ -47,12 +47,16 @@ export function stretches(segments, isLow) {
   return runs
 }
 
-export function drawWalls(m, runs, { h, paper = () => ({}), floor, color, trim, papered, cut, capped }) {
+export function drawWalls(
+  m,
+  runs,
+  { h, paper = () => ({}), floor, color, trim, papered, cut, capped, parapet = 0 },
+) {
   // The hanok wall is one with posts.
   const framed = h.framed || h.wall === 3
   for (const run of runs) {
     const { v, at, normal, low, pieces, ends } = run
-    const height = low ? 0.76 : storey
+    const height = low ? 0.76 : storey + (normal ? parapet : 0)
     const out = normal || 1
     m.pick = 'wall:' + floor
     const place = (u, y, side) => (v ? [at + side, y, u] : [u, y, at + side])

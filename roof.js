@@ -9,6 +9,7 @@ export const roofs = [
   '#487767',
   '#ab6c3e',
   '#8761ac',
+  '#dcd9d1',
 ]
 const rises = [2.06, 0, 1.03, 1.67, 1.42, 3.05, 1.94, 2.62]
 export function attic(m, y, z) {
@@ -21,6 +22,17 @@ export function attic(m, y, z) {
 // The roof of the plain house, 6 by 4.5.
 export function roof(m, i, tint) {
   const c = tint || roofs[i]
+  if (i === 8) {
+    // A plain flat roof with a low wall round it.
+    m.box('#b5b2a9', 0, 0.2, 0, 6.2, 0.1, 4.7)
+    for (const side of [-1, 1]) {
+      m.box('#f1e9d8', 0, 0.3, side * 2.35, 6.4, 0.6, 0.18)
+      m.box('#f1e9d8', side * 3.11, 0.3, 0, 0.18, 0.6, 4.7)
+      m.box(c, 0, 0.63, side * 2.35, 6.48, 0.08, 0.26)
+      m.box(c, side * 3.11, 0.63, 0, 0.26, 0.08, 4.7)
+    }
+    return
+  }
   if (i !== 1) return pitched(m, i, tint, { len: 6, span: 4.5, main: true })
   m.box('#343e41', 0, 0.02, 0, 6.65, 0.24, 5.25)
   m.box(c, 0, 0.24, 0, 6.83, 0.28, 5.42)

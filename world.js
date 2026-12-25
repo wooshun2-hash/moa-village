@@ -159,6 +159,16 @@ function woodland() {
   }
   return forest
 }
+// How far a spot on the plot is from the nearest door to the outside.
+function toDoor(house, x, z) {
+  if (isLot(house)) return Infinity
+  if (!house.plans) return Math.hypot(x, z - (house.depth ?? 4.5) / 2)
+  return Math.min(
+    ...layout(house.plans[0])
+      .segments.filter((w) => w.type === 'door' && w.normal)
+      .map((w) => Math.hypot(x - w.x, z - w.z)),
+  )
+}
 // The ground a house takes up, as rectangles.
 const grounds = new WeakMap()
 function groundOf(house) {
@@ -237,10 +247,10 @@ function terrain(index, simple, frontX, frontZ, ground) {
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
-  const steps = Math.max(2, Math.round((6.2 - frontZ) / 0.56))
+  const steps = Math.max(1, Math.round((6.2 - frontZ) / 0.56) - 1)
   path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
   // A mailbox by the path of every plot, clear of the ground that can be built on.
-  m.at(frontX + 1.2, 0, 6, 0, () => {
+  m.at(frontX + 1.2, 0, 5.44, 0, () => {
     m.box('#8b5a34', 0, 0.38, 0, 0.13, 0.76, 0.13)
     m.round('#e2503c', 0, 0.94, 0, 0.42, 0.4, 0.6)
     m.box('#fff6df', 0, 0.98, 0.305, 0.27, 0.06, 0.02)
@@ -589,8 +599,10 @@ export function world(canvas) {
     if (Math.abs(turn - middle) > 0.58) state.facing = Math.floor(turn)
     return (state.facing ??= Math.floor(turn))
   }
+  let latest = null
   function refresh(state) {
     let changed = false
+    latest = state
     const { mine, walk, inside, houses, cut, pos, preview } = state
     // The village goes on outside the windows.
     streets.visible = forest.visible = true
@@ -646,6 +658,14 @@ export function world(canvas) {
       const level = hideRoof && house?.plans ? state.level : 0
       const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? facing(state) : 0
+      // Close to a front door the rooms are drawn too, for when it opens.
+      const peek =
+        walk &&
+        !simple &&
+        !state.aerial &&
+        inside === null &&
+        !!house &&
+        toDoor(house, pos.x - x, pos.z - z) < (node.peek ? 7 : 4)
       if (
         node.house === house &&
         node.gift === gift &&
@@ -655,6 +675,7 @@ export function world(canvas) {
         node.interior === (inside === i) &&
         node.quadrant === quadrant &&
         node.clear === clear &&
+        !!node.peek === peek &&
         node.walk === walk
       )
         return
@@ -678,6 +699,7 @@ export function world(canvas) {
         house &&
         node.house &&
         (node.hideRoof !== hideRoof || node.level !== level || node.quadrant !== quadrant)
+      const swung = node.walk === walk && node.house === house ? (node.leaves ?? []) : []
       drop(node)
       const old = node.building
       if (old && !turned) dispose(old)
@@ -687,6 +709,7 @@ export function world(canvas) {
       node.interior = inside === i
       node.quadrant = quadrant
       node.clear = clear
+      node.peek = peek
       node.walk = walk
       if (walk && !simple) m.leaves = []
       node.level = level
@@ -694,7 +717,7 @@ export function world(canvas) {
       else if (!house) emptyLot(m)
       else {
         if (isLot(house) && !clear) emptyLot(m)
-        houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
+        houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear, peek)
       }
       node.building = m.group()
       node.solids = house && !isLot(house) ? [] : footprint(m.parts)
@@ -702,7 +725,11 @@ export function world(canvas) {
         const group = m.group(leaf.parts)
         group.position.copy(leaf.hinge)
         node.building.add(group)
-        return { ...leaf, group, angle: null }
+        // A door that stands open stays open when the house is drawn anew.
+        const same = swung.find((o) => o.front === leaf.front && o.hinge.distanceTo(leaf.hinge) < 0.01)
+        if (!same) return { ...leaf, group, angle: null }
+        group.rotation.y = same.angle ?? 0
+        return { ...leaf, group, angle: same.angle, target: same.target, swing: same.swing }
       })
       node.house = house
       node.gift = gift
@@ -739,7 +766,8 @@ export function world(canvas) {
   // Doors and gates open for the walker and shut behind them.
   // Tells whether one has just begun to move, for the sound of it.
   function doors(walker, seconds, inside, opens) {
-    let moved = false
+    let moved = false,
+      close = false
     for (const [i, node] of nodes) {
       if (!node.leaves?.length || (inside !== null && inside !== i)) continue
       for (const leaf of node.leaves) {
@@ -747,6 +775,8 @@ export function world(canvas) {
           Z = plots[i].z + leaf.center.z,
           level = Math.floor(leaf.center.y / storey + 0.01)
         const reach = leaf.front ? 2.3 : 1.5
+        if (leaf.front && inside === null && !node.peek && !node.simple)
+          close ||= opens(i) && Math.hypot(walker.x - X, walker.z - Z) < 3.6
         const open =
           (!leaf.front || opens(i)) &&
           walker.level === level &&
@@ -770,6 +800,7 @@ export function world(canvas) {
         dirty = true
       }
     }
+    if (close && latest) refresh({ ...latest, pos: walker })
     return moved
   }
   // A thing set down squashes, stretches and settles in a puff of dust.
@@ -1007,7 +1038,10 @@ export function world(canvas) {
       if (layout(house.plans[1]).cells.size) storeys = 2
     }
     const h =
-      level === null ? storeys * storey + (house.roofless ? 0.3 : house.roof === 1 ? 1.6 : 2.6) : 1.6
+      level === null
+        ? storeys * storey +
+          (house.roofless ? 0.3 : house.roof === 1 ? 1.6 : house.roof === 8 ? 0.7 : 2.6)
+        : 1.6
     return {
       x: (x0 + x1) / 2,
       z: (z0 + z1) / 2,
