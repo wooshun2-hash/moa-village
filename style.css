@@ -473,7 +473,11 @@ dialog .soft {
 }
 .map small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
+}
+.map button.on {
+  background: var(--green);
+  color: #fff;
 }
 .walkbar {
   bottom: 24px;
@@ -777,7 +781,7 @@ dialog .soft {
 }
 .art.moreArt {
   background-image: url(/collection.webp);
-  background-size: 1600% 1500%;
+  background-size: 1600% 1600%;
 }
 @media (min-width: 721px) and (max-width: 980px) {
   #dock nav .tabs button {
@@ -2131,4 +2135,809 @@ dialog[open] {
 .segments button {
   padding: 7px 12px;
   border-radius: 11px;
+}
+
+/* The workbench at the bottom: the bar for the chosen thing sits right on top of the shelves. */
+#bench {
+  left: 50%;
+  bottom: 16px;
+  transform: translateX(-50%);
+  width: min(1060px, calc(100% - 32px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+}
+#bench > * {
+  position: relative;
+  inset: auto;
+  transform: none;
+  pointer-events: auto;
+}
+#bench #dock {
+  width: 100%;
+  padding: 12px 16px 14px;
+  border-radius: 26px;
+}
+#bench #dock nav {
+  flex-wrap: nowrap;
+  gap: 8px;
+  margin: 0;
+}
+#bench .tabs {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  gap: 4px;
+  justify-content: flex-start;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#bench .tabs button {
+  height: 42px;
+  padding: 0 15px;
+  font-size: 18px;
+  border-radius: 14px;
+  white-space: nowrap;
+  flex: none;
+}
+#bench .filters {
+  width: auto;
+  gap: 2px;
+}
+#bench .filters button {
+  width: 42px;
+  height: 42px;
+  margin: 0;
+  padding: 0;
+}
+.chips {
+  display: flex;
+  gap: 7px;
+  margin-top: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.chips button {
+  flex: none;
+  height: 36px;
+  padding: 0 15px;
+  border-radius: 18px;
+  font-size: 15.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #eef2ef;
+}
+.chips button.on {
+  background: #22483e;
+  color: #fff;
+}
+.chips .make {
+  background: #ffe9a8;
+}
+.chips .pick {
+  margin-left: auto;
+  background: none;
+  font-weight: 600;
+}
+.chips button svg {
+  width: 18px;
+  height: 18px;
+}
+#bench .cards {
+  margin-top: 10px;
+}
+.card.worn {
+  border-color: #17805a;
+}
+.card.worn::after {
+  content: '✓';
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  background: #17805a;
+  color: #fff;
+  font-size: 13px;
+  line-height: 21px;
+  text-align: center;
+}
+#bench .actionBar {
+  width: auto;
+  max-width: 100%;
+  padding: 7px 9px;
+  gap: 5px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#bench .actionBar button:not(.swatch) {
+  height: 42px;
+  min-width: 42px;
+  padding: 0 11px;
+  font-size: 15.5px;
+  font-weight: 700;
+  flex: none;
+}
+#bench .actionBar .primary {
+  padding: 0 20px;
+}
+#bench .swatches {
+  padding: 0 6px;
+}
+#bench .swatch {
+  width: 27px;
+  height: 27px;
+  flex: none;
+}
+#bench .lot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 22px;
+}
+.lot > div {
+  flex: 1;
+}
+.lot h2 {
+  margin: 0;
+  font-size: 23px;
+}
+.lot p {
+  margin: 5px 0 0;
+  font-size: 16px;
+}
+.lot button {
+  height: 58px;
+  padding: 0 24px;
+  border-radius: 18px;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#tag {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: none;
+  pointer-events: none;
+}
+#tag.show {
+  display: block;
+}
+#tag b {
+  display: block;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: #0fae6b;
+  color: #fff;
+  font-size: 16px;
+  white-space: nowrap;
+  animation: nudge 0.9s ease-in-out infinite alternate;
+}
+#tag b::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -9px;
+  margin-left: -10px;
+  border: 10px solid transparent;
+  border-top-color: #0fae6b;
+  border-bottom: 0;
+}
+@keyframes nudge {
+  to {
+    transform: translateY(-8px);
+  }
+}
+#toast {
+  top: 150px;
+  bottom: auto;
+}
+/* Building tools carry their names. */
+.left .stack button {
+  width: 56px;
+  height: 54px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+@media (max-height: 560px) {
+  #bench {
+    bottom: 8px;
+    gap: 6px;
+    width: calc(100% - 16px);
+  }
+  #bench #dock {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 10px;
+    padding: 6px 9px 7px;
+    border-radius: 18px;
+  }
+  #bench #dock.design,
+  #bench #dock:not(:has(.chips)) {
+    display: block;
+  }
+  #bench #dock.lot {
+    display: flex;
+    padding: 10px 14px;
+  }
+  #bench .tabs button {
+    height: 32px;
+    padding: 0 8px;
+    font-size: 14.5px;
+  }
+  #bench .tabs button svg {
+    display: none;
+  }
+  #bench .filters button {
+    width: 32px;
+    height: 32px;
+  }
+  .chips {
+    margin: 0;
+    align-items: center;
+    border-left: 1px solid #dfe5e0;
+    padding-left: 10px;
+    min-width: 0;
+  }
+  .chips button {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 13.5px;
+  }
+  #bench .cards {
+    grid-column: 1 / -1;
+    margin-top: 6px;
+  }
+  #bench .actionBar button:not(.swatch) {
+    height: 34px;
+    min-width: 34px;
+    padding: 0 8px;
+    font-size: 14px;
+  }
+  #bench .actionBar {
+    padding: 4px 7px;
+  }
+  #bench .swatch {
+    width: 23px;
+    height: 23px;
+  }
+  .lot h2 {
+    font-size: 18px;
+  }
+  .lot p {
+    font-size: 13.5px;
+  }
+  .lot button {
+    height: 46px;
+    padding: 0 16px;
+    font-size: 15.5px;
+  }
+  .left .stack button {
+    width: 42px;
+    height: 38px;
+    font-size: 10.5px;
+  }
+  .left .stack svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+@media (max-height: 560px) {
+  #toast {
+    top: 104px;
+  }
+  /* A small screen needs the room to put things down. */
+  #bench:has(.placing) #dock {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  #brand h1 {
+    display: none;
+  }
+}
+
+.coach {
+  top: 84px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 14px 13px 16px;
+  border-radius: 24px;
+  white-space: nowrap;
+}
+.coach em {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #17805a;
+  color: #fff;
+  font-size: 23px;
+  font-weight: 800;
+  font-style: normal;
+}
+.coach h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.coach p {
+  margin: 3px 0 0;
+  font-size: 17px;
+}
+.coach button {
+  height: 46px;
+  min-width: 46px;
+  padding: 0 20px;
+  border-radius: 15px;
+  font-size: 17px;
+  font-weight: 700;
+}
+.coach button:last-child {
+  padding: 0;
+}
+#hand {
+  position: fixed;
+  left: -14px;
+  top: -5px;
+  display: none;
+  pointer-events: none;
+  transition: opacity 0.25s;
+}
+#hand.show {
+  display: block;
+}
+#hand svg {
+  width: 58px;
+  height: 58px;
+  fill: #fff;
+  stroke: #22483e;
+  stroke-width: 1.6;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin: 4px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+.steps li {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 14px 2px 12px;
+  border-radius: 16px;
+  background: #eef5f0;
+  font-size: 15px;
+}
+.steps svg {
+  width: 30px;
+  height: 30px;
+  color: #17805a;
+}
+.what {
+  padding: 0 8px;
+  font-size: 17px;
+}
+.card.plainCard .art {
+  display: grid;
+  place-items: center;
+  background: none;
+}
+.plainCard svg {
+  width: 36px;
+  height: 36px;
+  color: #17805a;
+}
+#bench #dock.design {
+  display: flex;
+  gap: 8px;
+  width: auto;
+  max-width: 100%;
+  padding: 10px;
+}
+#dock.design button {
+  flex-direction: column;
+  gap: 5px;
+  min-width: 92px;
+  height: 70px;
+  padding: 0 8px;
+  border-radius: 17px;
+  background: #eef2ef;
+  font-size: 15.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+#dock.design button svg {
+  width: 25px;
+  height: 25px;
+}
+#dock.design button.on {
+  background: #22483e;
+  color: #fff;
+}
+#dock.design .extra {
+  background: #ffe9a8;
+}
+#dock.design .done {
+  margin-left: 6px;
+  background: #17805a;
+  color: #fff;
+}
+.levels .hint {
+  padding: 0 14px 0 8px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+@media (max-height: 560px) {
+  .coach {
+    top: 56px;
+    gap: 9px;
+    padding: 6px 8px;
+    border-radius: 18px;
+  }
+  .coach em {
+    width: 32px;
+    height: 32px;
+    font-size: 17px;
+  }
+  .coach h2 {
+    font-size: 16px;
+  }
+  .coach p {
+    font-size: 13.5px;
+  }
+  .coach button {
+    height: 36px;
+    min-width: 36px;
+    padding: 0 13px;
+    font-size: 14.5px;
+  }
+  .steps li {
+    padding: 8px 2px;
+    gap: 4px;
+  }
+  .what {
+    font-size: 14.5px;
+  }
+}
+.card .fav {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+}
+.card .fav svg {
+  width: 19px;
+  height: 19px;
+  color: #a9b8af;
+}
+.card .fav.on svg {
+  color: #e5484d;
+  fill: #e5484d;
+}
+#bench .none {
+  flex: 1;
+  padding: 26px 10px;
+  text-align: center;
+  font-size: 17px;
+}
+@media (max-width: 1000px) {
+  #dock.design button {
+    min-width: 0;
+    flex: 1;
+  }
+}
+@media (max-height: 560px) {
+  #bench #dock.design {
+    gap: 5px;
+    width: 100%;
+    padding: 6px;
+  }
+  #dock.design button {
+    height: 47px;
+    gap: 3px;
+    padding: 0 3px;
+    border-radius: 13px;
+    font-size: 12.5px;
+  }
+  #dock.design button svg {
+    width: 18px;
+    height: 18px;
+  }
+  .levels .hint {
+    font-size: 13px;
+  }
+  .plainCard svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+@media (max-height: 560px) {
+  main:has(.hint) .tools.right > .circle {
+    display: none;
+  }
+}
+/* A shelf with few things keeps its cards at their usual size. */
+#bench .cards .card {
+  max-width: 172px;
+}
+
+/* The lesson on the name plate, and the windows for the clock and the mail. */
+.group.busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.group em {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+  font-weight: 600;
+}
+.group time {
+  min-width: 62px;
+  padding: 4px 9px;
+  border-radius: 11px;
+  background: #22483e;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+[data-clock].late {
+  background: #d93a2b;
+  color: #fff;
+  animation: hurry 1s ease-in-out infinite;
+}
+@keyframes hurry {
+  50% {
+    opacity: 0.65;
+  }
+}
+.utilities .mail {
+  position: relative;
+}
+.utilities .mail i {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  min-width: 21px;
+  height: 21px;
+  border-radius: 11px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 21px;
+}
+.plan {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.plan section {
+  padding: 16px;
+  border-radius: 18px;
+  background: #f1f6f2;
+}
+.plan .across {
+  grid-column: 1 / -1;
+}
+.plan h3,
+.letters h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 11px;
+  font-size: 17px;
+}
+.plan .hint {
+  margin: 10px 0 0;
+}
+.plan .segments {
+  background: #dfe9e2;
+}
+.plan .segments button {
+  flex: 1;
+  height: 42px;
+  padding: 0 4px;
+  font-weight: 700;
+}
+.plan .soft {
+  background: #fff;
+}
+.counter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.counter button {
+  width: 48px;
+  height: 48px;
+  font-size: 24px;
+}
+.counter strong,
+.plan .clock {
+  font-size: 32px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.plan .clock {
+  display: block;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  font-size: 46px;
+  line-height: 1.25;
+  text-align: center;
+}
+.plan form {
+  display: flex;
+  gap: 7px;
+  margin-top: 11px;
+}
+.plan input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  font-size: 16px;
+}
+.plan form button {
+  flex: none;
+  height: 44px;
+  white-space: nowrap;
+}
+.letters {
+  max-height: min(56vh, 480px);
+  overflow-y: auto;
+}
+.letters h3:not(:first-child) {
+  margin-top: 18px;
+}
+.letter {
+  margin-bottom: 9px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: #fff6df;
+}
+.letter.kind1 {
+  background: #e9f3fb;
+}
+.letter header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.letter header button {
+  margin-left: auto;
+  padding: 7px;
+}
+.letter p {
+  margin: 6px 0 0;
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#letterForm {
+  display: grid;
+  gap: 10px;
+}
+#letterForm .segments button {
+  flex: 1;
+  height: 42px;
+  font-weight: 700;
+}
+#letterForm textarea {
+  width: 100%;
+  height: 130px;
+  padding: 14px;
+  border: 2px solid #d5e0d8;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.5;
+  resize: none;
+}
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.starters button {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 18px;
+  background: #eef2ef;
+  font-size: 15px;
+}
+@media (max-width: 1000px) {
+  .group em {
+    display: none;
+  }
+}
+@media (max-height: 560px) {
+  .group time {
+    min-width: 50px;
+    padding: 3px 7px;
+    font-size: 15px;
+  }
+  .plan section {
+    padding: 9px 12px;
+  }
+  .plan h3 {
+    margin-bottom: 6px;
+    font-size: 15px;
+  }
+  .plan .clock {
+    margin-bottom: 6px;
+    font-size: 30px;
+  }
+  #letterForm {
+    grid-template-columns: 1fr 1fr;
+  }
+  #letterForm textarea {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    height: auto;
+  }
+}
+
+/* On a phone the arrows take the left corner, so the bar keeps to the room beside them. */
+@media (max-height: 560px) and (max-width: 900px) {
+  .walkbar {
+    left: 158px;
+    right: 12px;
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
+/* Everything pressed is wide enough for a finger. */
+#bench .swatch {
+  width: 32px;
+  height: 32px;
+}
+.levels button {
+  min-height: 38px;
+  min-width: 42px;
+}
+.stack button {
+  min-width: 42px;
+  min-height: 40px;
+}
+.segments button {
+  min-height: 38px;
+}
+@media (max-height: 560px) {
+  #bench .swatch {
+    width: 28px;
+    height: 32px;
+    border-radius: 12px;
+  }
+  .stack button {
+    min-height: 36px;
+  }
+  .levels button {
+    min-height: 34px;
+  }
 }

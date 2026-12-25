@@ -12,6 +12,8 @@ export function coords(id) {
 }
 export const nextEdge = (id) => id + (id >= offset ? stride : 1)
 export const blank = () => ({ edges: [], doors: [], windows: [] })
+// Ground that has not been built on yet.
+export const isLot = (h) => !!h?.plans && h.plans.every((p) => !p.edges.length)
 export function line(a, b) {
   const ids = [],
     v = Math.abs(b.z - a.z) > Math.abs(b.x - a.x)
@@ -184,6 +186,60 @@ export function layout(p) {
   const result = { cells, segments }
   cache.set(p, result)
   return result
+}
+// The rooms of a floor, biggest first, as sets of cells. Doors and walls part one from another.
+const roomCache = new WeakMap()
+export function roomsOf(p) {
+  if (roomCache.has(p)) return roomCache.get(p)
+  const walls = new Set(p.edges),
+    left = new Set(layout(p).cells),
+    list = []
+  for (const first of left) {
+    const room = new Set([first])
+    left.delete(first)
+    for (const id of room) {
+      const { x, z } = coords(id)
+      for (const [u, w, wall] of [
+        [x - 1, z, edge(x, z, true)],
+        [x + 1, z, edge(x + 1, z, true)],
+        [x, z - 1, edge(x, z)],
+        [x, z + 1, edge(x, z + 1)],
+      ]) {
+        const next = edge(u, w)
+        if (u < 0 || u >= cols || walls.has(wall) || !left.has(next)) continue
+        left.delete(next)
+        room.add(next)
+      }
+    }
+    list.push(room)
+  }
+  list.sort((a, b) => b.size - a.size)
+  roomCache.set(p, list)
+  return list
+}
+// The wallpaper or floor (`type`) at a cell: { i, c }. A room may have one of its own, noted
+// in h.rooms by any one of its cells, so that it lasts while the room is stretched.
+export function finishAt(h, level, type) {
+  const whole = { i: h[type], c: h.tint[type] }
+  const own = (h.rooms ?? []).filter((r) => r.level === level && r.type === type)
+  if (!own.length) return () => whole
+  const at = new Map()
+  for (const room of roomsOf(h.plans[level])) {
+    const mine = own.findLast((r) => room.has(r.cell))
+    if (mine) for (const id of room) at.set(id, mine)
+  }
+  return (cell) => at.get(cell) ?? whole
+}
+export function paintRoom(h, level, type, cell, i, c = null) {
+  const list = roomsOf(h.plans[level])
+  const room = list.find((r) => r.has(cell))
+  if (!room) return h
+  const others = (h.rooms ?? []).filter(
+    (r) =>
+      r.level !== level ||
+      (list.some((one) => one.has(r.cell)) && (r.type !== type || !room.has(r.cell))),
+  )
+  return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-80) }
 }
 export function rectangles(cells) {
   const pending = new Set(cells),
@@ -364,6 +420,24 @@ export function landing(p, stair) {
   return best
 }
 
+// Where to stand in a room to see the most of its ceiling: at one end, facing the other.
+export function vantage(p, cell) {
+  const room = roomsOf(p).find((r) => r.has(cell)) ?? roomsOf(p)[0]
+  if (!room) return null
+  const spots = [...room].map((id) => {
+    const { x, z } = coords(id)
+    return { x: x * 0.5 - 4.75, z: z * 0.5 - 3.75 }
+  })
+  const middle = {
+    x: spots.reduce((n, a) => n + a.x, 0) / spots.length,
+    z: spots.reduce((n, a) => n + a.z, 0) / spots.length,
+  }
+  const away = (a) => Math.hypot(a.x - middle.x, a.z - middle.z)
+  const free = spots.filter((a) => onFloor(p, a.x, a.z) && !blocked(p, a.x, a.z))
+  const from = (free.length ? free : spots).reduce((a, b) => (away(b) > away(a) ? b : a))
+  return { ...from, yaw: Math.atan2(from.x - middle.x, from.z - middle.z) }
+}
+
 export const storey = 2.94
 export const stairSteps = 5
 function validStair({ x, z, dx, dz }) {
@@ -519,6 +593,116 @@ export function openingSlots(p, kind) {
     const [h, g] = [holes.get(id), holes.get(b)]
     return (h === undefined && g === undefined) || (h === id && g === id && !p[kind].includes(id))
   })
+}
+const beside = (id) => {
+  const { x, z, v } = coords(id)
+  return [x - Number(v), z - Number(!v), x, z]
+}
+// Redraws the outer walls around a set of floor tiles. Inner walls stay, except those in `open`.
+export function reshape(p, cells, open = () => false) {
+  const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  const edges = new Set(
+    p.edges.filter((id) => {
+      const [a, b, c, d] = beside(id)
+      return inside(a, b) && inside(c, d) && !open(id)
+    }),
+  )
+  for (const id of cells) {
+    const { x, z } = coords(id)
+    if (!inside(x, z - 1)) edges.add(edge(x, z))
+    if (!inside(x, z + 1)) edges.add(edge(x, z + 1))
+    if (!inside(x - 1, z)) edges.add(edge(x, z, true))
+    if (!inside(x + 1, z)) edges.add(edge(x + 1, z, true))
+  }
+  const remains = (id) => {
+    if (!edges.has(id) || !edges.has(nextEdge(id))) return false
+    const [x, z] = ends(id)[1]
+    return !wallsAt(edges, x, z).some((e) => isV(e) !== isV(id))
+  }
+  return { ...p, edges: [...edges], doors: p.doors.filter(remains), windows: p.windows.filter(remains) }
+}
+function tilesIn(a, b) {
+  const tiles = new Set()
+  for (let x = Math.max(0, Math.min(a.x, b.x)); x < Math.min(cols, Math.max(a.x, b.x)); x++)
+    for (let z = Math.max(0, Math.min(a.z, b.z)); z < Math.min(rows, Math.max(a.z, b.z)); z++)
+      tiles.add(edge(x, z))
+  return tiles
+}
+// Places for doors or windows that do not overlap, so each can be shown and pressed on its own.
+export function spacedSlots(p, kind) {
+  const taken = new Set([...p.doors, ...p.windows].flatMap((id) => [id, nextEdge(id)]))
+  return openingSlots(p, kind)
+    .sort((a, b) => a - b)
+    .filter((id) => {
+      if (taken.has(id) || taken.has(nextEdge(id))) return false
+      taken.add(id)
+      taken.add(nextEdge(id))
+      return true
+    })
+}
+// A dragged box makes the floor it overlaps larger. Beside or within a house it is a room of its own.
+export function addRoom(p, a, b) {
+  const { cells } = layout(p),
+    tiles = tilesIn(a, b)
+  const shared = [...tiles].filter((id) => cells.has(id)).length
+  if (!shared || shared === tiles.size) return drawWall(p, roomWalls(a, b))
+  const outer = new Set()
+  for (const w of layout(p).segments) if (w.normal) for (const id of unitsOf(w)) outer.add(id)
+  return reshape(p, new Set([...cells, ...tiles]), (id) => outer.has(id))
+}
+// Rubs out the floor in a dragged box and closes the walls behind it.
+export function removeFloor(p, a, b) {
+  const { cells } = layout(p),
+    tiles = tilesIn(a, b)
+  const next = reshape(p, new Set([...cells].filter((id) => !tiles.has(id))))
+  return layout(next).cells.size < cells.size ? next : null
+}
+export const isOuter = (p, id) => {
+  const { cells } = layout(p),
+    [a, b, c, d] = beside(id)
+  const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  return inside(a, b) !== inside(c, d)
+}
+// Finds the stair a place in a changed house, or does without it.
+export function keepStair(plans) {
+  const { stair, ...lower } = plans[0]
+  if (!stair || stairFits(plans, stair)) return { plans, stair: 'same' }
+  const bare = [lower, plans[1]]
+  const facing = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ].findIndex(([dx, dz]) => dx === stair.dx && dz === stair.dz)
+  const found =
+    layout(lower).cells.size &&
+    layout(plans[1]).cells.size &&
+    nearestStair(bare, stair.x + stair.dx * 2.5, stair.z + stair.dz * 2.5, facing, 12)
+  return found
+    ? { plans: [{ ...lower, stair: found.stair }, plans[1]], stair: 'moved' }
+    : { plans: bare, stair: 'gone' }
+}
+// A front door in the middle of the street side, windows beside it and one at the back.
+export function withOpenings(p) {
+  let q = p
+  const add = (kind, side, want) => {
+    const flat = openingSlots(q, kind).filter((id) => !isV(id))
+    const row = side * Math.max(...flat.map((id) => side * coords(id).z))
+    const best = flat
+      .filter((id) => coords(id).z === row)
+      .sort((a, b) => Math.abs(coords(a).x - want) - Math.abs(coords(b).x - want))[0]
+    if (best !== undefined && ![...q.doors, ...q.windows].includes(best)) q = opening(q, best, kind)
+  }
+  const xs = p.edges.flatMap((id) => [coords(id).x, coords(id).dx])
+  const from = Math.min(...xs),
+    to = Math.max(...xs)
+  add('doors', 1, (from + to) / 2 - 1)
+  if (to - from >= 8) {
+    add('windows', 1, from + 1)
+    add('windows', 1, to - 3)
+  }
+  add('windows', -1, (from + to) / 2 - 1)
+  return q
 }
 // Slide a whole wall sideways, stretching or trimming the walls attached to it.
 function pushOnce(p, run, dir) {

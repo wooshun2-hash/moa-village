@@ -1,4 +1,4 @@
-import { layout } from './plan.js'
+import { layout, rectangles } from './plan.js'
 import { stairPosition, storey } from './plan.js'
 import { footprint } from './walk.js'
 import * as T from 'three'
@@ -15,8 +15,8 @@ import {
   clearOfStreets,
 } from './streets.js'
 import { houseModel } from './house.js'
-import { onFloor } from './plan.js'
-import { air } from './look.js'
+import { isLot, onFloor } from './plan.js'
+import { air, createVeil } from './look.js'
 import { createNature } from './nature.js'
 
 function path(m, x, z, endX, endZ, width, c = '#f4ce86', y = 0.005) {
@@ -150,13 +150,34 @@ function woodland() {
     grove(i * 10, -20 + 3 * Math.sin(i), 660 + i)
   }
   forest.userData.solids = []
-  for (const m of sectors.values()) {
-    forest.add(m.group())
+  for (const [key, m] of sectors) {
+    const middle = key.split(',').map((n) => n * 24 + 12)
+    const g = m.group()
+    g.userData.middle = middle
+    forest.add(g)
     forest.userData.solids.push(...footprint(m.parts).filter((b) => b.x0 < 47 && b.x1 > -47))
   }
   return forest
 }
-function terrain(index, simple, frontX, frontZ) {
+// The ground a house takes up, as rectangles.
+const grounds = new WeakMap()
+function groundOf(house) {
+  if (!house?.plans || isLot(house))
+    return [{ x: 0, z: 0, w: house?.width ?? 6, d: house?.depth ?? 4.5 }]
+  if (!grounds.has(house.plans))
+    grounds.set(
+      house.plans,
+      house.plans.flatMap((p) => rectangles(layout(p).cells)),
+    )
+  return grounds.get(house.plans)
+}
+function terrain(index, simple, frontX, frontZ, ground) {
+  // Whether something this wide stays off the house.
+  const free = (a, b, radius) =>
+    ground.every(
+      ({ x, z, w, d }) =>
+        Math.hypot(Math.max(0, Math.abs(a - x) - w / 2), Math.max(0, Math.abs(b - z) - d / 2)) > radius,
+    )
   const { x, z } = plots[index]
   const m = new Model(index + 74),
     rand = m.rand
@@ -185,12 +206,16 @@ function terrain(index, simple, frontX, frontZ) {
       for (const a of [-1, 1]) m.box(wood, x + 0.79 * a, 0.49, 9.7, 0.15, 0.82, 0.19)
     }
   }
+  // What grows behind the house can step aside when it is looked at from the back.
+  const behind = new Model()
+  behind.simple = true
+  behind.rand = rand
   if (index < 5) {
     for (let j = 0; j < (simple ? 10 : 24); j++) {
       const a = rand() * 18 - 9,
         b = -7 - rand() * 9
       if (!clear(a, b, 1.1)) continue
-      m.at(a, 0, b, 0, () => tree(m, [1, 5, 1, 2, 3, 1][j % 6]), 0.72 + rand() * 0.72)
+      behind.at(a, 0, b, 0, () => tree(behind, [1, 5, 1, 2, 3, 1][j % 6]), 0.72 + rand() * 0.72)
     }
   }
   for (let j = 0; j < 7; j++) {
@@ -201,13 +226,27 @@ function terrain(index, simple, frontX, frontZ) {
   for (let i = 0; i < (simple ? 30 : 125); i++) {
     const a = rand() * 17 - 8.5,
       b = rand() * 16 - 9
-    if ((Math.abs(a) < 3.3 && Math.abs(b) < 2.5) || Math.abs(a) < 0.98 || b > 5.4 || !clear(a, b, 0.36))
+    if (
+      (Math.abs(a) < 3.3 && Math.abs(b) < 2.5) ||
+      Math.abs(a) < 0.98 ||
+      b > 5.4 ||
+      !clear(a, b, 0.36) ||
+      !free(a, b, 0.3)
+    )
       continue
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
   const steps = Math.max(2, Math.round((6.2 - frontZ) / 0.56))
   path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
+  // A mailbox by the path of every plot, clear of the ground that can be built on.
+  m.at(frontX + 1.2, 0, 6, 0, () => {
+    m.box('#8b5a34', 0, 0.38, 0, 0.13, 0.76, 0.13)
+    m.round('#e2503c', 0, 0.94, 0, 0.42, 0.4, 0.6)
+    m.box('#fff6df', 0, 0.98, 0.305, 0.27, 0.06, 0.02)
+    m.box('#ffcf5a', 0.235, 1.1, -0.08, 0.04, 0.3, 0.06)
+    m.box('#ffcf5a', 0.235, 1.2, 0.03, 0.04, 0.12, 0.18)
+  })
   for (let i = 0; i < steps; i++)
     m.round(
       i % 2 ? '#ffedc9' : '#fef5d4',
@@ -225,14 +264,21 @@ function terrain(index, simple, frontX, frontZ) {
     const a = -6.25 + rand() * 12.5,
       b = -4.6 - rand() * 1.35
     if (!clear(a, b, 1.24) || !clear(a, b - 0.65, 1.48)) continue
-    bush(m, a, b, 0.8 + rand() * 0.79)
-    if (i % 2 === 1)
-      m.at(a, 0, b - 0.65, 0, () => tree(m, [1, 2, 5, 1, 0, 3][i % 6]), 0.77 + rand() * 0.48)
+    const size = 0.8 + rand() * 0.79
+    if (free(a, b, size * 0.85)) bush(behind, a, b, size)
+    if (i % 2 === 0) continue
+    const tall = 0.77 + rand() * 0.48
+    if (free(a, b - 0.65, tall * 1.8))
+      behind.at(a, 0, b - 0.65, 0, () => tree(behind, [1, 2, 5, 1, 0, 3][i % 6]), tall)
   }
   for (let side of [-1, 1]) {
     for (let j = 0; j < 4; j++)
-      if (clear(side * 5.9, -3.2 + j * 1.84, 1.04))
-        bush(m, side * (5.62 + rand() * 0.5), -3.2 + j * 1.84, 0.82 + rand() * 0.48)
+      if (clear(side * 5.9, -3.2 + j * 1.84, 1.04)) {
+        const a = side * (5.62 + rand() * 0.5),
+          b = -3.2 + j * 1.84,
+          size = 0.82 + rand() * 0.48
+        if (free(a, b, size * 0.95)) bush(m, a, b, size)
+      }
     for (let j = 0; j < 3; j++)
       if ((index !== 2 || side > 0) && clear(side * (2.2 + j * 1.33), 4.97, 0.36))
         flowers(m, side * (2.2 + j * 1.33), 0, 4.97, 9, j % 2 ? '#ff9075' : '#ffca28', 0.197)
@@ -249,7 +295,8 @@ function terrain(index, simple, frontX, frontZ) {
         )
   }
   const g = m.group()
-  g.userData.solids = footprint(m.parts)
+  g.userData.behind = behind.group()
+  g.userData.solids = [...footprint(m.parts), ...footprint(behind.parts)]
   return g
 }
 // A staked-out patch of ground with a sign, waiting for its first resident.
@@ -340,7 +387,7 @@ export function world(canvas) {
   const scene = new T.Scene()
   scene.background = new T.Color()
   scene.fog = new T.FogExp2('#fff9dd', 0)
-  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 300)
+  const ortho = new T.OrthographicCamera(-1, 1, 1, -1, -160, 300)
   const perspective = new T.PerspectiveCamera(58, 1, 0.08, 82)
   let camera = ortho
   const lamp = new T.PointLight('#ffe6ad', 0, 6, 1.6)
@@ -415,6 +462,37 @@ export function world(canvas) {
   const marks = new T.Group()
   scene.add(marks)
   const markBox = new T.BoxGeometry()
+  // A bright frame on the floor around the thing whose place is being chosen.
+  const glow = new T.Group()
+  glow.visible = false
+  scene.add(glow)
+  const plate = new T.Mesh(
+    new T.PlaneGeometry().rotateX(-pi / 2),
+    new T.MeshBasicMaterial({ color: '#2fe08f', transparent: true, opacity: 0.4, depthWrite: false }),
+  )
+  const frame = Array.from(
+    { length: 4 },
+    () => new T.Mesh(markBox, new T.MeshBasicMaterial({ color: '#12c97a', toneMapped: false })),
+  )
+  glow.add(plate, ...frame)
+  function spotlight(id, at) {
+    if (!at) {
+      dirty ||= glow.visible
+      glow.visible = false
+      return
+    }
+    const w = at.w + 0.3,
+      d = at.d + 0.3
+    glow.visible = true
+    glow.position.set(plots[id].x + at.x, at.y + 0.035, plots[id].z + at.z)
+    plate.scale.set(w, 1, d)
+    frame.forEach((f, i) => {
+      const s = i % 2 ? 1 : -1
+      f.position.set(i < 2 ? 0 : (s * w) / 2, 0.02, i < 2 ? (s * d) / 2 : 0)
+      f.scale.set(i < 2 ? w + 0.09 : 0.09, 0.05, i < 2 ? 0.09 : d + 0.09)
+    })
+    dirty = true
+  }
   let dirty = true,
     lastKey = ''
   function invalidate() {
@@ -430,10 +508,92 @@ export function world(canvas) {
   }
   setMood('day')
   setTier(2)
+  // Houses in the way of the view fade out, and the house itself fades between its views.
+  const veils = Array.from({ length: 10 }, createVeil)
+  const fading = new Set()
+  const fadeTime = 420
+  const groves = forest.children.map((g) => ({ groups: [g], at: g.userData.middle }))
+  function endFade(f) {
+    fading.delete(f)
+    for (const { group, veil } of f.sheets) {
+      veil.lift(group)
+      veils.push(veil)
+    }
+    f.done?.()
+    dirty = renderer.shadowMap.needsUpdate = true
+  }
+  // One veil per sheet: from and to say which part of the dots shows.
+  function startFade(groups, show, done, t = 0) {
+    if (veils.length < groups.length) return done?.()
+    const f = { sheets: groups.map((group) => ({ group, veil: veils.pop() })), show, done, t }
+    f.last = performance.now()
+    f.sheets.forEach(({ group, veil }, i) => {
+      veil.put(group)
+      veil.set(...show(t, i))
+    })
+    fading.add(f)
+    dirty = renderer.shadowMap.needsUpdate = true
+    return f
+  }
+  function stepFades() {
+    const now = performance.now()
+    for (const f of [...fading]) {
+      f.t = Math.min(1, f.t + (now - f.last) / fadeTime)
+      f.last = now
+      if (f.t >= 1) {
+        endFade(f)
+        continue
+      }
+      f.sheets.forEach(({ veil }, i) => veil.set(...f.show(f.t, i)))
+      dirty = true
+      if (tier) renderer.shadowMap.needsUpdate = true
+    }
+  }
+  function drop(node) {
+    for (const f of [node.veiling, node.hedge?.veiling, node.turning]) if (f && fading.has(f)) endFade(f)
+  }
+  const sheetsOf = (it) => it.groups ?? [it.plot, it.building]
+  const setVisible = (it, on) => sheetsOf(it).forEach((g) => (g.visible = on))
+  function reveal(node, on, soft) {
+    if (node.on === on) return
+    const first = node.on === undefined
+    node.on = on
+    let t = 0
+    if (node.veiling) {
+      t = 1 - node.veiling.t
+      node.veiling.done = null
+      endFade(node.veiling)
+      node.veiling = null
+    }
+    if (!soft || first) {
+      setVisible(node, on)
+      dirty = renderer.shadowMap.needsUpdate = true
+      return
+    }
+    setVisible(node, true)
+    node.veiling = startFade(
+      sheetsOf(node),
+      (k) => [0, on ? k : 1 - k],
+      () => {
+        node.veiling = null
+        setVisible(node, on)
+      },
+      t,
+    )
+  }
+  // The side of the house nearest the eye. It takes a little extra turning to change, so a hand
+  // resting on the border does not make the walls come and go.
+  function facing(state) {
+    const turn = state.yaw / (pi / 2)
+    const middle = (state.facing ?? Math.floor(turn)) + 0.5
+    if (Math.abs(turn - middle) > 0.58) state.facing = Math.floor(turn)
+    return (state.facing ??= Math.floor(turn))
+  }
   function refresh(state) {
     let changed = false
     const { mine, walk, inside, houses, cut, pos, preview } = state
-    streets.visible = forest.visible = inside === null
+    // The village goes on outside the windows.
+    streets.visible = forest.visible = true
     const focus = walk ? pos : plots[mine]
     plots.forEach(({ x, z }, i) => {
       const dist = Math.hypot(focus.x - x, focus.z - z)
@@ -441,6 +601,8 @@ export function world(canvas) {
       if (!state.aerial && (dist > (walk ? 27 : 19) || (!walk && z - focus.z > 10))) {
         if (current) {
           changed = true
+          drop(current)
+          dispose(current.hedge.groups[0])
           dispose(current.plot)
           dispose(current.building)
           nodes.delete(i)
@@ -458,19 +620,36 @@ export function world(canvas) {
           .sort((a, b) => b.z - a.z)[0]
       const frontX = front?.x ?? 0,
         frontZ = front?.z ?? (house?.depth ?? 4.5) / 2
-      if (!current || node.simple !== simple || frontX !== node.frontX || frontZ !== node.frontZ) {
+      const ground = groundOf(house),
+        outline = JSON.stringify(ground)
+      if (
+        !current ||
+        node.simple !== simple ||
+        frontX !== node.frontX ||
+        frontZ !== node.frontZ ||
+        outline !== node.outline
+      ) {
+        node.outline = outline
         node.frontX = frontX
         node.frontZ = frontZ
-        if (current) dispose(node.plot)
-        node.plot = terrain(i, simple, frontX, frontZ)
+        if (current) {
+          drop(node)
+          dispose(node.hedge.groups[0])
+          dispose(node.plot)
+        }
+        node.plot = terrain(i, simple, frontX, frontZ, ground)
         scene.add(node.plot)
         node.plot.position.set(x, 0, z)
+        const { behind } = node.plot.userData
+        behind.position.set(x, 0, z)
+        scene.add(behind)
+        node.hedge = { groups: [behind] }
         nodes.set(i, node)
       }
       const hideRoof = walk ? inside === i : i === mine && cut
       const level = hideRoof && house?.plans ? state.level : 0
       const clear = !!state.design && i === mine
-      const quadrant = !walk && hideRoof ? Math.floor(state.yaw / (pi / 2)) : 0
+      const quadrant = !walk && hideRoof ? facing(state) : 0
       if (
         node.house === house &&
         node.gift === gift &&
@@ -496,7 +675,16 @@ export function world(canvas) {
               : Math.abs(a) < w && Math.abs(b) < d),
         )
       }
-      if (node.building) dispose(node.building)
+      const turned =
+        i === mine &&
+        !walk &&
+        node.walk === false &&
+        house &&
+        node.house &&
+        (node.hideRoof !== hideRoof || node.level !== level || node.quadrant !== quadrant)
+      drop(node)
+      const old = node.building
+      if (old && !turned) dispose(old)
       const m = new Model()
       m.simple = simple
       node.simple = simple
@@ -508,9 +696,12 @@ export function world(canvas) {
       node.level = level
       if (gift) giftBox(m, i)
       else if (!house) emptyLot(m)
-      else houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
+      else {
+        if (isLot(house) && !clear) emptyLot(m)
+        houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
+      }
       node.building = m.group()
-      node.solids = house ? [] : footprint(m.parts)
+      node.solids = house && !isLot(house) ? [] : footprint(m.parts)
       node.leaves = (m.leaves ?? []).map((leaf) => {
         const group = m.group(leaf.parts)
         group.position.copy(leaf.hinge)
@@ -522,11 +713,17 @@ export function world(canvas) {
       node.hideRoof = hideRoof
       node.building.position.set(x, 0, z)
       scene.add(node.building)
+      node.building.visible = node.plot.visible = node.on ?? true
+      if (turned)
+        node.turning = startFade(
+          [old, node.building],
+          (k, sheet) => (sheet ? [0, k] : [k, 1]),
+          () => {
+            node.turning = null
+            dispose(old)
+          },
+        )
     })
-    for (const [id, node] of nodes) {
-      node.plot.visible = inside === null
-      node.building.visible = inside === null || id === inside
-    }
     lamp.intensity = inside === null ? 0 : 2.6
     windowLight.intensity = inside === null ? 0 : 2.6
     if (inside !== null) {
@@ -715,7 +912,8 @@ export function world(canvas) {
     scene.add(root)
     openings.add({ root, lid, sides, bits, age: 0 })
   }
-  let owed = 0
+  let owed = 0,
+    pulse = 0
   function animate(seconds, still) {
     owed += seconds
     // Thirty frames a second is plenty for leaves and water, and spares the battery.
@@ -734,6 +932,11 @@ export function world(canvas) {
       timed = { frames: 0, seconds: 0 }
     }
     settle(seconds)
+    if (glow.visible) {
+      pulse += seconds
+      plate.material.opacity = 0.34 + 0.24 * Math.sin(pulse * 5)
+      dirty = true
+    }
     for (const o of openings) {
       o.age += seconds
       const t = o.age
@@ -828,22 +1031,45 @@ export function world(canvas) {
       pitch,
       zoom,
       cut,
+      state.design,
       walk,
       inside,
       mine,
       f.x,
       f.z,
     ].join()
+    stepFades()
     if (key === lastKey && !dirty && !glide) return
-    if (cut && !walk && nodes.get(mine)?.quadrant !== Math.floor(yaw / (pi / 2))) refresh(state)
-    if (state.showcase || (!walk && !cut)) {
-      for (const [id, node] of nodes) {
-        const dx = plots[id].x - f.x,
-          dz = plots[id].z - f.z
-        const obstructs = dx * Math.sin(yaw) + dz * Math.cos(yaw) > 8
-        if (node.building.visible === obstructs) renderer.shadowMap.needsUpdate = true
-        node.building.visible = node.plot.visible = !obstructs
+    if (cut && !walk && nodes.get(mine)?.quadrant !== facing(state)) refresh(state)
+    const orbit = state.showcase || (!walk && !cut)
+    const around = state.showcase || !walk
+    // How far a spot lies towards the eye from the house, and how far to the side.
+    const lie = (x, z) => [
+      (x - f.x) * Math.sin(yaw) + (z - f.z) * Math.cos(yaw),
+      Math.abs((x - f.x) * Math.cos(yaw) - (z - f.z) * Math.sin(yaw)),
+    ]
+    for (const grove of groves) {
+      const [ahead, aside] = lie(...grove.at)
+      const slack = grove.on === false ? 1 : 0
+      reveal(grove, !around || !(ahead > 10 - slack && aside < 26 + slack), around)
+    }
+    for (const [id, node] of nodes) {
+      if (inside !== null) {
+        node.on = node.hedge.on = undefined
+        node.plot.visible = node.hedge.groups[0].visible = node.building.visible = true
+        continue
       }
+      let clear = true
+      if (orbit) {
+        const [ahead, aside] = lie(plots[id].x, plots[id].z)
+        // A house once hidden comes back a little later than it left.
+        const slack = node.on === false ? 1 : 0
+        clear = !(ahead > 8 - slack && aside < 12.5 + slack)
+      }
+      reveal(node, clear, around)
+      const ours = Math.abs(plots[id].x - f.x) < 9 && Math.abs(plots[id].z - f.z) < 9
+      const back = around && ours && -Math.cos(yaw) > (node.hedge.on === false ? 0.15 : 0.3)
+      reveal(node.hedge, clear && !back, around)
     }
     lastKey = key
     dirty = false
@@ -853,7 +1079,7 @@ export function world(canvas) {
     }
     air.outdoors.value = Number(outside)
     if (walk && !state.aerial && !state.showcase) {
-      scene.fog.density = outside ? 0.021 : 0
+      scene.fog.density = 0.021
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
       if (moved > 3 || eye.inside !== inside) fade()
       eye = { x: f.x, z: f.z, inside, walked: moved < 1 ? eye.walked + moved : 0 }
@@ -874,31 +1100,38 @@ export function world(canvas) {
       eye = null
       camera = ortho
       const custom = !walk && (state.preview ?? state.houses[mine])?.plans
-      const height = state.showcase
-        ? Math.max(15.85, 16 / aspect) / zoom
-        : state.aerial
-          ? Math.max(33, 40 / aspect) / zoom
-          : custom
-            ? Math.max(cut ? 15 : 21, (cut ? 15 : 21) / aspect) / zoom
-            : Math.max(cut ? 11.7 : 15.5, (cut ? 10.9 : innerWidth < 720 ? 12.7 : 16.4) / aspect) / zoom
+      const tall = !!custom && layout(custom[1]).cells.size > 0
+      let height,
+        offset = 0
+      if (walk)
+        height = (state.showcase ? Math.max(15.85, 16 / aspect) : Math.max(33, 40 / aspect)) / zoom
+      else {
+        // The house fills what the bars at the top and the bottom leave free.
+        const over =
+          document.querySelector('.coach, .levels, .hero')?.getBoundingClientRect().bottom ?? 0
+        const under =
+          document.querySelector(innerHeight < 560 ? '#bench' : '#dock')?.getBoundingClientRect().top ||
+          innerHeight
+        const band = Math.max(110, under - over)
+        const need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4
+        height = Math.max((need * innerHeight) / band, (state.design ? 14 : 13) / aspect) / zoom
+        offset = ((innerHeight / 2 - (over + under) / 2) / innerHeight) * height
+      }
       const v = travel({
         x: f.x,
         y: state.showcase
           ? 3.52
           : cut
-            ? 0.76 + (custom ? state.level * storey + 0.65 : 0)
-            : custom
-              ? 3.84
-              : 1.95,
+            ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
+            : tall
+              ? 3.6
+              : 2.2,
         z: f.z + 0.42,
-        polar: cut ? 0.64 : pi / 2 - pitch,
+        polar: state.design ? 0.42 : cut ? 0.64 : pi / 2 - pitch,
         yaw,
         radius: state.aerial ? 135 : 39,
         height,
-        offset:
-          state.aerial || state.showcase
-            ? 0
-            : (((document.querySelector('#dock')?.offsetHeight || 185) * 0.31) / innerHeight) * height,
+        offset,
       })
       Object.assign(camera, {
         top: v.height / 2 - v.offset,
@@ -968,16 +1201,37 @@ export function world(canvas) {
     }
     dirty = true
   }
+  let hitAt = null
   function pickObject(x, y, id) {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     const hits = ray.intersectObject(nodes.get(id).building)
     for (const hit of hits) {
-      if (hit.object.material.transparent) continue
+      // Soft shadows on the ground are not things.
+      if (!hit.object.castShadow) continue
       const index = hit.object.userData.picks[hit.instanceId]
-      if (index !== undefined) return index
-      break
+      if (index === undefined) break
+      const { x, z } = plots[id]
+      hitAt = { x: hit.point.x - x, y: hit.point.y, z: hit.point.z - z }
+      return index
     }
+  }
+  // The box around everything drawn for one part of the house.
+  function extent(id, wanted) {
+    const box = new T.Box3(),
+      at = new T.Matrix4(),
+      one = new T.Box3()
+    for (const mesh of nodes.get(id)?.building.children ?? [])
+      mesh.userData.picks?.forEach((pick, i) => {
+        if (pick !== wanted) return
+        mesh.getMatrixAt(i, at)
+        mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox()
+        box.union(one.copy(mesh.geometry.boundingBox).applyMatrix4(at))
+      })
+    if (box.isEmpty()) return null
+    const c = box.getCenter(new T.Vector3()),
+      d = box.getSize(new T.Vector3())
+    return { x: c.x, y: c.y, z: c.z, w: d.x + 0.08, h: d.y + 0.08, d: d.z + 0.08 }
   }
   return {
     refresh,
@@ -985,9 +1239,14 @@ export function world(canvas) {
     resize,
     point,
     pickObject,
+    extent,
+    get hitAt() {
+      return hitAt
+    },
     project,
     origin,
     overlay,
+    spotlight,
     doors,
     unwrap,
     animate,

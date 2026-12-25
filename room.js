@@ -1,6 +1,7 @@
 import { fittings } from './collection.js'
 import { validPlans, stairFits } from './plan.js'
-import { starter, lookup, home } from './catalog.js'
+import { lookup, home } from './catalog.js'
+import { vacant } from './demo.js'
 
 // No I, O, 0 or 1, so a child can copy a code from paper. 32 letters keep the draw even.
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -24,14 +25,44 @@ function validHouse(h) {
     ['wall', 'roof', 'door', 'window'].every(
       (k) => Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 8 && color(h.tint[k]),
     ) &&
-    ['paper', 'floor', 'facade', 'upperFacade'].every(
-      (k) => h[k] == null || (Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 16 && color(h.tint[k])),
+    ['paper', 'floor', 'ceiling', 'facade', 'upperFacade'].every(
+      (k) =>
+        h[k] == null ||
+        (Number.isInteger(h[k]) &&
+          h[k] >= (k === 'upperFacade' ? -1 : 0) &&
+          h[k] < 16 &&
+          color(h.tint[k])),
     ) &&
     fittings.every(
       (key, i) =>
         h[key] == null ||
+        h[key] === -1 ||
         (Number.isInteger(h[key]) && Math.floor(h[key] / 4) === i && color(h.tint[key])),
     ) &&
+    color(h.tint.bars) &&
+    color(h.tint.shutters) &&
+    [undefined, 1, 2].includes(h.rail) &&
+    [undefined, true].includes(h.plain) &&
+    [undefined, true].includes(h.bare) &&
+    [undefined, true].includes(h.framed) &&
+    (h.rooms == null ||
+      (h.plans != null &&
+        Array.isArray(h.rooms) &&
+        h.rooms.length <= 80 &&
+        h.rooms.every(
+          (r) =>
+            r &&
+            within(r.level, 0, 1) &&
+            ['paper', 'floor', 'ceiling'].includes(r.type) &&
+            within(r.cell, 0, 400) &&
+            within(r.i, -1, 15) &&
+            color(r.c),
+        ))) &&
+    [undefined, true].includes(h.roofless) &&
+    (h.off == null ||
+      (Array.isArray(h.off) &&
+        h.off.length <= 200 &&
+        h.off.every((at) => typeof at === 'string' && /^(ledge|awning):[01]:\d{1,4}$/.test(at)))) &&
     typeof h.open === 'boolean' &&
     Array.isArray(h.parts) &&
     h.parts.length <= 200 &&
@@ -51,6 +82,9 @@ function validHouse(h) {
   )
 }
 export const praiseKinds = 6
+const clean = (text, most) =>
+  typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, most) : ''
+const within = (n, low, high) => Number.isInteger(n) && n >= low && n <= high
 export class Room {
   constructor(ctx, sql) {
     this.ctx = ctx
@@ -66,6 +100,10 @@ export class Room {
     // One sticker a visitor may leave on each finished house. The teacher visits as -1.
     sql.exec(
       'CREATE TABLE IF NOT EXISTS praise (house INTEGER, visitor INTEGER, kind INTEGER, PRIMARY KEY (house, visitor))',
+    )
+    // Reviews (0) and letters (1) left in the mailbox of a house.
+    sql.exec(
+      'CREATE TABLE IF NOT EXISTS letters (id INTEGER PRIMARY KEY AUTOINCREMENT, house INTEGER, writer INTEGER, kind INTEGER, text TEXT)',
     )
     this.misses = []
   }
@@ -155,6 +193,72 @@ export class Room {
   settings() {
     return { mode: this.get('mode') ?? 'order', locked: this.get('locked') === '1' }
   }
+  // What the whole class is doing: the number and name of the lesson, how long is left and how many
+  // letters each child may write. `ends` is set while the clock runs and `left` while it is paused.
+  lesson() {
+    const plan = { n: null, goal: '', ends: null, left: null, quota: 0 }
+    return { ...plan, ...JSON.parse(this.get('lesson') ?? '{}'), now: Date.now() }
+  }
+  conduct({ n, goal, quota, clock }) {
+    const { now, ...plan } = this.lesson()
+    if (n === null || within(n, 1, 99)) plan.n = n
+    if (goal !== undefined) plan.goal = clean(goal, 20)
+    if (within(quota, 0, 10)) plan.quota = quota
+    const left = plan.ends === null ? plan.left : Math.max(0, plan.ends - now)
+    const limit = 180 * 60000
+    if (within(clock, 1, 180)) Object.assign(plan, { ends: now + clock * 60000, left: null })
+    else if (clock === 'pause' && plan.ends !== null) Object.assign(plan, { ends: null, left })
+    else if (clock === 'go' && plan.left !== null) Object.assign(plan, { ends: now + left, left: null })
+    else if (clock === 'more' && left !== null) {
+      const longer = Math.min(limit, left + 5 * 60000)
+      if (plan.ends === null) plan.left = longer
+      else plan.ends = now + longer
+    } else if (clock === 'stop') Object.assign(plan, { ends: null, left: null })
+    this.set('lesson', JSON.stringify(plan))
+    this.broadcast({ type: 'lesson', lesson: this.lesson() })
+  }
+  // The teacher reads every letter, a child only those they wrote or were sent.
+  letters(id) {
+    const all = this.rows('SELECT * FROM letters ORDER BY id')
+    return id === undefined ? all : all.filter((l) => l.house === id || l.writer === id)
+  }
+  // How many letters each house has, so that children can find an empty mailbox.
+  posted() {
+    return this.rows('SELECT house, COUNT(*) AS n FROM letters GROUP BY house').map((r) => [
+      r.house,
+      r.n,
+    ])
+  }
+  write(socket, writer, { house, kind, text }) {
+    const words = clean(text, 200)
+    const refuse = (why) => socket.send(JSON.stringify({ type: 'unsent', why }))
+    if (!words || !within(kind, 0, 1) || house === writer) return refuse('empty')
+    if (!this.rows('SELECT id FROM plots WHERE id=?', Number(house)).length) return refuse('gone')
+    if (this.wrapped().has(house)) return refuse('gift')
+    const [{ n }] = this.rows('SELECT COUNT(*) AS n FROM letters WHERE writer=?', writer)
+    if (n >= this.lesson().quota) return refuse('quota')
+    this.sql.exec(
+      'INSERT INTO letters (house, writer, kind, text) VALUES(?,?,?,?)',
+      house,
+      writer,
+      kind,
+      words,
+    )
+    this.post([house, writer])
+  }
+  post(people) {
+    const posted = this.posted()
+    for (const client of this.ctx.getWebSockets()) {
+      const who = client.deserializeAttachment()
+      if (client.readyState !== 1 || !who || who.choosing) continue
+      const letters = who.teacher
+        ? this.letters()
+        : people.includes(who.id)
+          ? this.letters(who.id)
+          : undefined
+      client.send(JSON.stringify({ type: 'letters', posted, letters }))
+    }
+  }
   teach(socket, key) {
     const right = this.get('key')
     if (!this.guess(socket, () => right && same(key, right))) return
@@ -165,6 +269,9 @@ export class Room {
         teacher: true,
         plots: this.residents({ teacher: true }),
         praises: this.praises(),
+        lesson: this.lesson(),
+        posted: this.posted(),
+        letters: this.letters(),
         ...this.settings(),
       }),
     )
@@ -175,6 +282,13 @@ export class Room {
       if (typeof data.locked === 'boolean') this.set('locked', data.locked ? '1' : '0')
     }
     if (data.type === 'evict') this.evict(data.id, data.name)
+    if (data.type === 'lesson' && this.get('key')) this.conduct(data)
+    if (data.type === 'unpost' && this.get('key')) {
+      const [letter] = this.rows('SELECT * FROM letters WHERE id=?', Number(data.id))
+      if (!letter) return
+      this.sql.exec('DELETE FROM letters WHERE id=?', letter.id)
+      this.post([letter.house, letter.writer])
+    }
     if (data.type === 'praise' && this.get('key')) this.praise(-1, data)
     if (['settings', 'evict', 'members'].includes(data.type)) this.members(socket)
   }
@@ -197,12 +311,15 @@ export class Room {
     this.sql.exec('DELETE FROM recovery WHERE id=?', id)
     this.sql.exec('DELETE FROM wrapped WHERE id=?', id)
     this.sql.exec('DELETE FROM praise WHERE house=? OR visitor=?', id, id)
+    const friends = this.letters(id).map((l) => (l.house === id ? l.writer : l.house))
+    this.sql.exec('DELETE FROM letters WHERE house=? OR writer=?', id, id)
     for (const client of this.ctx.getWebSockets())
       if (client.deserializeAttachment()?.id === id) {
         client.serializeAttachment(null)
         client.close(4005, 'cleared')
       }
     this.broadcast({ type: 'cleared', id })
+    if (friends.length) this.post(friends)
   }
   // The plot for a new resident, or undefined when they still have to choose.
   assign(socket, taken, wanted) {
@@ -239,7 +356,7 @@ export class Room {
     if (!existing && this.settings().locked) return socket.close(4009, 'locked')
     const id = existing?.id ?? this.assign(socket, new Set(rows.map((r) => r.id)), data.plot)
     if (id === undefined) return
-    const house = existing ? JSON.parse(existing.house) : starter(id === 2 ? 0 : id % 8)
+    const house = existing ? JSON.parse(existing.house) : vacant()
     this.sql.exec(
       'INSERT OR REPLACE INTO plots VALUES(?,?,?,?)',
       id,
@@ -260,6 +377,9 @@ export class Room {
         id,
         plots: this.residents({ mine: id }),
         praises: this.praises(),
+        lesson: this.lesson(),
+        posted: this.posted(),
+        letters: this.letters(id),
         recovery: this.recoveryCode(id),
         fresh: !existing,
         // Older rooms have no teacher, so whoever settled first looks after them.
@@ -285,6 +405,7 @@ export class Room {
       )
         return this.manage(socket, data)
       if (data.type === 'praise') return this.praise(id, data)
+      if (data.type === 'letter') return this.write(socket, id, data)
       if (data.type === 'save') {
         if (!validHouse(data.house))
           return socket.send(JSON.stringify({ type: 'rejected', seq: data.seq }))

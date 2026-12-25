@@ -40,10 +40,15 @@ vec3 heavens(vec3 d){float h=max(0.,d.y);
 `
 // Rewrites the shader of a built-in material. `vertex` may move `drift` (world space) and `colour`
 // changes diffuseColor; both can read vWorld and the values in `air`.
-export function patch(material, { head = '', vertex = '', colour = '', glow = '', uniforms = {} }) {
+export function patch(material, options) {
+  const { head = '', vertex = '', uniforms = {}, veil } = options
+  let { colour = '', glow = '' } = options
+  recipes.set(material, options)
+  if (veil) colour += sieve
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, air, uniforms)
+    Object.assign(shader.uniforms, air, uniforms, veil && { veil })
     const shared =
+      (veil ? 'uniform vec2 veil;' : '') +
       'varying vec3 vWorld;varying vec3 vLocal;uniform float time,wind,night,outdoors;uniform vec3 sunDir,sunColor,zenith,horizon;\n' +
       noise +
       head
@@ -67,6 +72,48 @@ export function patch(material, { head = '', vertex = '', colour = '', glow = ''
   }
   material.customProgramCacheKey = () => head + vertex + colour + glow
   return material
+}
+// Things fade by losing more and more of their dots. Kept off the everyday materials, because a
+// shader that can drop dots is slower to draw. A dot shows while veil.x <= n < veil.y, so one thing
+// can fade in through exactly the holes left by another.
+const recipes = new WeakMap()
+const sieve = `{float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  if(n<veil.x||n>=veil.y)discard;}`
+export function createVeil() {
+  const veil = { value: new T.Vector2(0, 1) }
+  const twins = new Map()
+  const shadow = new T.MeshDepthMaterial()
+  shadow.onBeforeCompile = (shader) => {
+    shader.uniforms.veil = veil
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec2 veil;')
+      .replace(/void main\(\)\s*{/, 'void main(){' + sieve)
+  }
+  shadow.customProgramCacheKey = () => 'veiled shadow'
+  const twin = (material) => {
+    if (!twins.has(material))
+      twins.set(material, patch(material.clone(), { ...recipes.get(material), veil }))
+    return twins.get(material)
+  }
+  return {
+    set: (from, to) => veil.value.set(from, to),
+    put(group) {
+      group.traverse((o) => {
+        if (!o.isMesh || o.userData.plain) return
+        o.userData.plain = o.material
+        o.material = twin(o.material)
+        o.customDepthMaterial = shadow
+      })
+    },
+    lift(group) {
+      group.traverse((o) => {
+        if (!o.userData.plain) return
+        o.material = o.userData.plain
+        delete o.userData.plain
+        delete o.customDepthMaterial
+      })
+    },
+  }
 }
 const clouds = `diffuseColor.rgb*=1.-outdoors*.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`
 // Solid things: a little brushwork, and shade gathering where walls meet the ground.
@@ -148,19 +195,16 @@ function firTier() {
   return g
 }
 export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), fir: firTier() }
-// Panes are clear and bright by day and glow softly after dark. From inside they show the sky.
-export const glazing = patch(new T.MeshStandardMaterial({ roughness: 1 }), {
+// Panes mirror the sky by day and glow softly after dark. From inside they are see-through.
+export const glazing = patch(new T.MeshStandardMaterial({ roughness: 1, transparent: true }), {
   head: heavens,
   colour: `{float slant=vWorld.x+vWorld.z+vWorld.y*.55;
     float up=smoothstep(.2,2.6,vWorld.y);
     vec3 sky=mix(mix(horizon,vec3(.62,.86,.93),.6),mix(zenith,vec3(.4,.72,.88),.55),up);
     float band=smoothstep(.0,.03,sin(slant*2.1)-.62)*.2+smoothstep(.0,.03,sin(slant*2.1+.75)-.955)*.24;
-    diffuseColor.rgb=mix(sky*.86,vec3(1.),band)*outdoors*(1.-.9*night);}`,
-  glow: `if(outdoors<.5){vec3 d=normalize(vWorld-cameraPosition);
-    vec3 view=heavens(normalize(vec3(d.x,max(d.y,.0),d.z)));
-    vec3 field=mix(horizon,vec3(.42,.66,.27),.75)*(1.-.78*night);
-    view=mix(view,mix(view,field,.85),smoothstep(.004,-.03,d.y));
-    totalEmissiveRadiance+=view*.9;}
+    diffuseColor.rgb=mix(sky*.86,vec3(1.),band)*outdoors*(1.-.9*night);
+    diffuseColor.a=mix(.05+.4*band,1.,outdoors);}`,
+  glow: `if(outdoors<.5)totalEmissiveRadiance+=mix(vec3(.9,.97,1.),vec3(.3,.36,.5),night);
     else{float edge=1.-dot(vLocal.xy,vLocal.xy)*1.5;
     vec3 room=mix(vec3(.72,.33,.12),vec3(1.,.7,.36),edge);
     totalEmissiveRadiance+=night*room*(.42+.2*edge)+(1.-night)*.1*vec3(.7,.9,1.);}`,

@@ -50,16 +50,6 @@ export const items = Object.entries(names).flatMap(([type, list]) => {
 })
 items.push(...additions)
 export const lookup = Object.fromEntries(items.map((item, index) => [item.id, { ...item, index }]))
-export const featured = [
-  'roof0',
-  'window0',
-  'door0',
-  'garden3',
-  'furniture0',
-  'decor0',
-  'garden24',
-  'garden16',
-]
 export const part = (id, x, z, r = 0, c = null) => ({ id, x, z, r, c })
 export function starter(style = 0) {
   return {
@@ -78,11 +68,10 @@ export function starter(style = 0) {
       part('decor0', -0.15, -1.6),
       part('decor8', 2, 1.45),
       part('decor41', 2, -0.62),
-      part('garden72', 1.42, 4.12),
-      part('garden16', -2, 2.67),
-      part('garden16', 2, 2.67),
+      part('garden16', -2, 2.92),
+      part('garden16', 2, 2.92),
       part('garden3', -4.76, 0.6),
-      part('garden8', -3.9, 1.5),
+      part('garden8', -4.1, 1.5),
       part('garden5', 4.7, -1.8),
       part('garden17', 3.5, 3.35),
       part('garden0', 4.94, 0.75),

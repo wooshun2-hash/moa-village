@@ -1,32 +1,97 @@
 import { entrance, windowTrim } from './exterior.js'
 import { Vector3 } from 'three'
-import { farWalls, onFloor, stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
+import {
+  finishAt,
+  roomsOf,
+  farWalls,
+  onFloor,
+  stairPoint,
+  stairOpening,
+  storey,
+  layout,
+  rectangles,
+} from './plan.js'
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
+import { drawWalls, stretches, windowHole } from './walls.js'
 
-// Both faces share recessed glass between the wall segments.
-export function sash(m, h, width, height) {
+export const frames = [
+  '#8b4928',
+  '#333f45',
+  '#fdfcf8',
+  '#6b3a26',
+  '#a9713f',
+  '#5f4030',
+  '#6f8f86',
+  '#8b5a34',
+]
+
+// A window as it is built: a casing against the wall on both sides, a sill, the frame, and glass
+// set back between them. Windows side by side (`joined`, left and right) make one wide window.
+export function sash(m, h, width, height, round = false, joined = [false, false], low = false) {
   const i = h.window
-  const color =
-    h.tint.window ||
-    ['#fcf1d6', '#384749', '#f6ead4', '#8e5035', '#8b4928', '#6d4738', '#fff7de', '#bb7046'][i]
-  const bar = i === 1 ? 0.055 : 0.075
-  const glassH = height - 2 * bar,
-    glassW = width - 2 * bar
-  for (const d of [-1, 1]) {
-    m.box(color, (d * (width - bar)) / 2, 0, 0, bar, height, 0.155)
-    m.box(color, 0, (d * (height - bar)) / 2, 0, width, bar, 0.155)
+  const color = h.tint.window || frames[i],
+    bars = h.tint.bars || ([0, 5].includes(i) ? white : color)
+  if (round) {
+    m.shape('pane', '#ffffff', 0, 0, 0, 0.92, 0.92, 0.026)
+    m.shape('ring', color, 0, 0, 0, 1.06, 1.06, 2.6)
+    if (h.bare) return
+    m.box(bars, 0, 0, 0, 0.05, 0.86, 0.07)
+    m.box(bars, 0, 0, 0, 0.86, 0.05, 0.07)
+    return
   }
-  m.shape('glass', '#ffffff', 0, 0, 0, glassW, glassH, 0.026)
-  const n = i === 3 ? 4 : i === 4 ? 5 : i === 2 ? 3 : 2
-  for (let j = 1; j < n; j++)
-    m.box(color, width * (j / n - 0.5), 0, 0, i === 1 ? 0.032 : 0.044, glassH, 0.075)
-  if (i !== 1 && i !== 2) {
-    const rows = i === 3 ? 4 : 2
-    for (let j = 1; j < rows; j++) m.box(color, 0, height * (j / rows - 0.5), 0, glassW, 0.05, 0.076)
+  const slim = i === 1
+  const bar = slim ? 0.05 : 0.065,
+    trim = slim ? 0.05 : 0.085
+  const ends = joined.map((on) => (on ? 0 : bar)),
+    glassW = width - ends[0] - ends[1],
+    glassH = height - 2 * bar,
+    middle = (ends[0] - ends[1]) / 2
+  // A piece as wide as the window, reaching past its free ends.
+  const across = (c, y, z, past, tall, deep) => {
+    const [a, b] = joined.map((on) => (on ? 0 : past))
+    m.box(c, (b - a) / 2, y, z, width + a + b, tall, deep)
   }
-  if (i === 1) m.box(color, 0, height * 0.28, 0, glassW, 0.038, 0.08)
-  if (i === 7) m.shape('ring', color, 0, 0, 0, width * 0.78, width * 0.78, 0.24)
+  for (const [n, side] of [-1, 1].entries()) {
+    across(color, (side * (height - bar)) / 2, 0, 0, bar, 0.2)
+    if (joined[n]) continue
+    m.box(color, (side * (width - bar)) / 2, 0, 0, bar, height, 0.2)
+  }
+  if (!low)
+    for (const face of [-1, 1]) {
+      const z = face * 0.108
+      for (const [n, side] of [-1, 1].entries())
+        if (!joined[n]) m.box(color, side * (width / 2 + trim / 2 - 0.012), 0, z, trim, height, 0.045)
+      across(color, height / 2 + trim / 2 - 0.012, z, trim - 0.012, trim, 0.05)
+      if (slim) across(color, -height / 2 - trim / 2 + 0.012, z, trim - 0.012, trim, 0.05)
+      // The sill stands out enough to throw a shadow.
+      else across(color, -height / 2 - 0.02, face * 0.15, trim + 0.03, 0.06, 0.16)
+    }
+  m.shape('glass', '#ffffff', middle, 0, 0, glassW, glassH, 0.022)
+  if (h.bare) return
+  // Where two windows meet, each has half of the post.
+  for (const [n, side] of [-1, 1].entries())
+    if (joined[n]) m.box(bars, side * (width / 2 - 0.0125), 0, 0, 0.025, glassH, 0.09)
+  if (i === 2) {
+    // Two leaves that slide past each other
+    for (const [n, side] of [-1, 1].entries()) {
+      const w = glassW / 2 + 0.025,
+        x = middle + (side * (glassW - w)) / 2,
+        z = side * 0.026
+      for (const d of [-1, 1]) {
+        m.box(bars, x + (d * (w - 0.045)) / 2, 0, z, 0.045, glassH, 0.05)
+        m.box(bars, x, (d * (glassH - 0.045)) / 2, z, w, 0.045, 0.05)
+      }
+      if (n) m.box('#9aa3a6', x - w / 2 + 0.022, 0, z + 0.03, 0.016, 0.16, 0.016)
+    }
+    return
+  }
+  const n = i === 3 ? 4 : i === 4 ? 5 : 2
+  const wide = slim ? 0.03 : 0.038
+  for (let j = 1; j < n; j++) m.box(bars, middle + glassW * (j / n - 0.5), 0, 0, wide, glassH, 0.07)
+  if (slim) return m.box(bars, middle, height * 0.28, 0, glassW, wide, 0.072)
+  const rows = i === 3 ? 4 : 2
+  for (let j = 1; j < rows; j++) m.box(bars, middle, height * (j / rows - 0.5), 0, glassW, wide, 0.072)
 }
 export function insetDoor(m, h, width, doorPart) {
   const prev = m.frame
@@ -49,22 +114,45 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
   for (const [i, p] of h.plans.entries()) {
     if (cut && !inside && i > level) continue
     const { cells, segments } = layout(p)
-    const floors = rectangles(i && cut ? stairOpening(cells, stairs) : cells)
+    const top = i === 1 || !upper.size
+    // Without a roof the rooms lie open to the sky.
+    const open = !!h.roofless && top
+    const floors = rectangles(i && (cut || h.roofless) ? stairOpening(cells, stairs) : cells)
     const far = cut && !inside && level === i && farWalls(p, quadrant)
     m.at(0, i * storey, 0, 0, () => {
+      const laid = finishAt(h, i, 'floor')
       for (const { x, z, w, d } of floors) {
         if (!i) m.shadow(x, 0, z, w + 1.6, d + 1.4)
-        m.box(trim, x, 0.035, z, w + 0.09, 0.07, d + 0.09)
-        if (h.floor != null) m.finish('floor', h.floor, h.tint.floor, x, 0.092, z, w, 0.06, d)
-        else
-          for (let j = 0; j < d * 4; j++)
-            m.box(j % 2 ? '#e6ae75' : '#efbd87', x, 0.09, z - d / 2 + 0.125 + j * 0.25, w, 0.06, 0.245)
+        m.box(h.framed ? trim : color, x, 0.035, z, w + 0.09, 0.07, d + 0.09)
       }
-      if (inside)
-        for (const { x, z, w, d } of rectangles(i ? cells : stairOpening(cells, stairs)))
-          m.box(white, x, 2.91, z, w, 0.06, d)
-      if (i === 0 && cut && stairs) {
+      for (const room of h.rooms ? roomsOf(p) : [cells]) {
+        const [cell] = room
+        const { i: kind, c } = laid(cell)
+        const covered = i && (cut || h.roofless) ? stairOpening(room, stairs) : room
+        // The plain floor is the oak one in a lighter shade.
+        for (const { x, z, w, d } of rectangles(covered))
+          m.ground('floor', kind >= 0 ? kind : 0, kind >= 0 ? c : '#f2c691', x, 0.122, z, w, d)
+      }
+      // A ceiling shows from inside, and from above where there is no roof over it.
+      if (inside || (open && !cut)) {
+        const over = finishAt(h, i, 'ceiling')
+        for (const room of h.rooms ? roomsOf(p) : [cells]) {
+          const [cell] = room
+          const { i: kind, c } = over(cell)
+          if (!(kind >= 0) && (open || !inside)) continue
+          for (const { x, z, w, d } of rectangles(i ? room : stairOpening(room, stairs))) {
+            if (kind >= 0) m.ground('ceiling', kind, c, x, 2.88, z, w, d, true)
+            else m.ground('ceiling', 10, '#fffdf6', x, 2.88, z, w, d, true)
+            // Rafters are more than a picture.
+            if (kind === 3 || kind === 4)
+              for (let u = x - w / 2 + 0.35; u < x + w / 2; u += 0.7)
+                m.box(kind === 3 ? '#8a5a36' : '#e9dfcd', u, inside ? 2.81 : 2.94, z, 0.13, 0.15, d)
+          }
+        }
+      }
+      if (i === 0 && (cut || h.roofless) && stairs) {
         const { x, z } = stairPoint(stairs, 0)
+        m.pick = 'stair'
         m.at(x, 0.12, z, Math.atan2(-stairs.dx, -stairs.dz), () => {
           const rise = storey / 12,
             run = 2.5 / 12
@@ -72,7 +160,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             const y = (n + 1) * rise,
               z = -(n + 0.5) * run
             m.box('#ab683d', 0, y / 2, z, 0.96, y, run)
-            m.round(n % 2 ? '#efb576' : '#f1c18b', 0, y - 0.022, z, 1, 0.051, run + 0.024)
+            m.round(n % 2 ? '#c98a4c' : '#fbe3b8', 0, y - 0.022, z, 1, 0.051, run + 0.024)
             if (n % 3 === 0 || n === 11)
               for (const side of [-1, 1]) m.box(trim, side * 0.47, y + 0.34, z, 0.05, 0.74, 0.05)
           }
@@ -90,58 +178,50 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             )
         })
       }
-      for (const { id, x, z, v, normal, type, len } of segments) {
+      drawWalls(
+        m,
+        stretches(segments, ({ id }) => far && !far.has(id)),
+        {
+          h,
+          paper: finishAt(h, i, 'paper'),
+          floor: i,
+          color,
+          trim,
+          papered: cut || open,
+          cut,
+          capped: open || (cut && i === level),
+        },
+      )
+      const beside = (one, step) =>
+        segments.some(
+          (o) =>
+            o.type === 'window' &&
+            o.v === one.v &&
+            o.normal === one.normal &&
+            Math.abs(o.x - one.x - (one.v ? 0 : step)) < 0.01 &&
+            Math.abs(o.z - one.z - (one.v ? step : 0)) < 0.01 &&
+            !!(far && !far.has(o.id)) === !!(far && !far.has(one.id)),
+        )
+      for (const segment of segments) {
+        const { id, x, z, v, normal, type, len } = segment
+        if (type === 'wall') continue
         const low = far && !far.has(id)
         const angle = v ? (normal < 0 ? -pi / 2 : pi / 2) : normal < 0 ? pi : 0
         m.at(x, 0.12, z, angle, () => {
           const height = low ? 0.64 : 2.82
-          function panel(y, size) {
-            if (size <= 0) return
-            m.box(color, 0, y, 0, len + 0.018, size, 0.145)
-            for (const side of [-1, 1]) {
-              const outer = side === 1 && normal !== 0
-              const key = outer ? (i === 1 && h.upperFacade != null ? 'upperFacade' : 'facade') : 'paper'
-              if (h[key] != null && (outer || cut))
-                m.finish(
-                  outer ? 'facade' : 'paper',
-                  h[key],
-                  h.tint[key],
-                  0,
-                  y,
-                  side * 0.081,
-                  len,
-                  size,
-                  0.02,
-                )
-            }
-          }
-          if (type === 'window' && !low) {
-            const size = h.window === 1 ? 2.22 : 1.46,
-              y = h.window === 1 ? 1.4 : 1.48
-            if (normal && !inside) windowTrim(m, h, len, y, size)
-            const sill = y - size / 2,
-              top = y + size / 2
-            panel(sill / 2, sill)
-            panel((height + top) / 2, height - top)
-            m.at(0, y, 0, 0, () => sash(m, h, len, size))
-            m.box(trim, 0, 0.09, 0, len, 0.18, 0.186)
-            m.box(trim, 0, height - 0.04, 0, len, 0.086, 0.192)
-          } else if (type !== 'door') {
-            panel(height / 2, height)
-            m.box(trim, 0, 0.09, 0, len + 0.035, 0.18, 0.186)
-            m.box(low ? '#be9362' : trim, 0, height - 0.04, 0, len + 0.04, 0.086, 0.192)
-            if (type === 'wall') {
-              for (const a of [-1, 1])
-                m.box(normal ? trim : wood, (a * len) / 2, height / 2, 0, 0.115, height, 0.19)
-              if (!cut && h.wall === 1 && len >= 1.5)
-                for (let n = 0; n < 4; n++)
-                  m.box('#b67d51', -len / 2 + 0.18 + n * 0.12, 1.39, 0.12, 0.068, 2.72, 0.09)
-            } else {
-              m.at(0, height + 0.24, 0, 0, () => sash(m, h, len, 0.5))
-            }
+          m.pick = (type === 'window' ? 'windows:' : 'doors:') + i + ':' + id
+          if (type === 'window') {
+            const { y, height: size, round } = windowHole(h.window)
+            // Which way along the wall is this window's own right hand
+            const right = v === normal < 0 ? len : -len
+            const joined = round ? [false, false] : [beside(segment, -right), beside(segment, right)]
+            if (low) return m.at(0, height + 0.24, 0, 0, () => sash(m, h, len, 0.5, false, joined, true))
+            if (normal && !inside) windowTrim(m, h, len, y - 0.12, size, i + ':' + id, joined)
+            m.at(0, y - 0.12, 0, 0, () => sash(m, h, len, size, round, joined))
           } else {
-            if (!low) panel(2.53, 0.58)
-            for (const side of [-1, 1]) m.box(trim, side * 0.475, height * 0.5, 0, 0.089, height, 0.225)
+            // The frame goes no higher than the door itself.
+            const jamb = low ? height : 2.24
+            for (const side of [-1, 1]) m.box(trim, side * 0.475, jamb / 2, 0, 0.089, jamb, 0.225)
             if (!low) m.box(trim, 0, 2.23, 0, 1.07, 0.14, 0.24)
             if (!low && !inside && normal) {
               insetDoor(m, h, 0.92, doorPart)
@@ -172,19 +252,26 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
           }
         })
       }
-      if (!cut || (cut && !inside && i < level)) {
-        const top = i === 1 || !upper.size
+      m.pick = undefined
+      if (!open && (!cut || (!inside && i < level))) {
+        // The slab over the ground floor is no roof of its own.
+        const slab = top ? 'roof' : undefined
+        m.pick = slab
         for (const { x, z, w, d } of rectangles(i ? cells : stairOpening(cells, stairs))) {
-          m.box('#484637', x, 2.899, z, w + 0.15, 0.102, d + 0.15)
-          m.box(cap, x, 2.965, z, w + 0.16, 0.09, d + 0.16)
-          if (top && h.roof === 1 && w >= 4 && d >= 3.4) {
+          if (top || h.framed) {
+            m.box('#484637', x, 2.899, z, w + 0.15, 0.102, d + 0.15)
+            m.box(cap, x, 2.965, z, w + 0.16, 0.09, d + 0.16)
+          } else m.box(cap, x, 2.94, z, w + 0.1, 0.13, d + 0.1)
+          if (top && h.roof === 1 && !h.plain && w >= 4 && d >= 3.4) {
+            m.pick = 'deck'
             m.at(x, 2.68, z, 0, () => scaled(w / 7, 1, d / 5.55, () => roof(m, h.roof, h.tint.roof)))
+            m.pick = 'roof'
           }
         }
         if (top && h.roof !== 1) m.at(0, 3, 0, 0, () => roofOver(m, h.roof, h.tint.roof, cells))
         for (const { x, z, v, normal, len } of segments) {
           if (!normal) continue
-          if (!top) {
+          if (!top && h.rail !== 2) {
             for (let j = 0; j < len * 2; j++) {
               const d = j * 0.5 - len / 2 + 0.25
               const u = x + (v ? 0 : d),
@@ -195,13 +282,15 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               )
                 continue
               m.at(u, 3.2, b, v ? pi / 2 : 0, () => {
+                m.pick = 'rail'
                 m.box(trim, 0, 0.617, 0, 0.505, 0.054, 0.063)
                 m.box(trim, 0, 0.081, 0, 0.505, 0.035, 0.043)
                 m.box(trim, -0.23, 0.315, 0, 0.042, 0.641, 0.042)
                 if (j === len * 2 - 1) m.box(trim, 0.23, 0.315, 0, 0.042, 0.641, 0.042)
                 if (h.wall === 1) {
                   m.box('#96c6c5', 0, 0.19, 0, 0.454, 0.189, 0.029)
-                  if (j % 4 < 2 && len >= 2) {
+                  if (j % 4 < 2 && len >= 2 && !h.rail) {
+                    m.pick = 'planter'
                     m.box('#465354', 0, 0.067, normal * (v ? 0.29 : -0.29), 0.51, 0.39, 0.38)
                     for (let n = 0; n < 2; n++)
                       m.ball(
@@ -218,11 +307,14 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
               })
             }
           }
-          m.at(x, 3.04, z, v ? pi / 2 : 0, () => {
-            m.box(cap, 0, 0, 0, len + 0.24, 0.21, 0.24)
-            if (!top || h.roof === 1) m.box(white, 0, 0.145, 0, len + 0.25, 0.09, 0.255)
-          })
+          m.pick = slab
+          if (top || h.framed)
+            m.at(x, 3.04, z, v ? pi / 2 : 0, () => {
+              m.box(cap, 0, 0, 0, len + 0.24, 0.21, 0.24)
+              if (!top || h.roof === 1) m.box(white, 0, 0.145, 0, len + 0.25, 0.09, 0.255)
+            })
         }
+        m.pick = undefined
       }
     })
   }

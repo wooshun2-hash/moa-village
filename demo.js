@@ -1,5 +1,17 @@
 import { part, starter, home } from './catalog.js'
 import { extra } from './collection.js'
+import { blank } from './plan.js'
+
+// A plot with nothing on it yet. Roof, railings and trims come only when they are chosen.
+export const vacant = () => ({
+  ...starter(0),
+  parts: [],
+  plans: [blank(), blank()],
+  roofless: true,
+  rail: 2,
+  window: 2,
+  bare: true,
+})
 
 export function modern() {
   const house = starter(1)
