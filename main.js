@@ -892,7 +892,7 @@ function dock() {
     })
     .join('')
   const title = variant
-    ? selection.item.name + ' 디자인'
+    ? selection.item.name + ' 다른 모양'
     : query
       ? '“' + safe(query) + '” 검색 결과'
       : ''
@@ -949,7 +949,7 @@ function actions() {
     return (
       '<div class="actionBar float">' +
       {
-        erase: '지울 물건이나 칸막이를 눌러요',
+        erase: '지울 물건을 눌러요',
         move: '옮길 물건을 눌러요',
       }[tool] +
       button('cancel', X, '', '닫기') +
@@ -992,7 +992,7 @@ function actions() {
           .join('')
       : '') +
     (item.room >= 0 && !item.shelf
-      ? button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')
+      ? button('variants', Blocks, '다른 모양', '디자인 8종 보기', variant ? 'on' : '')
       : '') +
     (lining.includes(item.type) && manyRooms()
       ? button('span:all', null, '집 전체', '집 전체에 깔기', selection.room == null ? 'on' : '') +
@@ -1175,7 +1175,7 @@ function markup() {
           !canVisit(near),
         ) +
         (s.inside === null
-          ? button('showcase', Camera, '외관')
+          ? button('showcase', Camera, '멀리서 보기')
           : teacher
             ? ''
             : button('visit', House, '내 집')) +
@@ -2117,7 +2117,7 @@ function action(id, arg) {
       break
     case 'search':
       modal(
-        '아이템 검색',
+        '물건 찾기',
         '<form id="searchForm"><input name="term" placeholder="예) 소파, 기와, 벚나무" value="' +
           safe(query) +
           '" required maxlength="24"><button class="primary wide">찾기</button></form>',
@@ -2408,7 +2408,30 @@ function grab(e) {
   const at = game.pickObject(e.clientX, e.clientY, s.mine) === index && localPoint(e)
   return at ? { x: at.x - selection.x, z: at.z - selection.z } : null
 }
+// Two fingers bring the view closer or further away.
+const fingers = new Map()
+let pinch = null
+const spread = () => {
+  const [a, b] = [...fingers.values()]
+  return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y))
+}
+function lift(e) {
+  fingers.delete(e.pointerId)
+  if (fingers.size < 2) pinch = null
+}
 canvas.onpointerdown = (e) => {
+  if (e.pointerType === 'touch') {
+    if (e.isPrimary) fingers.clear()
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    if (fingers.size === 2 && !front) {
+      // The first finger was not drawing or turning after all.
+      if (drag?.building) builder.cancel()
+      drag = null
+      pinch = { from: spread(), zoom: (s.gaze ?? s).zoom }
+      canvas.setPointerCapture(e.pointerId)
+      return
+    }
+  }
   if (!e.isPrimary || e.button !== 0) return
   canvas.setPointerCapture(e.pointerId)
   drag = {
@@ -2424,6 +2447,15 @@ canvas.onpointerdown = (e) => {
   walkingTo = null
 }
 canvas.onpointermove = (e) => {
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (pinch) {
+    s.fullMap = false
+    const least = s.aerial ? mapZoom() : 0.68
+    ;(s.gaze ?? s).zoom = Math.min(2.3, Math.max(least, (pinch.zoom * spread()) / pinch.from))
+    if (s.aerial) update()
+    else game.draw(seen())
+    return
+  }
   if (!e.isPrimary) return
   if (!drag) {
     if (s.design && e.pointerType !== 'touch') builder.hover(e)
@@ -2467,13 +2499,15 @@ canvas.onpointermove = (e) => {
   }
 }
 canvas.onpointerup = (e) => {
+  lift(e)
   if (!drag || !e.isPrimary) return
   if (drag.building) builder.finish(e, drag.moved)
   else if (!drag.moved) tap(e)
   else if (s.aerial) update()
   drag = null
 }
-canvas.onpointercancel = () => {
+canvas.onpointercancel = (e) => {
+  lift(e)
   if (drag?.building) builder.cancel()
   drag = null
 }

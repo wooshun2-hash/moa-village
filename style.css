@@ -473,7 +473,11 @@ dialog .soft {
 }
 .map small {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
+}
+.map button.on {
+  background: var(--green);
+  color: #fff;
 }
 .walkbar {
   bottom: 24px;
@@ -2905,5 +2909,35 @@ dialog[open] {
     max-width: none;
     margin-inline: auto;
     transform: none;
+  }
+}
+
+/* Everything pressed is wide enough for a finger. */
+#bench .swatch {
+  width: 32px;
+  height: 32px;
+}
+.levels button {
+  min-height: 38px;
+  min-width: 42px;
+}
+.stack button {
+  min-width: 42px;
+  min-height: 40px;
+}
+.segments button {
+  min-height: 38px;
+}
+@media (max-height: 560px) {
+  #bench .swatch {
+    width: 28px;
+    height: 32px;
+    border-radius: 12px;
+  }
+  .stack button {
+    min-height: 36px;
+  }
+  .levels button {
+    min-height: 34px;
   }
 }
