@@ -30,6 +30,7 @@ import {
   roomsOf,
   farWalls,
   frontDoor,
+  hasEntrance,
   widthOf,
   wallPiece,
   coverWall,
@@ -53,6 +54,8 @@ import {
   Minus,
   RotateCw,
   RotateCcw,
+  ChevronUp,
+  ChevronDown,
   Scan,
   House,
   Armchair,
@@ -172,6 +175,8 @@ const s = {
   inside: null,
   yaw: 0.475,
   pitch: 0.56,
+  // How much lower than usual the opened house is looked at.
+  tilt: 0,
   zoom: 1,
   preview: null,
   houses: saves(),
@@ -262,7 +267,18 @@ const noises = createSound(() => sound)
 game.setMood(mood)
 game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
-const builder = createBuilder({ game, s, own, change, render, toast, lookFor, outside: () => hanging() })
+const builder = createBuilder({
+  game,
+  s,
+  own,
+  change,
+  render,
+  toast,
+  lookFor,
+  stamp,
+  missDoor,
+  outside: () => hanging(),
+})
 const klass = createLesson({ button, modal, safe, nameOf: (id) => names[id] ?? '친구' })
 const tag = document.createElement('div')
 tag.id = 'tag'
@@ -495,6 +511,11 @@ function titleFor(i) {
   if (names[i]) return names[i] + '의 집'
   return !s.houses[i] ? '빈 터' : styles[s.houses[i].wall] + ' 집'
 }
+// What the plate in front of a plot says.
+s.sign = (i) => {
+  const name = i === s.mine && !teacher ? nickname || names[i] : names[i]
+  return name ? name + '의 집' : titleFor(i)
+}
 function mapZoom() {
   const aspect = innerWidth / innerHeight
   return Math.max(33, 40 / aspect) / (lying() ? Math.max(94, 124 / aspect) : Math.max(124, 108 / aspect))
@@ -702,8 +723,18 @@ function catalogue() {
     return names.add(a.name)
   })
 }
+// Looks at the house from higher up or from lower down.
+function lean(from, by) {
+  if (s.gaze) s.gaze.pitch = Math.min(1.32, Math.max(-1.24, from + by))
+  else if (s.cut || s.design) {
+    const usual = s.design ? 0.42 : 0.64
+    s.tilt = Math.min(1.24 - usual, Math.max(0.06 - usual, from - by))
+  } else s.pitch = Math.min(1.32, Math.max(0.2, from + by))
+}
+const leaning = () => (s.gaze ? s.gaze.pitch : s.cut || s.design ? s.tilt : s.pitch)
 function enterDesign() {
   if (s.design) return
+  s.tilt = 0
   s.gaze = null
   s.design = true
   // Seen almost from above and square on, like drawing on paper.
@@ -716,6 +747,7 @@ function leaveDesign() {
   if (!s.design) return
   s.design = s.grid = false
   s.yaw = 0.475
+  s.tilt = 0
   builder.clear()
   builder.use('pick')
   builder.paint()
@@ -741,6 +773,13 @@ function lookFor(kind) {
   const look = brush[kind]
   return look && !sameLook(look, commonLook(kind)) ? look : undefined
 }
+// A shape just taken from its card goes on the next thing pressed, also on one that hangs already.
+let taken = null
+function stamp(kind) {
+  const fresh = taken === kind
+  taken = null
+  return fresh
+}
 const pickedHole = () => {
   const kind = holes()
   return kind && builder.picked?.kind === kind ? builder.picked : null
@@ -760,6 +799,7 @@ function setLook(patch) {
   if (pickedHole()) builder.restyle(lookFor(kind))
   // Without one in hand, a colour or the bars change on all of them. A shape is for the next one.
   else if (!('i' in patch)) return changeAll(patch)
+  else taken = kind
   render()
 }
 function changeAll(patch) {
@@ -926,18 +966,29 @@ function dropFixture(all) {
   if (kind === 'stair') delete h.plans[0].stair
   else {
     const floor = h.plans[level || 0]
-    // A house from before walls could be drawn is found by where it was tapped.
-    const far = (hole) => {
-      const c = coords(hole)
-      return Math.hypot((c.x + (c.v ? 0 : 1)) / 2 - 5 - at.x, (c.z + (c.v ? 1 : 0)) / 2 - 4 - at.z)
-    }
-    id ??= [...floor[kind]].sort((a, b) => far(a) - far(b))[0]
-    const all = mates(floor, id)
-    if (kind === 'doors' && !level && floor.doors.length === all.length)
-      return toast('문은 하나는 있어야 집에 들어갈 수 있어요')
-    h.plans[level || 0] = all.reduce((p, at) => opening(p, at, null), floor)
+    id ??= holeNear(floor, kind, at)
+    h.plans[level || 0] = mates(floor, id).reduce((p, at) => opening(p, at, null), floor)
   }
   change(h)
+  if (kind === 'doors') missDoor()
+}
+// A house from before walls could be drawn has its windows and doors found by where it was tapped.
+function holeNear(floor, kind, at) {
+  const far = (hole) => {
+    const c = coords(hole)
+    return Math.hypot((c.x + (c.v ? 0 : 1)) / 2 - 5 - at.x, (c.z + (c.v ? 1 : 0)) / 2 - 4 - at.z)
+  }
+  return [...floor[kind]].sort((a, b) => far(a) - far(b))[0]
+}
+const doorless = (h) => !!h.plans && !isLot(h) && !hasEntrance(h.plans[0])
+// While building a house may do without a door. It cannot be shown to the others like that.
+function missDoor() {
+  if (doorless(own()))
+    toast(
+      s.gifts[s.mine]
+        ? '바깥문이 없어요. 공개하기 전에 하나 달아 주세요'
+        : '바깥문이 없어요. 친구들이 들어올 문을 달아 주세요',
+    )
 }
 function fixtureBar() {
   const { kind, id } = fixture
@@ -1258,6 +1309,7 @@ function actions() {
 }
 // What a house still lacks, one thing at a time.
 const tasks = [
+  ['바깥문 달기', '문', (h) => hasEntrance(h.plans[0])],
   ['지붕 고르기', '지붕', (h) => !h.roofless],
   [
     '창문 더 달기',
@@ -1357,6 +1409,12 @@ function markup() {
     '<div class="tools right">' +
     stack(button('in', Plus, '', '확대'), button('out', Minus, '', '축소')) +
     stack(button('ccw', RotateCcw, '', '왼쪽으로 회전'), button('cw', RotateCw, '', '오른쪽으로 회전')) +
+    (s.walk || s.gaze
+      ? ''
+      : '<div class="float stack lean">' +
+        (button('higher', ChevronUp, '', '더 위에서 보기') +
+          button('lower', ChevronDown, '', '더 낮게 보기')) +
+        '</div>') +
     (s.walk ? button('center', Scan, '', '시점 초기화', 'float circle') : '') +
     '</div>'
   const floorHouse = s.walk ? s.houses[s.inside] : own()
@@ -1365,9 +1423,7 @@ function markup() {
   const has = (i) => layout(plans[i]).cells.size > 0
   const label =
     lot || !plans || (s.walk && !floorHouse?.plans?.[1].edges.length)
-      ? lot && s.design
-        ? ''
-        : '<div class="hero">' + svg(MapPin) + safe(titleFor(s.walk ? near : s.mine)) + '</div>'
+      ? ''
       : '<div class="levels float">' +
         (s.walk ? '' : button('outside', House, '집 밖', '집 밖 보기', !s.cut && !s.gaze ? 'on' : '')) +
         [0, 1]
@@ -2193,6 +2249,14 @@ function action(id, arg) {
       break
     case 'unwrap':
       if (isLot(own())) return toast('집을 먼저 지어 주세요')
+      if (doorless(own())) {
+        modal(
+          '문이 없어요!',
+          '<p>친구들이 집에 들어올 수 있게 바깥문을 하나 달아 주세요.</p>' +
+            button('shelf:문', DoorOpen, '문 달기', '문 달기', 'primary wide'),
+        )
+        break
+      }
       modal(
         '집을 완성했나요?',
         '<p>선물상자가 열리고 친구들이 내 집을 볼 수 있어요. 공개한 뒤에도 계속 고칠 수 있어요.</p>' +
@@ -2434,6 +2498,11 @@ function action(id, arg) {
       ;(s.gaze ?? s).yaw += ((id === 'ccw' ? 1 : -1) * Math.PI) / 8
       game.draw(seen())
       break
+    case 'higher':
+    case 'lower':
+      lean(leaning(), id === 'higher' ? 0.17 : -0.17)
+      game.draw(seen())
+      break
     case 'praise':
       praiseCard(s.inside ?? near)
       break
@@ -2472,6 +2541,7 @@ function action(id, arg) {
         break
       }
       s.zoom = 1
+      s.tilt = 0
       s.pitch = s.walk ? -0.1 : 0.56
       s.yaw = s.walk ? 0 : s.design ? 0.06 : 0.475
       game.draw(seen())
@@ -2486,6 +2556,7 @@ function action(id, arg) {
       } else browse(tab)
       break
     case 'shelf':
+      if (dialog.open) dialog.close()
       openShelf(arg)
       break
     case 'filter':
@@ -2591,8 +2662,11 @@ function action(id, arg) {
       dropFixture(arg === 'all')
       break
     case 'reshape': {
-      const { kind, level, id } = fixture
+      const { kind, level, at } = fixture
+      let { id } = fixture
       openShelf(homeOf[kind])
+      if (kind === 'doors' || kind === 'windows')
+        id ??= holeNear(asPlan(own()).plans[level || 0], kind, at) ?? null
       if (s.design || hanging()) {
         if (s.design) s.level = level || 0
         if (id !== null || kind === 'stair') builder.pick({ kind, id }, level || 0)
@@ -2860,7 +2934,12 @@ canvas.onpointerdown = (e) => {
       letGo()
       drag = null
       flight = null
-      pinch = { from: spread(), zoom: (s.gaze ?? s).zoom, at: [...fingers.values()] }
+      pinch = {
+        from: spread(),
+        zoom: (s.gaze ?? s).zoom,
+        at: [...fingers.values()],
+        still: [...fingers.values()].map((p) => ({ ...p })),
+      }
       canvas.setPointerCapture(e.pointerId)
       return
     }
@@ -2868,11 +2947,20 @@ canvas.onpointerdown = (e) => {
   if (!e.isPrimary || drag) return
   // The other buttons of the mouse turn and tilt the view, whatever is in hand.
   if (e.button !== 0) {
-    if (front || s.design) return
+    if (front) return
     flight = null
     canvas.setPointerCapture(e.pointerId)
     const { pitch, yaw } = s.gaze ?? s
-    drag = { x: e.clientX, y: e.clientY, pitch, yaw, thing: null, turning: true, moved: true }
+    drag = {
+      x: e.clientX,
+      y: e.clientY,
+      pitch,
+      yaw,
+      tilt: leaning(),
+      thing: null,
+      turning: true,
+      moved: true,
+    }
     return
   }
   flight = null
@@ -2886,6 +2974,7 @@ canvas.onpointerdown = (e) => {
     item: grab(e),
     pitch: (s.gaze ?? s).pitch,
     yaw: (s.gaze ?? s).yaw,
+    tilt: leaning(),
     moved: false,
   }
   walkingTo = null
@@ -2902,7 +2991,14 @@ canvas.onpointermove = (e) => {
     const at = [...fingers.values()]
     ;(s.gaze ?? s).zoom = Math.min(2.3, Math.max(0.68, (pinch.zoom * spread()) / pinch.from))
     // Two fingers turn the house as well.
-    if (!s.walk && !s.design && !s.gaze) s.yaw += twoFingers(pinch.at, at).turn
+    if (!s.walk && !s.gaze) {
+      s.yaw += twoFingers(pinch.at, at).turn
+      // The fingers are told apart by the browser, so wait until both have moved the same way.
+      const both = twoFingers(pinch.still, at)
+      const apart = Math.abs(both.scale - 1) > 0.06
+      if (both.together && !apart) lean(leaning(), -both.up * 0.006)
+      if (both.together || apart) pinch.still = at.map((p) => ({ ...p }))
+    }
     pinch.at = at
     game.draw(seen())
     return
@@ -2955,11 +3051,15 @@ canvas.onpointermove = (e) => {
   }
   {
     const lens = s.gaze ?? s
+    // Seen through the eyes, a hand going up looks up. Round a house it takes the house along.
+    const eyes = !!s.gaze || (s.walk && !s.showcase)
     lens.yaw = drag.yaw - dx * 0.008
-    lens.pitch = Math.min(
-      1.32,
-      Math.max(s.gaze || (s.walk && !s.aerial && !s.showcase) ? -1.24 : 0.2, drag.pitch + dy * 0.006),
-    )
+    if (!eyes && !s.walk) lean(drag.tilt, dy * 0.006)
+    else
+      lens.pitch = Math.min(
+        1.32,
+        Math.max(eyes ? -1.24 : 0.2, drag.pitch + dy * (eyes ? -0.006 : 0.006)),
+      )
     game.draw(seen())
   }
 }
@@ -3071,7 +3171,7 @@ document.addEventListener('mousemove', (e) => {
   // Some browsers send one wild jump now and then.
   if (!looking() || Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return
   s.yaw -= e.movementX * 0.0024
-  s.pitch = Math.min(1.32, Math.max(-1.24, s.pitch + e.movementY * 0.0024))
+  s.pitch = Math.min(1.32, Math.max(-1.24, s.pitch - e.movementY * 0.0024))
   game.draw(seen())
 })
 // The click that starts the walk, or one on the picture while walking.

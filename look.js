@@ -6,11 +6,48 @@ export const air = {
   // 0 stands still, 1 is a light breeze.
   wind: { value: 0 },
   night: { value: 0 },
-  outdoors: { value: 1 },
+  // Where there are rooms, and how much lamplight falls there: red and blue for the ground floor,
+  // green and alpha for the upper one. `lit` is 0 where rooms are seen with the roof off.
+  rooms: { value: null },
+  lit: { value: 0 },
+  roomSky: { value: new T.Color() },
+  roomEarth: { value: new T.Color() },
   sunDir: { value: new T.Vector3(-0.42, 0.75, 0.38).normalize() },
   sunColor: { value: new T.Color('#fff0d2') },
   zenith: { value: new T.Color('#4fb4ea') },
   horizon: { value: new T.Color('#dff3f5') },
+}
+// Shadows are only worked out round whoever is looking. They thin out towards that edge, so that
+// none springs up as someone walks.
+T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replaceAll(
+  /(float getShadow\([\s\S]*?)return mix\( 1\.0, shadow, shadowIntensity \);/g,
+  `$1vec2 off = abs( shadowCoord.xy - 0.5 );
+			return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.5, 0.4, max( off.x, off.y ) ) );`,
+)
+// The part of the village covered by `rooms`, in quarters of a metre.
+export const roomMap = { x: -48, z: -16, w: 96, d: 128, per: 4 }
+{
+  const { w, d, per } = roomMap
+  const map = new T.DataTexture(new Uint8Array(w * d * per * per * 4), w * per, d * per)
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  air.rooms.value = map
+}
+const sheltered = /* glsl */ `
+uniform sampler2D rooms;uniform float lit;uniform vec3 roomSky,roomEarth;
+vec2 sheltered(vec3 p){vec4 r=texture2D(rooms,(p.xz-vec2(${roomMap.x}.,${roomMap.z}.))/vec2(${roomMap.w}.,${roomMap.d}.))*lit;
+  float up=step(2.94,p.y),under=step(p.y-2.94*up,2.93);
+  return vec2(smoothstep(.4,.6,mix(r.r,r.g,up))*under,mix(r.b,r.a,up));}
+`
+// Rooms have a soft light of their own, warmer round a lamp, that is there whether they are seen
+// from within or through the door.
+const homely = {
+  head: sheltered + 'vec2 shelter;vec3 faces;\n',
+  start: 'faces=normalize(cross(dFdx(vWorld),dFdy(vWorld)));shelter=sheltered(vWorld+faces*.12);',
+  lights: `{vec3 room=mix(roomEarth,roomSky,.5+.5*faces.y);
+    float warm=shelter.y*shelter.y*(3.-2.*shelter.y);
+    room=room*(1.-.22*night)+vec3(1.,.56,.2)*warm*(.85+1.6*night);
+    irradiance=mix(irradiance,room,shelter.x);}`,
 }
 export const noise = /* glsl */ `
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -41,7 +78,7 @@ vec3 heavens(vec3 d){float h=max(0.,d.y);
 // Rewrites the shader of a built-in material. `vertex` may move `drift` (world space) and `colour`
 // changes diffuseColor; both can read vWorld and the values in `air`.
 export function patch(material, options) {
-  const { head = '', vertex = '', uniforms = {}, veil } = options
+  const { head = '', vertex = '', uniforms = {}, lights = '', veil } = options
   let { colour = '', glow = '' } = options
   recipes.set(material, options)
   if (veil) colour += sieve
@@ -49,7 +86,7 @@ export function patch(material, options) {
     Object.assign(shader.uniforms, air, uniforms, veil && { veil })
     const shared =
       (veil ? 'uniform vec2 veil;' : '') +
-      'varying vec3 vWorld;varying vec3 vLocal;uniform float time,wind,night,outdoors;uniform vec3 sunDir,sunColor,zenith,horizon;\n' +
+      'varying vec3 vWorld;varying vec3 vLocal;uniform float time,wind,night;uniform vec3 sunDir,sunColor,zenith,horizon;\n' +
       noise +
       head
     shader.vertexShader = shader.vertexShader
@@ -69,8 +106,9 @@ export function patch(material, options) {
       .replace('#include <common>', '#include <common>\n' + shared)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + colour)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + glow)
+      .replace('#include <lights_fragment_begin>', '#include <lights_fragment_begin>\n' + lights)
   }
-  material.customProgramCacheKey = () => head + vertex + colour + glow
+  material.customProgramCacheKey = () => head + vertex + colour + glow + lights
   return material
 }
 // Things fade by losing more and more of their dots. Kept off the everyday materials, because a
@@ -115,15 +153,16 @@ export function createVeil() {
     },
   }
 }
-const clouds = `diffuseColor.rgb*=1.-outdoors*.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`
+const clouds = `diffuseColor.rgb*=1.-.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`
 // Solid things: a little brushwork, and shade gathering where walls meet the ground.
 export const painted = (material) =>
   patch(material, {
-    colour: `{vec3 n=normalize(cross(dFdx(vWorld),dFdy(vWorld)));float side=1.-abs(n.y);
+    ...homely,
+    colour: `${homely.start}{vec3 n=faces;float side=1.-abs(n.y);
       vec2 at=abs(n.y)>.6?vWorld.xz:vec2(vWorld.x+vWorld.z,vWorld.y);
       diffuseColor.rgb*=.93+.1*fbm(at*2.3)+.05*noise(at*17.);
       diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.76,.72,.77),vec3(1.),smoothstep(-.1,1.15,vWorld.y)),side*.9);
-      ${clouds}}`,
+      if(shelter.x<.5){${clouds}}}`,
   })
 const breeze = (strength) =>
   `{float g=sin(time*1.7+spot.x*.7+spot.z*.45)+.5*sin(time*3.9+spot.x*2.1+spot.z*1.7);
@@ -199,24 +238,48 @@ export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), 
 // from outside too where the rooms behind them are drawn (`clear`).
 const glass = (clear) =>
   patch(new T.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: !clear }), {
-    head: heavens,
-    colour: `{float slant=vWorld.x+vWorld.z+vWorld.y*.55;
+    head: heavens + sheltered + 'float within;\n',
+    // Whoever looks from the side of a room sees the pane from within.
+    colour: `within=sheltered(vWorld+normalize((cameraPosition-vWorld)*vec3(1.,0.,1.))*.3).x;
+    {float outdoors=1.-within,slant=vWorld.x+vWorld.z+vWorld.y*.55;
     float up=smoothstep(.2,2.6,vWorld.y);
     vec3 sky=mix(mix(horizon,vec3(.62,.86,.93),.6),mix(zenith,vec3(.4,.72,.88),.55),up);
     float band=smoothstep(.0,.03,sin(slant*2.1)-.62)*.2+smoothstep(.0,.03,sin(slant*2.1+.75)-.955)*.24;
     diffuseColor.rgb=mix(sky*.86,vec3(1.),band)*outdoors*(1.-.9*night);
     diffuseColor.a=mix(.05+.4*band,${clear ? '.2+.14*up+1.3*band' : '1.'},outdoors);}`,
-    glow: `if(outdoors<.5)totalEmissiveRadiance+=mix(vec3(.9,.97,1.),vec3(.3,.36,.5),night);
+    glow: `if(within>.5)totalEmissiveRadiance+=mix(vec3(.9,.97,1.),vec3(.3,.36,.5),night);
     else{float edge=1.-dot(vLocal.xy,vLocal.xy)*1.5;
     vec3 room=mix(vec3(.72,.33,.12),vec3(1.,.7,.36),edge);
     totalEmissiveRadiance+=night*room*(.42+.2*edge)+(1.-night)*.1*vec3(.7,.9,1.);}`,
   })
 export const glazing = glass(false),
   clearGlazing = glass(true)
-// Lanterns and bulbs.
+// Lanterns outside, and the bulbs of lamps, which are always on.
 export const lampGlass = patch(new T.MeshStandardMaterial({ roughness: 0.6 }), {
   glow: 'totalEmissiveRadiance+=diffuseColor.rgb*(.25+1.5*night);',
 })
+export const bulbGlass = patch(new T.MeshStandardMaterial({ roughness: 0.6 }), {
+  glow: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.6)*(.8+.8*night);',
+})
+// A flat glow that always faces the viewer. No light is worked out for it, so it costs next to nothing.
+export const halo = patch(
+  new T.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: T.AdditiveBlending,
+    fog: false,
+  }),
+  {
+    vertex: `{vec3 middle=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;float size=length(instanceMatrix[0].xyz);
+      vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]),
+      back=vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2]);
+      drift=middle+(right*position.x+up*position.y)*size+back*min(.22,size*.2)-vWorld;}`,
+    colour: `{float r=clamp(1.-2.*length(vLocal.xy),0.,1.);
+      // It stops short of the ceiling.
+      float high=vWorld.y-2.94*step(2.94,vWorld.y);
+      diffuseColor.rgb*=r*r*(.3+.42*night)*smoothstep(2.7,2.35,high);}`,
+  },
+)
 const ripple = (edge) => ({
   colour: `{float depth=${edge};vec2 q=vWorld.xz;float flow=time*.32;
     float a=noise(q*2.2+vec2(.3*flow,-flow*1.6)),b=noise(q*3.7+vec2(-.4*flow,-flow*2.3)+4.);

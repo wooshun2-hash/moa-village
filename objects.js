@@ -1,5 +1,5 @@
 import { pavilion, tallGate, tiledWall } from './korean.js'
-import { pi, wood, white, blue, dark, gold, leaf, flowers, tree, bush } from './shapes.js'
+import { glow, pi, wood, white, blue, dark, gold, leaf, flowers, tree, bush } from './shapes.js'
 
 const palette = ['#ffae42', '#649ba5', '#ec735c', '#7b9b7a', '#e5c282', '#a7673d', '#4fbdad', '#f493ac']
 const timbers = ['#ae6238', '#353f50', '#815641', '#663e29', '#bf8745', '#71381e', '#c68e52', '#bd726c']
@@ -323,7 +323,10 @@ export function object(m, item, tint, hung = false) {
     }
     if (k === 8 || k === 10) {
       m.cyl(frame, 0, 1.12, 0, 0.14, 2.24, 0.14)
-      if (k === 8) box('#ffed8c', 0, 1.91, 0, 0.46 * w, 0.61 * h, 0.45)
+      if (k === 8) {
+        m.shape('lamp', '#ffed8c', 0, 1.91, 0, 0.46 * w, 0.61 * h, 0.45)
+        glow(m, 0, 1.91, 0, 1.6)
+      }
       m.shape('cone', c, 0, 2.32, 0, k === 8 ? 0.85 : 2.74 * w, 0.58 * h, k === 8 ? 0.85 : 2.74 * w)
       m.ball(gold, 0, 2.64, 0, 0.17, 0.19, 0.17)
     }
@@ -394,7 +397,8 @@ export function object(m, item, tint, hung = false) {
           0,
           pi,
         )
-        m.ball('#ffed9d', 0, 1.24 * h, 0, 0.21, 0.21, 0.21)
+        m.shape('bulb', '#ffed9d', 0, 1.24 * h, 0, 0.21, 0.21, 0.21)
+        glow(m, 0, 1.3 * h, 0, 1.5)
       } else {
         pot(0, 0.87 * w)
         m.cyl(frame, 0, 0.27, 0, 0.89 * w, 0.1, 0.89 * w)

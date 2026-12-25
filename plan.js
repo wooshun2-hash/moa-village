@@ -463,6 +463,7 @@ const entries = (p) =>
   layout(p)
     .segments.filter((w) => w.type === 'door' && w.normal)
     .sort((a, b) => isWide(p, a.id) - isWide(p, b.id))
+export const hasEntrance = (p) => entries(p).length > 0
 // The door the garden path leads to: the foremost one towards the street.
 export const frontDoor = (p) =>
   entries(p)

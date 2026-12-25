@@ -14,8 +14,20 @@ const { Model } = await import('./shapes.js')
 function boxes(m) {
   const out = []
   for (const [type, list] of Object.entries(m.parts)) {
-    if (type === 'shade') continue
-    const straight = ['box', 'round', 'glass', 'pane', 'lamp', 'ring'].includes(type)
+    if (type === 'shade' || type === 'halo') continue
+    const straight = [
+      'box',
+      'round',
+      'glass',
+      'pane',
+      'lamp',
+      'ring',
+      'clearGlass',
+      'grand',
+      'guitar',
+      'gable',
+      'sole',
+    ].includes(type)
     for (const [{ elements: e }] of list)
       out.push({
         at: [e[12], e[13], e[14]],

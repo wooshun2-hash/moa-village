@@ -1,8 +1,29 @@
 import { surface } from './surfaces.js'
 import * as T from 'three'
-import { clearGlazing, foliage, glazing, grove, lampGlass, painted, pond, pool } from './look.js'
+import {
+  bulbGlass,
+  clearGlazing,
+  foliage,
+  glazing,
+  grove,
+  halo,
+  lampGlass,
+  painted,
+  pond,
+  pool,
+} from './look.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
+// Outlines cut from a board, each one unit wide, high and thick.
+function board(draw, lying = false) {
+  const outline = new T.Shape()
+  draw(outline)
+  const g = new T.ExtrudeGeometry(outline, { depth: 1, bevelEnabled: false, curveSegments: 7 })
+  g.translate(0, 0, -0.5)
+  // Lying down, what was the top of the drawing points away from the viewer.
+  if (lying) g.rotateX(-Math.PI / 2)
+  return g
+}
 const geometries = {
   box: new T.BoxGeometry(),
   round: new RoundedBoxGeometry(1, 1, 1, 1, 0.13),
@@ -13,11 +34,50 @@ const geometries = {
   pot: new T.CylinderGeometry(0.5, 0.37, 1, 10),
   disk: new T.CylinderGeometry(0.5, 0.5, 1, 32),
   ring: new T.TorusGeometry(0.45, 0.05, 6, 24),
+  arch: new T.TorusGeometry(0.45, 0.05, 6, 24, Math.PI),
 }
+Object.assign(geometries, {
+  // A grand piano from above: straight on the left, a curve on the right.
+  grand: board((s) => {
+    s.moveTo(-0.5, -0.5)
+    s.lineTo(0.5, -0.5)
+    s.lineTo(0.5, -0.12)
+    s.bezierCurveTo(0.5, 0.2, 0.14, 0.02, 0.1, 0.3)
+    s.bezierCurveTo(0.07, 0.56, -0.5, 0.58, -0.5, 0.26)
+  }, true),
+  guitar: board((s) => {
+    s.moveTo(0, -0.5)
+    s.bezierCurveTo(0.42, -0.5, 0.56, -0.28, 0.46, -0.1)
+    s.bezierCurveTo(0.4, 0, 0.29, 0.02, 0.31, 0.13)
+    s.bezierCurveTo(0.35, 0.22, 0.42, 0.27, 0.36, 0.38)
+    s.bezierCurveTo(0.3, 0.5, 0.12, 0.5, 0, 0.5)
+    s.bezierCurveTo(-0.12, 0.5, -0.3, 0.5, -0.36, 0.38)
+    s.bezierCurveTo(-0.42, 0.27, -0.35, 0.22, -0.31, 0.13)
+    s.bezierCurveTo(-0.29, 0.02, -0.4, 0, -0.46, -0.1)
+    s.bezierCurveTo(-0.56, -0.28, -0.42, -0.5, 0, -0.5)
+  }),
+  gable: board((s) => {
+    s.moveTo(-0.5, -0.5)
+    s.lineTo(0.5, -0.5)
+    s.lineTo(0, 0.5)
+  }),
+  // The sole of an iron, its point to the right.
+  sole: board((s) => {
+    s.moveTo(-0.5, -0.42)
+    s.quadraticCurveTo(-0.5, -0.5, -0.42, -0.5)
+    s.bezierCurveTo(0.1, -0.5, 0.34, -0.3, 0.5, 0)
+    s.bezierCurveTo(0.34, 0.3, 0.1, 0.5, -0.42, 0.5)
+    s.quadraticCurveTo(-0.5, 0.5, -0.5, 0.42)
+  }, true),
+})
 Object.assign(geometries, foliage, {
   glass: geometries.box,
   pane: new T.CylinderGeometry(0.5, 0.5, 1, 32).rotateX(Math.PI / 2),
   lamp: geometries.round,
+  bulb: geometries.soft,
+  tube: geometries.cylinder,
+  glowRing: geometries.ring,
+  halo: new T.PlaneGeometry(),
   clearGlass: geometries.box,
   water: geometries.disk,
   pool: geometries.box,
@@ -29,6 +89,10 @@ const special = {
   clearGlass: clearGlazing,
   clearPane: clearGlazing,
   lamp: lampGlass,
+  bulb: bulbGlass,
+  tube: bulbGlass,
+  glowRing: bulbGlass,
+  halo,
   water: pond,
   pool,
   crown: grove,
@@ -102,8 +166,12 @@ export class Model {
   }
   // Something on a hinge at x. While walking it is kept apart so it can swing by itself;
   // otherwise it is drawn in place, either shut or standing open.
-  leaf(x, width, swing, draw, { ajar = false, front = false } = {}) {
-    if (!this.leaves) return this.at(x, 0, 0, ajar ? swing : 0, draw)
+  // With `slides` it does not turn: `swing` is how far it slides along the wall.
+  leaf(x, width, swing, draw, { ajar = false, front = false, slides = false } = {}) {
+    if (!this.leaves) {
+      const open = ajar ? swing : 0
+      return slides ? this.at(x + open, 0, 0, 0, draw) : this.at(x, 0, 0, open, draw)
+    }
     const { frame, parts } = this
     const center = new T.Vector3(x + width / 2, 0, 0).applyMatrix4(frame)
     const hinge = new T.Vector3(x, 0, 0).applyMatrix4(frame)
@@ -112,7 +180,8 @@ export class Model {
     // Keep turn and scale only, so swinging does not shear a stretched door.
     this.frame = frame.clone().setPosition(0, 0, 0)
     draw()
-    this.leaves.push({ hinge, center, facing, width, swing, front, parts: this.parts })
+    const along = slides && new T.Vector3(1, 0, 0).transformDirection(frame)
+    this.leaves.push({ hinge, center, facing, along, width, swing, front, parts: this.parts })
     this.parts = parts
     this.frame = frame
   }
@@ -211,8 +280,9 @@ export class Model {
         m.setMatrixAt(i, matrix)
         m.setColorAt(i, color)
       })
-      m.castShadow = m.receiveShadow = type !== 'shade' && !type.startsWith('clear')
-      m.userData.soft = type === 'shade'
+      const soft = type === 'shade' || type === 'halo'
+      m.castShadow = m.receiveShadow = !soft && !type.startsWith('clear')
+      m.userData.soft = soft
       g.add(m)
     }
     return g
@@ -224,6 +294,10 @@ export function dispose(g) {
     if (o.isInstancedMesh) o.dispose()
     if (o.userData.own) o.geometry.dispose()
   })
+}
+// The light round a bulb, only for a lamp that stands in a house.
+export function glow(m, x, y, z, size) {
+  if (m.rooms) m.shape('halo', '#ffc46b', x, y, z, size, size, size)
 }
 // `wide` and `deep` tell how far from the middle they may stand, so that none hangs beside its pot.
 export function flowers(

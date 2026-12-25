@@ -1,5 +1,6 @@
 import { koreanModel, paperLamp, potPlant as onggiPlant } from './korean.js'
-import { pi, white, wood, leaf, gold, dark } from './shapes.js'
+import { crafted } from './crafted.js'
+import { glow, pi, white, wood, leaf, gold, dark } from './shapes.js'
 const black = '#29333e',
   gray = '#94a3ac',
   glass = '#76cbd8',
@@ -13,6 +14,8 @@ export function extraModel(m, item, tint, hung = false) {
   if (item.group === 17) return koreanModel(m, item.i, tint)
   if (item.id === 'extra29') return koreanModel(m, 13, tint)
   if (item.id === 'extra148') return onggiPlant(m, tint)
+  const own = crafted[item.id]
+  if (own) return m.at(0, 0, 0, 0, () => own(m, tint), 0.01)
   const c = tint || [mint, oak, red, pink, glass, gold, white, red, mint, leaf, pink][item.group]
   const k = item.i
   const box = (...args) => m.round(...args)
@@ -69,7 +72,8 @@ export function extraModel(m, item, tint, hung = false) {
     cyl(dark, 0, y * 0.34, 0, y * 0.3, 3, y * 0.3)
   }
   function bulb(x, y, z, size) {
-    m.shape('soft', light, x, y, z, size, size, size)
+    m.shape('bulb', light, x, y, z, size, size, size)
+    glow(m, x, y, z, 40 + size * 2.5)
   }
   function eyes(y, z) {
     row(2, 13, (x) => ball(black, x, y, z, 4, 5, 4))
@@ -293,17 +297,6 @@ export function extraModel(m, item, tint, hung = false) {
               box(black, 0, 22, z, 29, 2, 5)
               box(oak, 0, 26, z, 23, 10, 4)
             })
-            break
-          case 3:
-            panel(black, 33, 45, 23)
-            box(c, 0, 38, 12, 36, 14, 31)
-            box(gray, 0, 4, 13, 34, 6, 31)
-            cyl(white, 0, 14, 19, 15, 13, 15)
-            break
-          case 4:
-            cyl(white, 0, 15, 0, 38, 30, 38)
-            ball(c, 0, 29, 0, 39, 14, 39)
-            box(black, 0, 16, 19, 20, 9, 4)
             break
           case 5:
             pot(c, 0, 10, 0, 19, 20, 24)
@@ -566,6 +559,7 @@ export function extraModel(m, item, tint, hung = false) {
           case 4:
             panel(wood, 24, 6, 25)
             row(3, 9, (x) => cone(c, x, 20, 0, 15, x ? 31 : 54, 16, x * -0.038))
+            glow(m, 0, 24, 0, 80)
             break
           case 5:
             row(3, 16, (x, i) => {
@@ -575,17 +569,21 @@ export function extraModel(m, item, tint, hung = false) {
             break
           case 6:
             ring(wood, 0, 43, 0, 27)
-            cyl(light, 0, 21, 0, 24, 33, 24)
+            m.shape('tube', light, 0, 21, 0, 24, 33, 24)
+            glow(m, 0, 21, 0, 95)
             row(2, 35, (y) => cyl(c, 0, 21 + y, 0, 31, 7, 31))
             break
           case 7:
             pot(gray, 0, 7, 0, 22, 14, 22, 0, pi)
             cyl(glass, 0, 30, 0, 19, 37, 19)
             row(3, 11, (y, i) => ball(red, i % 2 ? 3 : -3, 29 + y, 7, 11, 14, 8))
+            glow(m, 0, 30, 0, 80)
             cyl(gray, 0, 51, 0, 17, 9, 17)
             break
           case 8:
             m.shape('ring', c, 0, 45, 0, 86, 86, 86, 0, pi / 2)
+            m.shape('glowRing', light, 0, 42, 0, 80, 80, 60, 0, pi / 2)
+            glow(m, 0, 43, 0, 150)
             radial(6, () => box(black, 21, 49, 0, 41, 2, 2))
             break
           case 9:
@@ -656,27 +654,9 @@ export function extraModel(m, item, tint, hung = false) {
             box(c, 0, 217, 0, 112, 37, 32)
             box(black, 0, 209, 16, 96, 7, 4)
             break
-          case 5:
-            panel(gray, 36, 12, 23)
-            box(black, 0, 62, -16, 7, 119, 7, 0, -0.26)
-            cyl(c, 0, 104, -26, 19, 43, 19, 0, -0.26)
-            break
-          case 6:
-            panel(gray, 25, 5, 16)
-            box(c, 0, 9, 0, 21, 9, 15)
-            ring(c, 0, 14, 0, 15)
-            break
           case 7:
             row(2, 1, (x) => box(gray, 0, 46, x * 24, 5, 124, 5, x * 1.6))
             ball(c, 0, 93, 0, 153, 12, 58)
-            break
-          case 8:
-            row(2, 85, (x) => {
-              box(gray, x, 57, 0, 4, 114, 4)
-              box(gray, x, 113, 0, 4, 4, 58)
-            })
-            row(5, 13, (z) => box(gray, 0, 113, z, 102, 3, 3))
-            box(pink, -17, 82, 26, 51, 67, 4)
             break
           case 9:
             panel(c, 99, 13, 96)
@@ -722,29 +702,6 @@ export function extraModel(m, item, tint, hung = false) {
         break
       case 7:
         switch (k) {
-          case 0:
-          case 1:
-            table(82, 162, k ? 44 : 128, black)
-            box(white, 0, 88, k ? 12 : 63, 152, 6, 18)
-            row(24, 6, (x, i) => {
-              box(black, x, 91, k ? 12 : 63, 0.7, 1, 18)
-              if (i % 7 !== 2 && i % 7 !== 6) box(black, x, 93, k ? 8 : 59, 3, 4, 11)
-            })
-            row(3, 9, (x) => box(gold, x, 6, 25, 6, 5, 21))
-            if (!k) {
-              box(black, 69, 123, 21, 3, 79, 3, -0.17)
-              box(wood, 0, 82, -2, 141, 6, 84)
-            }
-            if (!k) box(black, 0, 116, -8, 164, 9, 126, -0.36)
-            break
-          case 2:
-          case 6:
-            ball(k === 2 ? oak : wood, 0, 30, 0, 49, 51, 17)
-            ball(oak, 0, 57, 0, 37, 33, 13)
-            box(dark, 0, 93, 0, 9, k === 2 ? 73 : 106, 9)
-            disk(black, 0, 40, 9, 18)
-            box(white, 0, 85, 8, 2, 97, 2)
-            break
           case 3:
             disk(red, 0, 34, 0, 67, 56)
             disk(white, 0, 34, 29, 58)
@@ -761,9 +718,6 @@ export function extraModel(m, item, tint, hung = false) {
             cyl(gray, 0, 138, 0, 11, 31, 11, 0.95)
             ball(black, -13, 147, 0, 18, 18, 18)
             break
-          case 5:
-            row(8, 10, (x, i) => box([gold, red, mint, glass][i % 4], x, 7, 0, 9, 9, 46 - 3 * i))
-            break
           case 7:
             post(113, 5)
             box(black, 0, 119, 0, 58, 43, 7, 0, -0.37)
@@ -775,15 +729,6 @@ export function extraModel(m, item, tint, hung = false) {
             box(black, 0, 75, 44, 72, 12, 34)
             cyl(gray, -14, 85, 48, 3, 9, 3)
             ball(gold, -14, 92, 48, 13, 13, 13)
-            break
-          case 9:
-          case 10:
-            table(82, 232, 128, k === 9 ? mint : glass)
-            if (k === 10) box(white, 0, 98, 0, 3, 33, 137)
-            else {
-              row(2, 129, (z) => box(wood, 0, 89, z, 244, 12, 8))
-              row(5, 12, (z, i) => ball([white, red, gold, c, black][i], 21, 91, z, 12, 12, 12))
-            }
             break
           case 11:
             if (!hung) post(145, 6)
@@ -826,12 +771,6 @@ export function extraModel(m, item, tint, hung = false) {
             box(white, 0, 242, 0, 124, 81, 8)
             m.shape('ring', red, 0, 221, 32, 58, 58, 58, 0, pi / 2)
             break
-          case 1:
-            row(2, 281, (x) => box(white, x, 86, 0, 8, 172, 8))
-            box(white, 0, 172, 0, 289, 8, 8)
-            row(19, 15, (x) => box(gray, x, 86, 0, 2, 171, 2))
-            row(10, 16, (y) => box(gray, 0, 86 + y, 0, 281, 2, 2))
-            break
           case 2:
             cyl(wood, 0, 47, 0, 6, 94, 6)
             pot(oak, 0, 66, 0, 12, 57, 12)
@@ -870,34 +809,10 @@ export function extraModel(m, item, tint, hung = false) {
             box(c, 0, 12, 0, 99, 6, 29)
             row(2, 64, (x) => row(2, 21, (z) => disk(black, x, 6, z, 12, 11)))
             break
-          case 8:
-            row(2, 162, (x) => row(2, 72, (z) => box(wood, x, 98, z, 9, 215, 9, 0, z * 0.01)))
-            box(wood, 0, 195, 0, 194, 12, 12)
-            row(2, 54, (x) => box(gray, x, 118, 0, 3, 154, 3))
-            box(c, 0, 41, 0, 62, 7, 39)
-            break
-          case 9:
-            box(c, 0, 69, 0, 252, 12, 61, -0.53)
-            row(2, 49, (z) => box(wood, -103, 68, z, 7, 136, 7))
-            row(6, 21, (y) => box(oak, -103, 68 + y, 0, 9, 6, 91))
-            break
-          case 10:
-            cone(glass, 0, 27, 0, 53, 56, 42)
-            box(oak, 0, 54, 0, 266, 9, 32, 0.29)
-            row(2, 219, (x) => box(c, x, 65 + x * 0.29, 0, 36, 7, 41, 0.29))
-            break
           case 11:
             panel(oak, 188, 23, 174)
             box('#ffe5a4', 0, 22, 0, 173, 5, 159)
             cone(c, 26, 41, 0, 39, 41, 39)
-            break
-          case 12:
-            cone(c, 0, 98, 0, 292, 195, 292)
-            cone(dark, 0, 56, 86, 113, 114, 104)
-            break
-          case 13:
-            row(2, 234, (x) => box(wood, x, 76, 0, 11, 153, 12))
-            row(7, 34, (x) => box(c, x, 61 + x * x * 0.006, 0, 42, 9, 87, x * 0.008))
             break
           case 14:
             radial(3, () => box(gray, 26, 38, 0, 5, 84, 5, 0.32))
@@ -923,12 +838,6 @@ export function extraModel(m, item, tint, hung = false) {
             cyl(leaf, 0, 53, 0, 17, 69, 17)
             row(2, 30, (x) => ball(leaf, x, 51, 0, 15, 35, 16, -x * 0.03))
             ball(pink, 0, 89, 0, 15, 15, 15)
-            break
-          case 1:
-            row(5, 18, (x, i) => {
-              cyl(leaf, x, 104, 0, 8, 208, 8)
-              row(5, 33, (y) => ball(mint, x + 9, 113 + y, 0, 36, 11, 8, i * 0.5))
-            })
             break
           case 2:
           case 3:
@@ -957,18 +866,9 @@ export function extraModel(m, item, tint, hung = false) {
             radial(7, () => ball(pink, 9, 12, 0, 21, 18, 9, 0.44))
             ball(gold, 0, 18, 0, 14, 12, 14)
             break
-          case 7:
-            ball(leaf, 0, 46, 0, 133, 92, 91)
-            row(6, 19, (x, i) => ball(red, x, 64 + (i % 2) * 15, 28, 24, 22, 25))
-            break
           case 8:
             potPlant(127)
             radial(13, () => ball(mint, 32, 72, 0, 88, 16, 19, 0.75))
-            break
-          case 9:
-            panel(glass, 181, 139, 142)
-            row(2, 87, (x) => box(c, x * 0.55, 166, 0, 112, 10, 155, -x * 0.007))
-            row(4, 59, (x) => box(white, x, 72, 72, 6, 145, 6))
             break
           case 10:
             radial(9, () => ball(gray, 53, 9, 0, 31, 25, 31))
@@ -987,11 +887,6 @@ export function extraModel(m, item, tint, hung = false) {
             row(2, pi / 2, (a) => box(oak, 0, 163, 69, 21, 237, 8, a + 0.58))
             disk(wood, 0, 163, 79, 35)
             break
-          case 13:
-            box(wood, 0, 46, 0, 115, 44, 75)
-            row(2, 83, (x) => disk(black, x, 23, 39, 46, 12))
-            row(2, 51, (z) => box(oak, 77, 58, z, 66, 9, 9, 0.2))
-            break
           case 14:
             cyl(c, 0, 19, 0, 43, 39, 43)
             cyl(c, -32, 28, 0, 9, 46, 9, 0.9)
@@ -1006,12 +901,6 @@ export function extraModel(m, item, tint, hung = false) {
         break
       case 10:
         switch (k) {
-          case 0:
-            panel(oak, 108, 82, 97)
-            row(2, 63, (x) => box(red, x, 96, 0, 79, 11, 116, -x * 0.018))
-            box(dark, 0, 27, 49, 49, 54, 5)
-            disk(dark, 0, 54, 49, 49)
-            break
           case 1:
             panel(wood, 89, 12, 65)
             row(3, 29, (x, i) => {

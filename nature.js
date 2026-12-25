@@ -68,7 +68,7 @@ export function createNature(scene) {
         float worn=smoothstep(.3,.62,near+.32*(noise(p*3.3)-.5)+.2*(noise(p*11.)-.5));
         c=mix(c,vec3(.71,.54,.28)*(.9+.2*noise(p*9.)),worn*.85);
         c*=1.-.26*smoothstep(.1,.35,near)*(1.-worn);
-        c*=1.-outdoors*.17*smoothstep(.5,.72,fbm(p*.045+time*vec2(.012,.006)));
+        c*=1.-.17*smoothstep(.5,.72,fbm(p*.045+time*vec2(.012,.006)));
         diffuseColor.rgb=c;}`,
     }),
   )
@@ -152,7 +152,7 @@ export function createNature(scene) {
       head: head + 'varying vec3 vTuft;\n',
       uniforms: { ...maps, reach, centre },
       vertex: '',
-      colour: `diffuseColor.rgb=vTuft;diffuseColor.rgb*=1.-outdoors*.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`,
+      colour: `diffuseColor.rgb=vTuft;diffuseColor.rgb*=1.-.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`,
     }),
   )
   const base = grass.material.onBeforeCompile
@@ -204,6 +204,7 @@ export function createNature(scene) {
   dome.frustumCulled = false
   dome.renderOrder = -10
   const life = drifting()
+  let thick = 0
   scene.add(ground, water, grass, dome, life.group)
   return {
     // Mark what plot `i` covers: tests a half-metre square given by its middle, in plot coordinates.
@@ -225,7 +226,10 @@ export function createNature(scene) {
       dome.visible = !ortho
       dome.position.copy(view)
       grass.visible = outside && amount > 0
-      tuft.instanceCount = Math.round(most * amount)
+      // Thins out or thickens bit by bit when the machine cannot keep up.
+      thick +=
+        Math.sign(amount - thick) * Math.min(Math.abs(amount - thick), grass.visible && thick ? 0.02 : 1)
+      tuft.instanceCount = Math.round(most * thick)
       reach.value = ortho ? 34 : 26
       centre.value.set(focus.x, focus.z)
       life.show(outside, focus, ortho)

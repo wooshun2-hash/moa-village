@@ -1,5 +1,5 @@
 // The Korean house: its roofs, its paper doors and windows, and what stands in and around it.
-import { pi } from './shapes.js'
+import { glow, pi } from './shapes.js'
 export const timber = '#86603f'
 const paper = '#fbf4e2',
   plaster = '#f3ece0',
@@ -205,16 +205,16 @@ export function koreanLeaf(m, i, c, w, h) {
       m.box(c, x, 0.55, 0.11, half, 0.08, 0.1)
       for (const a of [-1, 1]) m.box(c, x + a * (half / 2 - 0.035), h / 2, 0.11, 0.07, h, 0.1)
       lattice(m, c, x, (h + 0.5) / 2, 0.11, half - 0.14, h - 0.68)
-      m.shape('ring', iron, side * 0.05, 1.02, 0.18, 0.1, 0.1, 0.3)
+      for (const z of [0.04, 0.18]) m.shape('ring', iron, side * 0.05, 1.02, z, 0.1, 0.1, 0.3)
     }
     return
   }
   const planks = 6
   for (let j = 0; j < planks; j++)
     m.box(c, w * ((j + 0.5) / planks - 0.5), h / 2, 0.11, w / planks - 0.012, h, 0.09)
-  m.box('#3b2a1e', 0, h / 2, 0.1, w, h, 0.07)
+  m.box('#3b2a1e', 0, h / 2, 0.11, w - 0.01, h - 0.01, 0.06)
   for (const y of [0.32, h - 0.3]) {
-    m.box(c, 0, y, 0.18, w - 0.04, 0.13, 0.06)
+    for (const z of [0.04, 0.18]) m.box(c, 0, y, z, w - 0.04, 0.13, 0.06)
     for (let j = 0; j < planks; j++)
       m.ball(iron, w * ((j + 0.5) / planks - 0.5), y, 0.215, 0.06, 0.06, 0.04)
   }
@@ -247,7 +247,12 @@ export function paperWindow(m, c, width, height, joined, bare) {
   })
 }
 // Two paper leaves on a sill as high as the veranda. They open to both sides.
-export function paperDoor(m, tint, { front = false, low = false, step = false, sill = 0.24 }) {
+// `pockets` tells on which sides, left and right, the wall goes on for the leaves to slide into.
+export function paperDoor(
+  m,
+  tint,
+  { front = false, low = false, step = false, sill = 0.24, pockets = [true, true] },
+) {
   const c = tint || '#7a5436',
     top = low ? 0.62 : 2.24
   m.box(c, 0, sill / 2, 0, 1, sill, 0.16)
@@ -257,20 +262,26 @@ export function paperDoor(m, tint, { front = false, low = false, step = false, s
   if (step) m.round(stone, 0, 0, 0.42, 0.9, 0.2, 0.4)
   const w = 0.435,
     h = top - sill - (low ? 0.03 : 0.1)
-  for (const side of [-1, 1])
+  const [left, right] = pockets
+  for (const side of [-1, 1]) {
+    // Next to a corner both leaves go to the other side, and between two corners one behind the other.
+    const free = side < 0 ? left : right,
+      other = side < 0 ? right : left
+    const way = free ? side * w * 0.9 : other ? -side * w * 1.88 : side < 0 ? w * 0.95 : 0
     m.leaf(
       side * 0.44,
       -side * w,
-      side * pi * 0.52,
+      way,
       () =>
-        m.at(0, sill + 0.03, 0, 0, () => {
+        m.at(0, sill + 0.03, side * 0.03, 0, () => {
           paperLeaf(m, c, (-side * w) / 2, w, h)
           if (!low)
             for (const a of [-1, 1])
-              m.shape('ring', iron, -side * (w - 0.05), 0.72, a * 0.05, 0.1, 0.1, 0.3)
+              m.shape('ring', iron, -side * (w - 0.05), 0.72, a * 0.03, 0.1, 0.1, 0.3)
         }),
-      { front, ajar: !front },
+      { front, ajar: !front, slides: true },
     )
+  }
 }
 // What stands before the Korean wall. x runs along the wall and z away from it. Round posts on
 // footing stones lean on the wall, and where there is a deck a second row carries the eaves.
@@ -591,6 +602,7 @@ export function paperLamp(m, tint, w, h, y = 0, unit = 1) {
   const c = tint || timber,
     bit = 0.026 * unit
   m.shape('lamp', '#fff0c4', 0, y + h / 2 + bit, 0, w - bit, h, w - bit)
+  glow(m, 0, y + h / 2, 0, w * 3)
   for (const x of [-1, 1])
     for (const z of [-1, 1]) m.box(c, (x * w) / 2, y + h / 2 + bit, (z * w) / 2, bit, h + 3 * bit, bit)
   for (const at of [bit, h * 0.34, h + bit])

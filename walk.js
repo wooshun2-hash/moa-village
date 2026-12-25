@@ -18,13 +18,26 @@ export function place(b, x, z, angle) {
     D = Math.abs(s) * w + Math.abs(c) * d
   return { x0: X - W, x1: X + W, z0: Z - D, z1: Z + D }
 }
-const round = ['ball', 'soft', 'cylinder', 'cone', 'pot', 'disk', 'crown', 'grove', 'fir', 'water']
+const round = [
+  'ball',
+  'soft',
+  'bulb',
+  'tube',
+  'cylinder',
+  'cone',
+  'pot',
+  'disk',
+  'crown',
+  'grove',
+  'fir',
+  'water',
+]
 // The ground covered by a model's parts between shin and head, given each part's matrix elements.
 // Outdoors only up to the waist, so branches and gate beams can be passed under.
 export function footprint(parts, head = 0.85) {
   const boxes = []
   for (const [type, list] of Object.entries(parts)) {
-    if (type === 'shade') continue
+    if (type === 'shade' || type === 'halo') continue
     const k = round.includes(type) ? 0.45 : 0.5
     for (const [{ elements: e }] of list) {
       const half = (i) => k * (Math.abs(e[i]) + Math.abs(e[i + 4]) + Math.abs(e[i + 8]))

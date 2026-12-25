@@ -16,6 +16,8 @@ import {
   clearOfStreets,
 } from './streets.js'
 import { houseModel } from './house.js'
+import { chartRooms } from './rooms.js'
+import { signPlate } from './sign.js'
 import { isLot, onFloor } from './plan.js'
 import { air, createVeil } from './look.js'
 import { createNature } from './nature.js'
@@ -221,8 +223,12 @@ function terrain(index, simple, frontX, frontZ, ground) {
   const behind = new Model()
   behind.simple = true
   behind.rand = rand
+  // From afar the smallest flowers are left out, but chance runs the same course either way, so
+  // that every tree and bush keeps its place and size.
+  const small = simple ? new Model() : m
+  small.rand = rand
   if (index < 5) {
-    for (let j = 0; j < (simple ? 10 : 24); j++) {
+    for (let j = 0; j < 24; j++) {
       const a = rand() * 18 - 9,
         b = -7 - rand() * 9
       if (!clear(a, b, 1.1)) continue
@@ -234,7 +240,7 @@ function terrain(index, simple, frontX, frontZ, ground) {
       b = 9.5 + rand() * 1.2
     if (index !== 12 && clear(a, b, 0.96)) bush(m, a, b, 0.69 + rand())
   }
-  for (let i = 0; i < (simple ? 30 : 125); i++) {
+  for (let i = 0; i < 125; i++) {
     const a = rand() * 17 - 8.5,
       b = rand() * 16 - 9
     if (
@@ -245,8 +251,8 @@ function terrain(index, simple, frontX, frontZ, ground) {
       !free(a, b, 0.3)
     )
       continue
-    if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
-      flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
+    if (i % 6 === 1 && Math.abs(a) > 4.3)
+      flowers(small, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
   const steps = Math.max(1, Math.round((6.2 - frontZ) / 0.56) - 2)
   path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
@@ -257,6 +263,11 @@ function terrain(index, simple, frontX, frontZ, ground) {
     m.box('#fff6df', 0, 0.98, 0.305, 0.27, 0.06, 0.02)
     m.box('#ffcf5a', 0.235, 1.1, -0.08, 0.04, 0.3, 0.06)
     m.box('#ffcf5a', 0.235, 1.2, 0.03, 0.04, 0.12, 0.18)
+  })
+  // Its number and name stand on the other side of the path.
+  m.at(frontX - 1.24, 0, 4.88, 0, () => {
+    for (const side of [-1, 1]) m.box('#8b5a34', side * 0.27, 0.34, 0, 0.07, 0.68, 0.06)
+    m.round('#f7f4ea', 0, 0.76, 0, 0.74, 0.45, 0.066)
   })
   for (let i = 0; i < steps; i++)
     m.round(
@@ -401,9 +412,6 @@ export function world(canvas) {
   const ortho = new T.OrthographicCamera(-1, 1, 1, -1, -160, 300)
   const perspective = new T.PerspectiveCamera(58, 1, 0.08, 82)
   let camera = ortho
-  const lamp = new T.PointLight('#ffe6ad', 0, 6, 1.6)
-  const windowLight = new T.PointLight('#fffcf0', 0, 7, 1.4)
-  scene.add(lamp, windowLight)
   const sun = new T.DirectionalLight()
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { near: 0.1 })
@@ -415,20 +423,19 @@ export function world(canvas) {
   const nature = createNature(scene)
   let mood = 'day',
     outside = true
-  // Indoors the sky does not reach the ceiling, so rooms have a soft light of their own.
-  const room = { day: 1.95, dusk: 1.75, night: 1.35 }
-  function setFill() {
-    const [sky, earth, strength] = moods[mood].fill
-    fill.color.set(outside ? sky : mood === 'night' ? '#d5dcff' : '#fffaff')
-    fill.groundColor.set(outside ? earth : '#ffe0cd')
-    fill.intensity = outside ? strength : room[mood]
-  }
+  // The sky does not reach the ceiling of a room, so rooms have a soft light of their own.
+  const room = { day: 2.35, dusk: 2.05, night: 1.5 }
   function setMood(name) {
     mood = moods[name] ? name : 'day'
     const { sun: light, sky, dir, exposure } = moods[mood]
     sun.color.set(light[0])
     sun.intensity = light[1]
-    setFill()
+    const [sky2, earth, strength] = moods[mood].fill
+    fill.color.set(sky2)
+    fill.groundColor.set(earth)
+    fill.intensity = strength
+    air.roomSky.value.set(mood === 'night' ? '#d5dcff' : '#fffaff').multiplyScalar(room[mood])
+    air.roomEarth.value.set('#ffe0cd').multiplyScalar(room[mood])
     air.sunColor.value.set(light[0])
     air.zenith.value.set(sky[0])
     air.horizon.value.set(sky[1])
@@ -520,30 +527,38 @@ export function world(canvas) {
   setMood('day')
   setTier(2)
   // Houses in the way of the view fade out, and the house itself fades between its views.
-  const veils = Array.from({ length: 10 }, createVeil)
+  const veils = Array.from({ length: 24 }, createVeil)
   const fading = new Set()
   const fadeTime = 420
   const groves = forest.children.map((g) => ({ groups: [g], at: g.userData.middle }))
   function endFade(f) {
     fading.delete(f)
-    for (const { group, veil } of f.sheets) {
-      veil.lift(group)
+    for (const { groups, veil } of f.sheets) {
+      groups.forEach(veil.lift)
       veils.push(veil)
     }
     f.done?.()
     dirty = renderer.shadowMap.needsUpdate = true
   }
-  // One veil per sheet: from and to say which part of the dots shows.
-  function startFade(groups, show, done, t = 0) {
-    if (veils.length < groups.length) return done?.()
-    const f = { sheets: groups.map((group) => ({ group, veil: veils.pop() })), show, done, t }
+  // One veil per sheet, which may be several groups: from and to say which part of the dots shows.
+  // What is `far` away keeps its shadow as it was until the fade is over.
+  function startFade(sheets, show, done, t = 0, far = false) {
+    if (veils.length < sheets.length) return done?.()
+    const f = {
+      sheets: sheets.map((g) => ({ groups: [g].flat(), veil: veils.pop() })),
+      show,
+      done,
+      t,
+      far,
+    }
     f.last = performance.now()
-    f.sheets.forEach(({ group, veil }, i) => {
-      veil.put(group)
+    f.sheets.forEach(({ groups, veil }, i) => {
+      groups.forEach(veil.put)
       veil.set(...show(t, i))
     })
     fading.add(f)
-    dirty = renderer.shadowMap.needsUpdate = true
+    dirty = true
+    if (!far) renderer.shadowMap.needsUpdate = true
     return f
   }
   function stepFades() {
@@ -557,11 +572,12 @@ export function world(canvas) {
       }
       f.sheets.forEach(({ veil }, i) => veil.set(...f.show(f.t, i)))
       dirty = true
-      if (tier) renderer.shadowMap.needsUpdate = true
+      if (tier && !f.far) renderer.shadowMap.needsUpdate = true
     }
   }
   function drop(node) {
-    for (const f of [node.veiling, node.hedge?.veiling, node.turning]) if (f && fading.has(f)) endFade(f)
+    for (const f of [node.veiling, node.hedge?.veiling, node.turning, node.swapping])
+      if (f && fading.has(f)) endFade(f)
   }
   const sheetsOf = (it) => it.groups ?? [it.plot, it.building]
   const setVisible = (it, on) => sheetsOf(it).forEach((g) => (g.visible = on))
@@ -600,7 +616,8 @@ export function world(canvas) {
     if (Math.abs(turn - middle) > 0.58) state.facing = Math.floor(turn)
     return (state.facing ??= Math.floor(turn))
   }
-  let latest = null
+  let latest = null,
+    strode = null
   function refresh(state) {
     let changed = false
     latest = state
@@ -608,22 +625,34 @@ export function world(canvas) {
     // The village goes on outside the windows.
     streets.visible = forest.visible = true
     const focus = walk ? pos : plots[mine]
+    // Out for a walk, what changes with the distance melts over. A leap elsewhere changes at once.
+    const soft =
+      walk && !state.aerial && !!strode && Math.hypot(focus.x - strode.x, focus.z - strode.z) < 2
+    strode = walk && !state.aerial ? { x: focus.x, z: focus.z } : null
     plots.forEach(({ x, z }, i) => {
       const dist = Math.hypot(focus.x - x, focus.z - z)
       const current = nodes.get(i)
-      if (!state.aerial && (dist > (walk ? 27 : 19) || (!walk && z - focus.z > 10))) {
+      // What comes near turns up a little sooner than it leaves again, so that nothing flips back and
+      // forth for someone standing on the border.
+      const slack = current ? 2 : 0
+      if (!state.aerial && (dist > (walk ? 27 + slack : 19) || (!walk && z - focus.z > 10))) {
         if (current) {
           changed = true
           drop(current)
-          dispose(current.hedge.groups[0])
-          dispose(current.plot)
-          dispose(current.building)
           nodes.delete(i)
+          const gone = [current.hedge.groups[0], current.plot, current.building]
+          const clean = () => gone.forEach(dispose)
+          if (soft) startFade([gone], (k) => [0, 1 - k], clean, 0, true)
+          else clean()
         }
         return
       }
-      const simple = state.aerial ? state.zoom < 0.55 || dist > 23 : dist > 12
+      const simple = state.aerial
+        ? state.zoom < 0.55 || dist > 23
+        : dist > (current && walk ? (current.simple ? 11.5 : 13.5) : 12)
       const node = current || {}
+      const melting = [],
+        melts = soft && (!current || current.simple !== simple)
       const house = i === mine && preview ? preview : houses[i]
       const gift = !house && !!state.gifts?.[i]
       const front = house?.plans && frontDoor(house.plans[0])
@@ -643,8 +672,11 @@ export function world(canvas) {
         node.frontZ = frontZ
         if (current) {
           drop(node)
-          dispose(node.hedge.groups[0])
-          dispose(node.plot)
+          if (soft && node.simple !== simple) melting.push(node.hedge.groups[0], node.plot)
+          else {
+            dispose(node.hedge.groups[0])
+            dispose(node.plot)
+          }
         }
         node.plot = terrain(i, simple, frontX, frontZ, ground)
         scene.add(node.plot)
@@ -653,22 +685,32 @@ export function world(canvas) {
         behind.position.set(x, 0, z)
         scene.add(behind)
         node.hedge = { groups: [behind] }
+        node.sign = null
         nodes.set(i, node)
       }
-      const hideRoof = walk ? inside === i : i === mine && cut
+      const sign = simple ? '' : (state.sign?.(i) ?? '')
+      if ((node.sign?.name ?? '') !== sign) {
+        node.sign?.plate.removeFromParent()
+        node.sign = sign && { name: sign, plate: signPlate(i + 1, sign, invalidate) }
+        if (sign) {
+          node.sign.plate.position.set(frontX - 1.24, 0.76, 4.88)
+          node.plot.add(node.sign.plate)
+        }
+        changed = true
+      }
+      const hideRoof = !walk && i === mine && cut
       const level = hideRoof && house?.plans ? state.level : 0
       const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? facing(state) : 0
-      // From near by the rooms show through the windows, and through the door when it opens.
-      const peek =
-        !simple && !state.aerial && inside === null && !!house && !hideRoof && (walk || i === mine)
+      // From near by the rooms show through the windows, and through the door when it opens. Someone
+      // going in finds everything as it was.
+      const peek = !simple && !state.aerial && !!house && !hideRoof && (walk || i === mine)
       if (
         node.house === house &&
         node.gift === gift &&
         node.hideRoof === hideRoof &&
         node.level === level &&
         node.simple === simple &&
-        node.interior === (inside === i) &&
         node.quadrant === quadrant &&
         node.clear === clear &&
         !!node.peek === peek &&
@@ -677,6 +719,7 @@ export function world(canvas) {
         return
       changed = true
       if (node.house !== house || node.gift !== gift || !current) {
+        chartRooms(i, gift ? null : house)
         const w = (house?.width ?? 6) / 2 + 0.2,
           d = (house?.depth ?? 4.5) / 2 + 0.2
         nature.build(
@@ -698,12 +741,12 @@ export function world(canvas) {
       const swung = node.walk === walk && node.house === house ? (node.leaves ?? []) : []
       drop(node)
       const old = node.building
-      if (old && !turned) dispose(old)
+      if (old && melts) melting.push(old)
+      else if (old && !turned) dispose(old)
       const m = new Model()
       m.simple = simple
       m.rooms = peek || hideRoof
       node.simple = simple
-      node.interior = inside === i
       node.quadrant = quadrant
       node.clear = clear
       node.peek = peek
@@ -714,7 +757,7 @@ export function world(canvas) {
       else if (!house) emptyLot(m)
       else {
         if (isLot(house) && !clear) emptyLot(m)
-        houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear, peek)
+        houseModel(m, house, hideRoof, quadrant, level, clear, peek)
       }
       node.building = m.group()
       node.solids = house && !isLot(house) ? [] : footprint(m.parts)
@@ -725,7 +768,7 @@ export function world(canvas) {
         // A door that stands open stays open when the house is drawn anew.
         const same = swung.find((o) => o.front === leaf.front && o.hinge.distanceTo(leaf.hinge) < 0.01)
         if (!same) return { ...leaf, group, angle: null }
-        group.rotation.y = same.angle ?? 0
+        turnLeaf({ ...leaf, group }, same.angle ?? 0)
         return { ...leaf, group, angle: same.angle, target: same.target, swing: same.swing }
       })
       node.house = house
@@ -734,6 +777,20 @@ export function world(canvas) {
       node.building.position.set(x, 0, z)
       scene.add(node.building)
       node.building.visible = node.plot.visible = node.on ?? true
+      if (melts && node.building.visible) {
+        const fresh = [node.hedge.groups[0], node.plot, node.building]
+        // The new shows through exactly the holes the old leaves.
+        node.swapping = startFade(
+          melting.length ? [fresh, melting] : [fresh],
+          (k, old) => (old ? [k, 1] : [0, k]),
+          () => {
+            node.swapping = null
+            melting.forEach(dispose)
+          },
+          0,
+          true,
+        )
+      } else melting.forEach(dispose)
       if (turned)
         node.turning = startFade(
           [old, node.building],
@@ -744,13 +801,6 @@ export function world(canvas) {
           },
         )
     })
-    lamp.intensity = inside === null ? 0 : 2.6
-    windowLight.intensity = inside === null ? 0 : 2.6
-    if (inside !== null) {
-      const center = plots[inside]
-      lamp.position.set(center.x - 0.25, 2.14 + state.level * storey, center.z + 0.37)
-      windowLight.position.set(center.x + 1.7, 1.98, center.z - 1.35)
-    }
     if (grid.visible !== (!walk && !!state.grid)) dirty = true
     grid.visible = !walk && !!state.grid
     grid.position.set(
@@ -759,6 +809,11 @@ export function world(canvas) {
       plots[mine].z,
     )
     if (changed) invalidate()
+  }
+  // Most doors turn on their hinges, a paper one slides along the wall.
+  function turnLeaf({ group, along, hinge }, by) {
+    if (along) group.position.copy(hinge).addScaledVector(along, by)
+    else group.rotation.y = by
   }
   // Doors and gates open for the walker and shut behind them.
   // Tells whether one has just begun to move, for the sound of it.
@@ -779,7 +834,7 @@ export function world(canvas) {
           walker.level === level &&
           Math.hypot(walker.x - X, walker.z - Z) < reach
         // Front doors open towards the street; others swing away from the walker.
-        if (open && !leaf.front && !leaf.angle) {
+        if (open && !leaf.front && !leaf.angle && !leaf.along) {
           const side = (walker.x - X) * leaf.facing.x + (walker.z - Z) * leaf.facing.z
           const away = side > 0 ? 1 : -1
           leaf.swing = Math.abs(leaf.swing) * away * Math.sign(leaf.width)
@@ -792,7 +847,7 @@ export function world(canvas) {
         const angle = leaf.angle ?? target
         const next = angle + (target - angle) * Math.min(1, seconds * 9)
         leaf.angle = Math.abs(next - target) < 0.01 ? target : next
-        leaf.group.rotation.y = leaf.angle
+        turnLeaf(leaf, leaf.angle)
         if (leaf.angle === target) renderer.shadowMap.needsUpdate = true
         dirty = true
       }
@@ -1087,6 +1142,7 @@ export function world(canvas) {
       state.aerial,
       yaw,
       pitch,
+      state.tilt,
       zoom,
       cut,
       state.design,
@@ -1135,9 +1191,8 @@ export function world(canvas) {
     dirty = false
     if (outside !== (inside === null)) {
       outside = !outside
-      setFill()
     }
-    air.outdoors.value = Number(outside)
+    air.lit.value = Number(walk || !cut)
     if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = 0.021
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
@@ -1188,13 +1243,15 @@ export function world(canvas) {
         offset = 0,
         slide = 0,
         near = null
-      const polar = state.design ? 0.42 : cut ? 0.64 : pi / 2 - pitch
+      const polar = state.design ? 0.42 + state.tilt : cut ? 0.64 + state.tilt : pi / 2 - pitch
       if (walk)
         height = (state.showcase ? Math.max(15.85, 16 / aspect) : Math.max(33, 40 / aspect)) / zoom
       else {
         // The house fills what the bars at the top and the bottom leave free.
         const over =
-          document.querySelector('.coach, .levels, .hero')?.getBoundingClientRect().bottom ?? 0
+          (
+            document.querySelector('.coach, .levels') ?? document.querySelector('.modes')
+          )?.getBoundingClientRect().bottom ?? 0
         const under = innerHeight - (innerHeight < 560 ? 54 : 84)
         // The shelves stand at the side, or at the bottom of an upright screen.
         const dock = document.querySelector('#dock')?.getBoundingClientRect()
@@ -1265,7 +1322,7 @@ export function world(canvas) {
     const range = wide ? 76 : state.aerial ? 34 : camera === perspective ? 19 : 14
     if (
       sun.shadow.camera.right !== range ||
-      sun.target.position.distanceTo(target) > 3 ||
+      sun.target.position.distanceTo(target) > 2 ||
       renderer.shadowMap.needsUpdate
     ) {
       Object.assign(sun.shadow.camera, {
@@ -1276,6 +1333,14 @@ export function world(canvas) {
         far: range * 6,
       })
       sun.shadow.camera.updateProjectionMatrix()
+      // The map of the shadows moves by whole dots, so the edges of shadows stay where they are.
+      const dot = (2 * range) / sun.shadow.mapSize.x,
+        side = new T.Vector3(0, 1, 0).cross(air.sunDir.value).normalize(),
+        rise = air.sunDir.value.clone().cross(side)
+      for (const axis of [side, rise]) {
+        const along = target.dot(axis)
+        target.addScaledVector(axis, Math.round(along / dot) * dot - along)
+      }
       sun.target.position.copy(target)
       sun.position.copy(target).addScaledVector(air.sunDir.value, range * 2.2 + 8)
       renderer.shadowMap.needsUpdate = true

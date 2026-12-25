@@ -86,7 +86,7 @@ try {
     renderer.setSize(256, 256)
     renderer.clear()
     const icon = new Model()
-    houseModel(icon, { ...starter(), parts: [] }, false, false)
+    houseModel(icon, { ...starter(), parts: [] }, false)
     scene.add(icon.group())
     camera.position.set(7, 8, 17)
     camera.lookAt(0, 2.5, 0)
