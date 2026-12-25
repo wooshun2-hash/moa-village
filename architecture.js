@@ -2,6 +2,8 @@ import { entrance, windowTrim } from './exterior.js'
 import { Vector3 } from 'three'
 import {
   finishAt,
+  lookOf,
+  mates,
   roomsOf,
   farWalls,
   onFloor,
@@ -59,7 +61,8 @@ export function sash(m, h, width, height, round = false, joined = [false, false]
   }
   if (!low)
     for (const face of [-1, 1]) {
-      const z = face * 0.108
+      // Casings of two shapes may meet, and then one lies over the other.
+      const z = face * (0.108 + i * 0.001)
       for (const [n, side] of [-1, 1].entries())
         if (!joined[n]) m.box(color, side * (width / 2 + trim / 2 - 0.012), 0, z, trim, height, 0.045)
       across(color, height / 2 + trim / 2 - 0.012, z, trim - 0.012, trim, 0.05)
@@ -98,6 +101,37 @@ export function insetDoor(m, h, width, doorPart) {
   m.frame = prev.clone().scale(new Vector3(width / (h.door === 7 ? 1.88 : 1.48), 0.96, 0.32))
   m.at(0, 0, -0.06, 0, () => doorPart(m, h.door, h.tint.door))
   m.frame = prev
+}
+// One piece of a door as wide as a car: slatted boards, or glass in a dark frame. `ends` tells on
+// which sides the door stops.
+export function wideDoor(m, h, height, ends) {
+  const glazed = h.door === 9,
+    c = h.tint.door || (glazed ? '#3b474c' : '#e9ebe6')
+  if (glazed) {
+    m.shape('glass', '#ffffff', 0, height / 2, 0, 1, height, 0.022)
+    for (const y of [0.05, height - 0.04]) m.box(c, 0, y, 0, 1, 0.09, 0.09)
+    for (const [n, side] of [-1, 1].entries())
+      m.box(
+        c,
+        side * (0.5 - (ends[n] ? 0.03 : 0.0125)),
+        height / 2,
+        0,
+        ends[n] ? 0.06 : 0.025,
+        height,
+        0.09,
+      )
+    return
+  }
+  const rows = Math.max(1, Math.round(height / 0.45)),
+    tall = height / rows
+  m.box(c, 0, height / 2, 0, 1, height, 0.07)
+  for (let k = 0; k < rows; k++)
+    for (const side of [-1, 1]) m.box(c, 0, (k + 0.5) * tall, side * 0.038, 1, tall - 0.028, 0.026)
+  if (height < 1.5) return
+  // A row of small panes near the top.
+  for (const x of [-0.25, 0.25])
+    for (const side of [-1, 1])
+      m.box('#a9cdd3', x, height - tall * 1.5, side * 0.053, 0.38, tall * 0.56, 0.012)
 }
 export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPart }) {
   const stairs = h.plans[0].stair
@@ -196,6 +230,8 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
         segments.some(
           (o) =>
             o.type === 'window' &&
+            windowHole(lookOf(h, i, o.id).window).height ===
+              windowHole(lookOf(h, i, one.id).window).height &&
             o.v === one.v &&
             o.normal === one.normal &&
             Math.abs(o.x - one.x - (one.v ? 0 : step)) < 0.01 &&
@@ -207,24 +243,44 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
         if (type === 'wall') continue
         const low = far && !far.has(id)
         const angle = v ? (normal < 0 ? -pi / 2 : pi / 2) : normal < 0 ? pi : 0
+        const own = lookOf(h, i, id)
         m.at(x, 0.12, z, angle, () => {
           const height = low ? 0.64 : 2.82
           m.pick = (type === 'window' ? 'windows:' : 'doors:') + i + ':' + id
           if (type === 'window') {
-            const { y, height: size, round } = windowHole(h.window)
+            const { y, height: size, round } = windowHole(own.window)
             // Which way along the wall is this window's own right hand
             const right = v === normal < 0 ? len : -len
             const joined = round ? [false, false] : [beside(segment, -right), beside(segment, right)]
-            if (low) return m.at(0, height + 0.24, 0, 0, () => sash(m, h, len, 0.5, false, joined, true))
-            if (normal && !inside) windowTrim(m, h, len, y - 0.12, size, i + ':' + id, joined)
-            m.at(0, y - 0.12, 0, 0, () => sash(m, h, len, size, round, joined))
+            if (low)
+              return m.at(0, height + 0.24, 0, 0, () => sash(m, own, len, 0.5, false, joined, true))
+            if (normal && !inside) windowTrim(m, own, len, y - 0.12, size, i + ':' + id, joined)
+            m.at(0, y - 0.12, 0, 0, () => sash(m, own, len, size, round, joined))
           } else {
             // The frame goes no higher than the door itself.
             const jamb = low ? height : 2.24
+            if (own.door >= 8) {
+              const all = mates(p, id),
+                at = all.indexOf(id)
+              // Seen along the wall, the first piece lies to the left or to the right.
+              const turned = v === normal < 0
+              const ends = [at === 0, at === all.length - 1]
+              if (!turned) ends.reverse()
+              for (const [n, side] of [-1, 1].entries())
+                if (ends[n]) m.box(trim, side * 0.475, jamb / 2, 0, 0.089, jamb, 0.225)
+              if (!low) m.box(trim, 0, 2.23, 0, 1 + (ends[0] || ends[1] ? 0.07 : 0), 0.14, 0.24)
+              m.box('#8d918c', 0, 0.02, 0, 1, 0.04, 0.24)
+              m.leaf(-0.5, 1, -pi * 0.46, () =>
+                m.at(0.5, 0, 0, 0, () => wideDoor(m, own, low ? 0.6 : 2.16, ends)),
+              )
+              if (!low && !inside && normal && at === Math.floor(all.length / 2))
+                entrance(m, h, all.length / 2 + 0.2)
+              return
+            }
             for (const side of [-1, 1]) m.box(trim, side * 0.475, jamb / 2, 0, 0.089, jamb, 0.225)
             if (!low) m.box(trim, 0, 2.23, 0, 1.07, 0.14, 0.24)
             if (!low && !inside && normal) {
-              insetDoor(m, h, 0.92, doorPart)
+              insetDoor(m, own, 0.92, doorPart)
               entrance(m, h, 0.699)
             } else {
               m.box('#dc9d5e', 0, 0.025, 0, 1, 0.05, 0.28)
@@ -235,7 +291,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
                   -pi * 0.46,
                   () => {
                     m.box(
-                      h.tint.door || '#ad7147',
+                      own.tint.door || '#ad7147',
                       0.435,
                       low ? 0.31 : 1.06,
                       0,

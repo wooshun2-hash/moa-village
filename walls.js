@@ -1,4 +1,4 @@
-import { edge as cellAt, storey } from './plan.js'
+import { edge as cellAt, lookOf, storey } from './plan.js'
 
 // The walls of one floor, drawn as whole stretches with holes left for the windows and doors,
 // so that nothing shows where one piece would meet the next and a pattern runs on unbroken.
@@ -99,7 +99,7 @@ export function drawWalls(m, runs, { h, paper = () => ({}), floor, color, trim, 
       .filter((p) => p.type === 'door' || (p.type === 'window' && !low))
       .map((p) => {
         if (p.type === 'door') return { from: p.from, to: p.to, low: 0, high: low ? height : doorTop }
-        const { y, height: size, round } = windowHole(h.window)
+        const { y, height: size, round } = windowHole(lookOf(h, floor, p.id).window)
         return { from: p.from, to: p.to, low: y - size / 2, high: y + size / 2, round }
       })
       // Windows side by side share one hole, so no wall shows between them.

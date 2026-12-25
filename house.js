@@ -1,5 +1,5 @@
 import { fitting, entrance, windowTrim } from './exterior.js'
-import { architecture, sash, insetDoor } from './architecture.js'
+import { architecture, sash, insetDoor, wideDoor } from './architecture.js'
 import { onFloor, storey } from './plan.js'
 import { patterned } from './walls.js'
 import { fit } from './solids.js'
@@ -19,6 +19,12 @@ function windowPart(m, i, tint) {
   windowTrim(m, h, 1.3, 0, size)
 }
 function doorPart(m, i, tint) {
+  if (i >= 8) {
+    const h = { door: i, tint: { door: tint } }
+    for (const n of [-1, 0, 1]) m.at(n, 0, 0, 0, () => wideDoor(m, h, 2.16, [n < 0, n > 0]))
+    for (const x of [-1.55, 1.55]) m.box(wood, x, 1.12, 0, 0.1, 2.24, 0.2)
+    return m.box(wood, 0, 2.24, 0, 3.2, 0.12, 0.2)
+  }
   const c = tint || doors[i],
     arch = i === 0 || i === 7
   const w = i === 7 ? 1.63 : 1.23,
@@ -100,7 +106,7 @@ function wallCard(m, i, c) {
 }
 export function sample(m, item, c) {
   if (item.group === 14) return fitting(m, item.type, item.i, c)
-  const i = item.style
+  const i = item.type === 'door' && item.shelf ? item.i + 8 : item.style
   switch (item.type) {
     case 'extra':
       extraModel(m, item, c)

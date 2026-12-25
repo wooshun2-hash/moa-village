@@ -80,6 +80,7 @@ const shelves = [
     -1,
     '나무 천장|진한 나무 천장|하얀 판자 천장|나무 기둥 천장|하얀 기둥 천장|콘크리트 천장|액자 무늬 천장|네모칸 천장|한지 천장|검은 천장|크림색 천장|올리브색 천장|밝은 나무판 천장|세로 나무 천장|교실 천장|남색 천장',
   ],
+  ['넓은 문', -1, '차고 문|넓은 유리문'],
 ]
 export const fittings = ['porch', 'awning', 'ledge', 'lantern']
 export const shelfNames = shelves.map(([name]) => name)
@@ -88,7 +89,7 @@ export const additions = shelves.flatMap(([shelf, room, names], group) =>
     const type =
       group === 14
         ? fittings[Math.floor(i / 4)]
-        : ({ 11: 'paper', 12: 'floor', 13: 'facade', 15: 'ceiling' }[group] ?? 'extra')
+        : ({ 11: 'paper', 12: 'floor', 13: 'facade', 15: 'ceiling', 16: 'door' }[group] ?? 'extra')
     return {
       name,
       room,

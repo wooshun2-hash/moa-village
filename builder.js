@@ -8,10 +8,12 @@ import {
   drawWall,
   farWalls,
   isOuter,
+  keepLooks,
   keepSides,
   keepStair,
   layout,
   line,
+  mates,
   nearestStair,
   nextEdge,
   opening,
@@ -25,6 +27,7 @@ import {
   storey,
   validPlans,
   wallRun,
+  wideSlots,
   withOpenings,
   withUpper,
 } from './plan.js'
@@ -34,20 +37,21 @@ const green = '#18c08a',
   yellow = '#ffc83d'
 const pi = Math.PI
 export const hints = {
-  pick: '벽을 끌면 집이 커져요. 문, 창문, 계단도 끌어서 옮겨요.',
-  room: '바닥을 끌어서 네모를 그려요. 집에 겹쳐 그리면 이어져요.',
-  wall: '집 안에 선을 그으면 방이 나뉘어요.',
-  doors: '초록 칸을 누르면 문이 생기고, 달린 문을 누르면 없어져요.',
-  windows: '초록 칸을 누르면 창문, 벽을 따라 쭉 끌면 넓은 통창이 돼요.',
-  stair: '계단을 놓을 바닥을 눌러요. 2층도 같이 생겨요.',
-  erase: '바닥을 끌면 그만큼 지워져요. 벽이나 문은 눌러서 지워요.',
+  pick: '벽을 잡고 끌면 방이 커져요',
+  room: '바닥을 끌어서 네모를 그려요',
+  wall: '집 안에 선을 그으면 방이 나뉘어요',
+  doors: '초록 칸을 누르면 문이 달려요',
+  windows: '초록 칸을 누르거나 벽을 따라 쭉 끌어요',
+  stair: '계단을 놓을 바닥을 눌러요',
+  erase: '지울 것을 눌러요. 바닥은 끌어요',
 }
 
 const inYard = (p) => lookup[p.id].room === 5
 const facingOf = ({ dx, dz }) => (dz < 0 ? 0 : dx > 0 ? 1 : dz > 0 ? 2 : 3)
 
 // Building straight on the 3D house. Everything is measured in half-tile grid units.
-export function createBuilder({ game, s, own, change, render, toast, chime }) {
+// `lookFor` tells the shape and colours for the next window or door, or nothing for the common ones.
+export function createBuilder({ game, s, own, change, render, toast, lookFor }) {
   const label = document.createElement('div')
   label.id = 'measure'
   document.body.append(label)
@@ -147,6 +151,7 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
         both[1],
       ]
     }
+    both = both.map(keepLooks)
     change(
       { ...own(), plans: both, walls: [], parts: keepSides(own().parts, before, both, inYard) },
       true,
@@ -159,9 +164,10 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
       const { stair, ...lower } = plans()[0]
       return commit(null, [lower, plans()[1]])
     }
-    if (hit.kind === 'doors' && !s.level && p.doors.length === 1)
+    const all = hit.kind === 'wall' ? [] : mates(p, hit.id)
+    if (hit.kind === 'doors' && !s.level && p.doors.length === all.length)
       return toast('문은 하나는 있어야 집에 들어갈 수 있어요')
-    if (hit.kind !== 'wall') return commit(opening(p, hit.id, null))
+    if (hit.kind !== 'wall') return commit(all.reduce((q, id) => opening(q, id, null), p))
     if (isOuter(p, hit.id)) return toast('바깥벽은 못 지워요. 지울 바닥을 끌어 보세요')
     commit(drawWall(p, wallRun(p, hit.id, true), true))
   }
@@ -207,7 +213,7 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     if (hit.kind === 'stair') return plans()[0].stair ? stairBox(plans()[0].stair, c) : []
     if (hit.kind === 'wall')
       return wallBox(wallRun(plan(), hit.id, tool === 'erase'), tallness(hit.id) > 1 ? 2.86 : 0.74, c)
-    return [holeBox(hit.kind, hit.id, c)]
+    return mates(plan(), hit.id).map((id) => holeBox(hit.kind, id, c))
   }
   function paint() {
     if (!s.design) {
@@ -275,11 +281,12 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
       boxes.push({ x: X(ghost.a.x), y: y + 0.12, z: Z(ghost.a.z), w: 0.24, h: 0.24, d: 0.24, c: green })
     if (tool === 'doors' || tool === 'windows')
       for (const id of spacedSlots(plan(), tool))
-        if (ghost?.id !== id) boxes.push(holeBox(tool, id, '#8af0c4'))
+        if (!moving && ghost?.id !== id && !ghost?.ids?.includes(id))
+          boxes.push(holeBox(tool, id, '#8af0c4'))
     if (ghost?.type === 'hole')
       for (const id of ghost.ids ?? [ghost.id]) boxes.push(holeBox(ghost.kind, id, green))
     if (ghost?.type === 'stair') boxes.push(...stairBox(ghost.stair, green))
-    if (ghost?.type === 'hit') boxes.push(...shapeOf(ghost.hit, tool === 'pick' ? yellow : red))
+    if (ghost?.type === 'hit') boxes.push(...shapeOf(ghost.hit, tool === 'erase' ? red : yellow))
     else if (picked && !moving) boxes.push(...shapeOf(picked, yellow))
     if (moving?.kind === 'wall') {
       const cells = layout(moving.plans[s.level]).cells.size / 4
@@ -313,6 +320,10 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
         return
       }
       ghost = id === null ? null : { type: 'hole', kind: tool, id }
+      // A wide door takes three places in a row, or as many as there are.
+      if (ghost && lookFor(tool)?.i >= 8)
+        for (let count = 3; count > 1 && !ghost.ids; count--)
+          ghost.ids = roomFor(e, plan(), tool, count, id)
     } else if (tool === 'stair') {
       const at = grid(e)
       const key = at && [Math.round(at.x), Math.round(at.z), turn].join()
@@ -320,6 +331,13 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
       const found = at && nearestStair(withoutStair(), at.x, at.z, turn)
       ghost = found && { type: 'stair', key, stair: found.stair }
     }
+  }
+  // The row of `count` places closest to the hand, holding `id` when it is given.
+  function roomFor(e, p, kind, count, id) {
+    const rows = wideSlots(p, kind, count).filter((all) => id === undefined || all.includes(id))
+    const centre = (all) => all[Math.floor(count / 2)]
+    const best = closest(e, rows.map(centre), 2, id === undefined ? 160 : Infinity)
+    return rows.find((all) => centre(all) === best)
   }
   // Windows side by side, from the one first pressed to the one under the hand.
   function row(e) {
@@ -338,11 +356,6 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     }
     const [ahead, behind] = [list(1), list(-1)]
     const last = closest(e, [...ahead, ...behind], 2, Infinity)
-    // A shaky press on a window is still a press.
-    if (last === drag.first && plan().windows.includes(last)) {
-      ghost = { type: 'hit', hit: { kind: 'windows', id: last } }
-      return
-    }
     const ids = ahead.includes(last) ? ahead : behind
     ghost = { type: 'hole', kind: 'windows', id: drag.first, ids: ids.slice(0, ids.indexOf(last) + 1) }
   }
@@ -389,7 +402,10 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     } else {
       drag = {}
       aim(e)
-      if (tool === 'windows' && ghost) drag.first = ghost.id ?? ghost.hit.id
+      // One that is there already can be dragged along the walls, or pressed to change it.
+      picked = ghost?.type === 'hit' ? ghost.hit : null
+      if (picked) drag = { hit: picked, at: grid(e) }
+      else if (tool === 'windows' && ghost) drag.first = ghost.id
     }
     paint()
     game.draw(s)
@@ -422,10 +438,14 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
         )
       ghost = found && { type: 'stair', stair: found.stair }
     } else {
-      moving ??= { kind: 'hole', plan: opening(plan(), hit.id, null) }
+      if (!moving) {
+        const all = mates(plan(), hit.id)
+        moving = { kind: 'hole', count: all.length, look: plan().looks?.[hit.id] }
+        moving.plan = all.reduce((p, id) => opening(p, id, null), plan())
+      }
       moving.plans = swap(moving.plan)
-      const id = closest(e, openingSlots(moving.plan, hit.kind), 2, 160)
-      ghost = id === null ? null : { type: 'hole', kind: hit.kind, id }
+      const ids = roomFor(e, moving.plan, hit.kind, moving.count)
+      ghost = ids ? { type: 'hole', kind: hit.kind, id: ids[0], ids } : null
     }
     refresh()
   }
@@ -444,7 +464,7 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
   }
   function move(e) {
     if (!drag) return
-    if (tool === 'pick') return carry(e)
+    if (drag.hit && tool !== 'erase') return carry(e)
     if (tool === 'room' || tool === 'wall') {
       const at = grid(e)
       if (!at) return
@@ -479,13 +499,15 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     if (!drag) return
     const was = { drag, ghost, moving }
     drag = ghost = moving = null
-    if (tool === 'pick') {
+    if (was.drag.hit && tool !== 'erase') {
       if (was.moving?.kind === 'wall') {
         if (was.moving.plans !== plans() && commit(null, was.moving.plans, true))
           picked = { kind: 'wall', id: was.moving.id }
       } else if (was.moving && was.ghost?.type === 'hole') {
-        const { kind, id } = was.ghost
-        if (id !== was.drag.hit.id && commit(opening(was.moving.plan, id, kind))) picked = { kind, id }
+        const { kind, id, ids } = was.ghost
+        const put = (p, at) => opening(p, at, kind, was.moving.look)
+        if (!ids.includes(was.drag.hit.id) && commit(ids.reduce(put, was.moving.plan)))
+          picked = { kind, id }
       } else if (was.moving && was.ghost?.type === 'stair') place(was.ghost.stair)
       else if (was.moving) toast('붙일 자리가 없어서 원래대로 뒀어요')
     } else if (tool === 'room') {
@@ -509,10 +531,9 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     } else if (tool === 'erase') {
       if (was.ghost?.type === 'rub') rub(was.ghost)
       else if (was.drag.hit) remove(was.drag.hit)
-    } else if (was.ghost?.type === 'hit') remove(was.ghost.hit)
-    else if (was.ghost?.type === 'hole') {
+    } else if (was.ghost?.type === 'hole') {
       const ids = (was.ghost.ids ?? [was.ghost.id]).filter((id) => !plan()[tool].includes(id))
-      if (ids.length) commit(ids.reduce((p, id) => opening(p, id, tool) ?? p, plan()))
+      if (ids.length) commit(ids.reduce((p, id) => opening(p, id, tool, lookFor(tool)) ?? p, plan()))
     } else if (was.ghost?.type === 'stair') place(was.ghost.stair)
     else if (tool === 'stair') toast('계단은 앞뒤로 3칸쯤 빈 바닥이 필요해요')
     else toast('벽 가까이에 놓아 주세요')
@@ -609,6 +630,18 @@ export function createBuilder({ game, s, own, change, render, toast, chime }) {
     },
     copy() {
       commit(null, withUpper(plans()))
+    },
+    pick(hit) {
+      picked = hit
+    },
+    // Gives the picked window or door another shape or colour.
+    restyle(look) {
+      const p = plan(),
+        put = (q, id) => opening(q, id, picked.kind, look)
+      return commit(mates(p, picked.id).reduce(put, p))
+    },
+    dropStair() {
+      remove({ kind: 'stair' })
     },
     get tool() {
       return tool

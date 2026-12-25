@@ -21,6 +21,43 @@ export function line(a, b) {
   else for (let x = Math.min(a.x, b.x); x < Math.max(a.x, b.x); x++) ids.push(edge(x, a.z))
   return ids
 }
+// A window or door may have a shape and colours of its own, kept in the plan under its place:
+// `i` the shape, `c` the colour, and for windows `bars`, `shutters` and `bare`.
+function validLooks(looks) {
+  const color = (c) => c == null || (typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c))
+  return (
+    looks == null ||
+    (typeof looks === 'object' &&
+      !Array.isArray(looks) &&
+      Object.keys(looks).length <= 60 &&
+      Object.entries(looks).every(
+        ([id, l]) =>
+          /^\d{1,4}$/.test(id) &&
+          l &&
+          Number.isInteger(l.i) &&
+          l.i >= 0 &&
+          l.i <= 8 &&
+          [l.c, l.bars, l.shutters].every(color) &&
+          [undefined, true].includes(l.bare),
+      ))
+  )
+}
+// The house as one of its windows or doors sees it: the common look, or the one it has itself.
+export function lookOf(h, level, id) {
+  const l = h.plans?.[level]?.looks?.[id]
+  if (!l) return h
+  const tint = { ...h.tint, window: l.c, door: l.c, bars: l.bars, shutters: l.shutters }
+  return { ...h, window: l.i, door: l.i, bare: l.bare, tint }
+}
+// Looks of windows and doors that are gone are forgotten.
+export function keepLooks(p) {
+  if (!p.looks) return p
+  const { looks, ...rest } = p,
+    there = Object.entries(looks).filter(
+      ([id]) => p.doors.includes(Number(id)) || p.windows.includes(Number(id)),
+    )
+  return there.length ? { ...rest, looks: Object.fromEntries(there) } : rest
+}
 export function validPlans(plans) {
   return (
     Array.isArray(plans) &&
@@ -42,7 +79,10 @@ export function validPlans(plans) {
         const { dx, dz } = coords(id)
         if (dx > cols || dz > rows) return false
       }
-      return [...p.doors, ...p.windows].every((id) => walls.delete(id) && walls.delete(nextEdge(id)))
+      return (
+        validLooks(p.looks) &&
+        [...p.doors, ...p.windows].every((id) => walls.delete(id) && walls.delete(nextEdge(id)))
+      )
     })
   )
 }
@@ -54,13 +94,16 @@ export function drawWall(p, ids, erase = false) {
   const remains = (id) => edges.has(id) && edges.has(nextEdge(id))
   return { ...p, edges: [...edges], doors: p.doors.filter(remains), windows: p.windows.filter(remains) }
 }
-export function opening(p, id, kind) {
+export function opening(p, id, kind, look) {
   const end = nextEdge(id)
   if (!p.edges.includes(id) || !p.edges.includes(end)) return null
   const clear = (k) => k !== id && k !== end && nextEdge(k) !== id
   const q = { ...p, doors: p.doors.filter(clear), windows: p.windows.filter(clear) }
   if (kind) q[kind].push(id)
-  return q
+  const { [id]: _, ...looks } = p.looks ?? {}
+  if (look && kind) looks[id] = look
+  if (p.looks || look) q.looks = looks
+  return keepLooks(q)
 }
 function polygon(points) {
   return points.reduce((p, [x, z], i) => {
@@ -504,7 +547,7 @@ export function withUpper(plans) {
     .segments.filter((w) => w.normal)
     .flatMap(unitsOf)
   const windows = lower.windows.filter((id) => edges.includes(id) && edges.includes(nextEdge(id)))
-  return [lower, { edges, doors: [], windows }]
+  return [lower, keepLooks({ edges, doors: [], windows, ...(lower.looks && { looks: lower.looks }) })]
 }
 export function addStair(plans, s) {
   const [lower, upper] = withUpper(plans)
@@ -628,6 +671,29 @@ function tilesIn(a, b) {
       tiles.add(edge(x, z))
   return tiles
 }
+// Wide doors (shapes 8 and up) stand side by side as one. All the pieces of the one at `id`.
+export function mates(p, id) {
+  const shape = (at) => (p.doors.includes(at) ? (p.looks?.[at]?.i ?? 0) : 0)
+  const all = [id],
+    pace = 2 * (nextEdge(id) - id)
+  if (shape(id) < 8) return all
+  for (const step of [-pace, pace])
+    for (let at = id + step; shape(at) === shape(id) && inLine(id, at); at += step) all.push(at)
+  return all.sort((a, b) => a - b)
+}
+const inLine = (a, b) => {
+  const [m, n] = [coords(a), coords(b)]
+  return m.v === n.v && (m.v ? m.x === n.x : m.z === n.z)
+}
+// The places for something `count` openings wide, each as the list of its openings.
+export function wideSlots(p, kind, count) {
+  const free = new Set(openingSlots(p, kind))
+  return [...free].flatMap((id) => {
+    const pace = 2 * (nextEdge(id) - id)
+    const all = Array.from({ length: count }, (_, n) => id + n * pace)
+    return all.every((at) => free.has(at) && inLine(id, at)) ? [all] : []
+  })
+}
 // Places for doors or windows that do not overlap, so each can be shown and pressed on its own.
 export function spacedSlots(p, kind) {
   const taken = new Set([...p.doors, ...p.windows].flatMap((id) => [id, nextEdge(id)]))
@@ -730,6 +796,9 @@ function pushOnce(p, run, dir) {
     edges: [...kept],
     doors: p.doors.map(shift).filter(stays),
     windows: p.windows.map(shift).filter(stays),
+    ...(p.looks && {
+      looks: Object.fromEntries(Object.entries(p.looks).map(([id, l]) => [shift(Number(id)), l])),
+    }),
   }
 }
 // Push one half-tile at a time and stop at the last arrangement that still works.

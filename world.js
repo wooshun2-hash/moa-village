@@ -993,7 +993,34 @@ export function world(canvas) {
   let shown = null,
     glide = null,
     eye = null
-  const names = ['x', 'y', 'z', 'polar', 'yaw', 'radius', 'height', 'offset']
+  const names = ['x', 'y', 'z', 'polar', 'yaw', 'radius', 'height', 'offset', 'slide']
+  // The room a house takes up, so the view can come as close as its size allows.
+  // `level` is the storey looked into, or null for the whole house from outside.
+  function closeUp(house, level) {
+    if (!house) return null
+    let [x0, x1, z0, z1] = [house.width ?? 6, house.depth ?? 4.5].flatMap((n) => [-n / 2, n / 2])
+    let storeys = 1
+    if (house.plans) {
+      const wanted = level === null ? house.plans : [house.plans[level]]
+      const rects = wanted.flatMap((p) => rectangles(layout(p).cells))
+      if (!rects.length) return null
+      x0 = Math.min(...rects.map((r) => r.x - r.w / 2))
+      x1 = Math.max(...rects.map((r) => r.x + r.w / 2))
+      z0 = Math.min(...rects.map((r) => r.z - r.d / 2))
+      z1 = Math.max(...rects.map((r) => r.z + r.d / 2))
+      if (layout(house.plans[1]).cells.size) storeys = 2
+    }
+    const h =
+      level === null ? storeys * storey + (house.roofless ? 0.3 : house.roof === 1 ? 1.6 : 2.6) : 1.6
+    return {
+      x: (x0 + x1) / 2,
+      z: (z0 + z1) / 2,
+      w: x1 - x0,
+      d: z1 - z0,
+      h,
+      y: h / 2 + (level && house.plans ? level * storey : 0),
+    }
+  }
   // Follow the hand exactly, but travel smoothly whenever the view jumps.
   function travel(goal) {
     const now = performance.now()
@@ -1032,6 +1059,8 @@ export function world(canvas) {
       zoom,
       cut,
       state.design,
+      state.near,
+      state.panel,
       walk,
       inside,
       mine,
@@ -1102,42 +1131,65 @@ export function world(canvas) {
       const custom = !walk && (state.preview ?? state.houses[mine])?.plans
       const tall = !!custom && layout(custom[1]).cells.size > 0
       let height,
-        offset = 0
+        offset = 0,
+        slide = 0,
+        near = null
+      const polar = state.design ? 0.42 : cut ? 0.64 : pi / 2 - pitch
       if (walk)
         height = (state.showcase ? Math.max(15.85, 16 / aspect) : Math.max(33, 40 / aspect)) / zoom
       else {
         // The house fills what the bars at the top and the bottom leave free.
         const over =
           document.querySelector('.coach, .levels, .hero')?.getBoundingClientRect().bottom ?? 0
-        const under =
-          document.querySelector(innerHeight < 560 ? '#bench' : '#dock')?.getBoundingClientRect().top ||
-          innerHeight
-        const band = Math.max(110, under - over)
-        const need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4
-        height = Math.max((need * innerHeight) / band, (state.design ? 14 : 13) / aspect) / zoom
-        offset = ((innerHeight / 2 - (over + under) / 2) / innerHeight) * height
+        const under = innerHeight - (innerHeight < 560 ? 54 : 84)
+        // The shelves stand at the side, or at the bottom of an upright screen.
+        const dock = document.querySelector('#dock')?.getBoundingClientRect()
+        const aside = dock && dock.width < innerWidth * 0.6 && dock.right > innerWidth - 40
+        const floor = !dock || aside ? under : Math.min(under, dock.top - (innerHeight < 560 ? 0 : 60))
+        const left = document.querySelector('.tools.left')?.getBoundingClientRect().right ?? 0,
+          turns = document.querySelector('.tools.right')?.getBoundingClientRect(),
+          right = aside ? (turns?.left > innerWidth / 2 ? turns.left : dock.left) : innerWidth - left
+        const band = Math.max(110, floor - over),
+          span = Math.max(200, right - left)
+        let need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4,
+          wide = state.design ? 14 : 13
+        near = state.near ? closeUp(state.houses[mine], cut ? state.level : null) : null
+        if (near) {
+          const [c, n] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
+          need = Math.max(
+            5,
+            1.06 * ((near.w * n + near.d * c) * Math.cos(polar) + near.h * Math.sin(polar)) + 0.7,
+          )
+          wide = Math.max(6, 1.06 * (near.w * c + near.d * n) + 1.2)
+        }
+        height = Math.max((need * innerHeight) / band, (wide * innerHeight) / span) / zoom
+        offset = ((innerHeight / 2 - (over + floor) / 2) / innerHeight) * height
+        slide = ((innerWidth / 2 - (left + right) / 2) / innerHeight) * height
       }
       const v = travel({
-        x: f.x,
-        y: state.showcase
-          ? 3.52
-          : cut
-            ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
-            : tall
-              ? 3.6
-              : 2.2,
-        z: f.z + 0.42,
-        polar: state.design ? 0.42 : cut ? 0.64 : pi / 2 - pitch,
+        x: f.x + (near?.x ?? 0),
+        y: near
+          ? near.y
+          : state.showcase
+            ? 3.52
+            : cut
+              ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
+              : tall
+                ? 3.6
+                : 2.2,
+        z: near ? f.z + near.z : f.z + 0.42,
+        polar,
         yaw,
         radius: state.aerial ? 135 : 39,
         height,
         offset,
+        slide,
       })
       Object.assign(camera, {
         top: v.height / 2 - v.offset,
         bottom: -v.height / 2 - v.offset,
-        left: (-v.height * aspect) / 2,
-        right: (v.height * aspect) / 2,
+        left: (-v.height * aspect) / 2 + v.slide,
+        right: (v.height * aspect) / 2 + v.slide,
       })
       camera.updateProjectionMatrix()
       const aim = new T.Vector3(v.x, v.y, v.z)

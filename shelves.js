@@ -8,22 +8,23 @@ const typed =
   (a) =>
     types.includes(a.type)
 const span = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => from + i)
-export const tabs = ['즐겨찾기', '건축', '가구', '정원', '소품', '외관']
+export const tabs = ['찜', '짓기', '가구', '마당', '소품', '꾸미기']
 export const sections = {
   1: [
-    ['지붕', typed('roof')],
-    ['벽', typed('wall')],
+    ['방', typed()],
     ['창문', typed('window')],
-    ['현관문', typed('door')],
+    ['문', typed('door')],
+    ['계단', typed()],
+    ['지붕', typed('roof')],
+  ],
+  5: [
     ['벽지', typed('paper')],
     ['바닥', typed('floor')],
     ['천장', typed('ceiling')],
-  ],
-  5: [
-    ['외벽 마감', typed('facade')],
+    ['외벽', typed('wall', 'facade')],
     ['현관 지붕', typed('porch')],
     ['창문 차양', typed('awning')],
-    ['창가 화단·난간', typed('ledge')],
+    ['창가 화단', typed('ledge')],
     ['벽등', typed('lantern')],
     ['옥상 난간', typed('rail')],
   ],
@@ -34,7 +35,7 @@ export const sections = {
     ['책장·옷장', kindIn('furniture', [6, 7, 15], [19, 20, 21, 26, 28])],
     ['주방', kindIn('furniture', [12, 13, 14])],
     ['욕실', kindIn('furniture', [16, 17, 18, 19])],
-    ['TV·거울·칸막이', kindIn('furniture', [20], [18, 22, 23, 29])],
+    ['TV·거울', kindIn('furniture', [20], [18, 22, 23, 29])],
   ],
   3: [
     ['나무', kindIn('garden', [0, 1], [145])],
@@ -56,3 +57,15 @@ export const sections = {
     ['인형·취미', kindIn('decor', [5], span(160, 171))],
   ],
 }
+// The tab and the place on it of the shelf with this name.
+export function shelfAt(name) {
+  for (const [tab, list] of Object.entries(sections)) {
+    const i = list.findIndex(([n]) => n === name)
+    if (i >= 0) return [Number(tab), i]
+  }
+}
+// The shelf an item lies on.
+export const shelfOf = (item) =>
+  Object.values(sections)
+    .flat()
+    .find(([, has]) => has(item))[0]

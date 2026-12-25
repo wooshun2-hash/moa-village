@@ -2,7 +2,7 @@ import { createBuilder, hints } from './builder.js'
 import { createLobby } from './lobby.js'
 import { advance, bumps } from './walk.js'
 import { fit, furnitureSolids } from './solids.js'
-import { sections, tabs } from './shelves.js'
+import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
 import { clockText, createLesson, remaining } from './lesson.js'
 import { bridgeHeight, clearOfStreets, intoRiver, riverX } from './streets.js'
@@ -23,6 +23,8 @@ import {
   edge,
   vantage,
   finishAt,
+  lookOf,
+  mates,
   paintRoom,
   roomsOf,
 } from './plan.js'
@@ -32,7 +34,6 @@ import {
   createElement,
   Hammer,
   Footprints,
-  ChevronDown,
   CloudCheck,
   Settings,
   Volume2,
@@ -52,7 +53,6 @@ import {
   Heart,
   Search,
   ChevronLeft,
-  ChevronRight,
   X,
   Check,
   Users,
@@ -68,11 +68,13 @@ import {
   BrickWall,
   HousePlus,
   Camera,
-  Hand,
   Square,
-  PanelsTopLeft,
   ArrowUpRight,
   Copy,
+  CopyPlus,
+  PaintRoller,
+  PanelRightClose,
+  PanelRightOpen,
   School,
   Gift,
   Palette,
@@ -195,12 +197,16 @@ let history = [],
   sound = read('sound', true),
   mood = read('mood', 'day'),
   effects = read('effects', 'auto')
-let pages = 1,
-  tab = 1,
-  page = 0,
+let tab = 1,
   style = -1,
   // The open shelf of each tab.
-  shelf = {},
+  shelf = { 1: 4 },
+  // The shelves are put away to see more of the house.
+  folded = false,
+  // The shape and colours for the next window and door, once they differ from the common ones.
+  brush = {},
+  // The part of a window that the colours go to.
+  tinted = 'c',
   query = '',
   tool = '',
   selection = null,
@@ -216,7 +222,7 @@ let near = home,
   walkingTo,
   drag,
   activeKeys = new Set()
-const icons = [Heart, House, Armchair, Trees, Lamp, HousePlus]
+const icons = [Heart, Hammer, Armchair, Trees, Lamp, PaintRoller]
 const svg = (icon) => createElement(icon).outerHTML
 const safe = (str) => String(str).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';')
 function button(action, icon, label = '', title = label, cls = '', disabled = false) {
@@ -247,32 +253,23 @@ const noises = createSound(() => sound)
 game.setMood(mood)
 game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
-const builder = createBuilder({ game, s, own, change, render, toast })
+const builder = createBuilder({ game, s, own, change, render, toast, lookFor })
 const klass = createLesson({ button, modal, safe, nameOf: (id) => names[id] ?? '친구' })
-const buildTools = [
-  ['pick', Hand, '옮기기'],
-  ['room', Square, '방 그리기'],
-  ['wall', BrickWall, '벽 세우기'],
-  ['doors', DoorOpen, '문'],
-  ['windows', PanelsTopLeft, '창문'],
-  ['stair', ArrowUpRight, '계단'],
-  ['erase', Eraser, '지우개'],
-]
-// Light up the thing being placed, with a label over it that says what to do.
 const tag = document.createElement('div')
 tag.id = 'tag'
 tag.innerHTML = '<b>끌어서 옮겨요</b>'
 document.body.append(tag)
 let held = null
 function spot() {
-  const on = !front && !s.walk && !s.design && s.preview && selection?.item.room >= 0
+  const on = !front && !s.walk && !s.design && selection?.item.room >= 0
   held = null
   if (on) {
     const { item, x, z, r, index } = selection
     const size = fit.size(item.id, r)
-    const p = s.preview.parts[index ?? s.preview.parts.length - 1]
+    const house = s.preview ?? own()
+    const p = house.parts[index]
     const floor = fit.indoors(own(), p) ? 0.13 + (p.level ?? 0) * storey : 0.05
-    const lift = fit.rest(s.preview, p).y
+    const lift = fit.rest(house, p).y
     held = {
       x: x + (size.x0 + size.x1) / 2,
       z: z + (size.z0 + size.z1) / 2,
@@ -283,7 +280,7 @@ function spot() {
     }
   }
   game.spotlight(s.mine, held)
-  tag.className = held ? 'show' : ''
+  tag.className = held && !selection.moved ? 'show' : ''
 }
 function follow() {
   if (!held) return
@@ -292,7 +289,9 @@ function follow() {
 }
 // A ceiling is chosen while looking up at it from inside the room. From above it would pass for
 // a roof. The eye used for that is apart from the one that goes round the house.
-const ceilings = sections[1].findIndex(([name]) => name === '천장')
+const here = () => sections[tab]?.[shelf[tab] ?? 0]?.[0]
+// Shelves whose cards are used on the plan of the house, seen from above, and the tool for each.
+const buildingWith = { 방: 'pick', 창문: 'windows', 문: 'doors', 계단: 'stair' }
 function lookUp() {
   const on =
     !front &&
@@ -303,7 +302,7 @@ function lookUp() {
     !fixture &&
     !!own()?.plans &&
     layout(own().plans[s.level]).cells.size > 0 &&
-    (selection?.item.type === 'ceiling' || (!selection && !query && tab === 1 && shelf[1] === ceilings))
+    (selection?.item.type === 'ceiling' || (!selection && !query && here() === '천장'))
   if (!on) s.gaze = null
   else if (s.gaze?.level !== s.level) {
     const at = vantage(own().plans[s.level], roomNow())
@@ -313,6 +312,9 @@ function lookUp() {
 }
 const seen = () => (s.gaze ? { ...s, ...s.gaze, walk: true, inside: s.mine } : s)
 function update() {
+  s.near = s.design
+    ? ['windows', 'doors', 'stair', 'erase'].includes(builder.tool)
+    : tab !== 3 && !isLot(own())
   if (s.design) return builder.refresh()
   s.title = front
   spot()
@@ -378,11 +380,11 @@ function changeMode(walk) {
   s.showcase = false
   s.level = 0
   if (!walk) {
-    tab = 1
-    if (shelf[1] === ceilings) shelf[1] = 0
+    ;[tab, shelf[1]] = shelfAt('지붕')
     style = -1
     query = ''
-    page = 0
+    brush = {}
+    folded = false
   }
   reset()
   s.aerial = false
@@ -578,46 +580,95 @@ function catalogue() {
     (a) => sections[tab][shelf[tab] ?? 0][1](a) && (style < 0 || a.room < 0 || a.style === style),
   )
   if (style >= 0) return all
-  // One of each kind first, then the other styles.
-  const first = all.filter((a) => a.shelf || a.room < 0 || a.style === (a.kind * 3) % 8)
-  return [...new Set([...first, ...all])]
+  // One of each kind. Its other shapes are found once it stands there. Trees differ by name.
+  const names = new Set()
+  return all.filter((a) => {
+    if (a.shelf || a.room < 0 || (a.type === 'garden' && !a.kind)) return true
+    if (a.style !== (a.kind * 3) % 8 || names.has(a.name)) return false
+    return names.add(a.name)
+  })
+}
+function enterDesign() {
+  if (s.design) return
+  s.gaze = null
+  s.design = true
+  // Seen almost from above and square on, like drawing on paper.
+  s.yaw = 0.06
+  s.cut = true
+  s.grid = true
+  s.zoom = 1
 }
 function leaveDesign() {
-  s.design = false
+  if (!s.design) return
+  s.design = s.grid = false
+  s.yaw = 0.475
   builder.clear()
+  builder.use('pick')
   builder.paint()
 }
-function designDock() {
-  const done = button('finish', Check, '완료', '설계 끝내기', 'primary done')
-  if (s.level && !layout(builder.plans[1]).cells.size)
-    return (
-      '<section id="dock" class="lot"><div><h2>아직 2층이 없어요</h2><p>1층과 같은 모양으로 올린 다음 고칠 수 있어요</p></div>' +
-      button('copyFloor', Copy, '2층 올리기', '1층과 같은 모양으로 올리기', 'primary') +
-      button('level:0', null, '1층으로', '1층으로', 'soft') +
-      '</section>'
-    )
-  const stairs = builder.tool === 'stair' || builder.picked?.kind === 'stair'
-  const names = { wall: '벽', doors: '문', windows: '창문', stair: '계단' }
-  return (
-    '<section id="dock" class="design">' +
-    buildTools
-      .map(([id, icon, name]) => button('use:' + id, icon, name, name, builder.tool === id ? 'on' : ''))
-      .join('') +
-    (stairs ? button('spin', RotateCw, '계단 돌리기', '계단 방향 바꾸기', 'extra') : '') +
-    (builder.removable
-      ? button('dropPicked', Trash2, names[builder.picked.kind] + ' 지우기', '고른 것 지우기', 'extra')
-      : '') +
-    done +
-    '</section>'
-  )
+// Windows and doors: the one picked, or else the next one to be hung.
+const holes = () => (s.design && !query && { 창문: 'windows', 문: 'doors' }[here()]) || null
+const commonLook = (kind, h = own()) =>
+  kind === 'windows'
+    ? { i: h.window, c: h.tint.window, bars: h.tint.bars, shutters: h.tint.shutters, bare: h.bare }
+    : { i: h.door, c: h.tint.door }
+const sameLook = (a, b) =>
+  ['i', 'c', 'bars', 'shutters', 'bare'].every((k) => (a[k] ?? null) === (b[k] ?? null))
+function lookFor(kind) {
+  const look = brush[kind]
+  return look && !sameLook(look, commonLook(kind)) ? look : undefined
 }
+const pickedHole = () => {
+  const kind = holes()
+  return kind && builder.picked?.kind === kind ? builder.picked : null
+}
+function lookNow() {
+  const kind = holes(),
+    picked = pickedHole()
+  if (!picked) return brush[kind] ?? commonLook(kind)
+  return commonLook(kind, lookOf({ ...own(), plans: builder.plans }, s.level, picked.id))
+}
+function setLook(patch) {
+  const kind = holes(),
+    look = Object.fromEntries(
+      Object.entries({ ...lookNow(), ...patch }).filter(([, v]) => v !== undefined && v !== null),
+    )
+  brush[kind] = look
+  if (pickedHole()) builder.restyle(lookFor(kind))
+  render()
+}
+// All windows, or all doors, become like the one in hand.
+function matchLooks() {
+  const kind = holes(),
+    { i, c, bars, shutters, bare } = lookNow(),
+    h = asPlan(own())
+  if (kind === 'windows') {
+    Object.assign(h, { window: i, bare })
+    Object.assign(h.tint, { window: c, bars, shutters })
+  } else {
+    h.door = i
+    h.tint.door = c
+  }
+  for (const p of h.plans)
+    if (p.looks)
+      p.looks = Object.fromEntries(
+        Object.entries(p.looks).filter(([id, l]) => !p[kind].includes(Number(id)) || l.i >= 8),
+      )
+  delete brush[kind]
+  change(h)
+}
+// Which shape of its type a card stands for.
+const nth = (item) =>
+  item.type === 'door' && item.shelf ? item.i + 8 : item.shelf ? item.i : item.style
 function lotDock() {
-  return (
-    '<section id="dock" class="lot"><div><h2>여기가 내 땅이에요</h2><p>바닥에 방을 그리면 벽이 세워져요. 지붕은 마음대로 골라요</p></div>' +
-    button('design', HousePlus, '방 그려서 짓기', '방 그려서 짓기', 'primary') +
-    button('templates', House, '시작 집 고르기', '시작 집 고르기', 'soft') +
-    '</section>'
-  )
+  return s.design
+    ? '<section id="dock" class="lot"><div><h2>바닥을 끌어서 방을 그려요</h2><p>크기는 나중에 바꿀 수 있어요</p></div>' +
+        button('templates', House, '시작 집 고르기', '시작 집 고르기', 'soft') +
+        '</section>'
+    : '<section id="dock" class="lot"><div><h2>여기가 내 땅이에요</h2><p>바닥에 방을 그리면 벽이 세워져요</p></div>' +
+        button('design', HousePlus, '방 그려서 짓기', '방 그려서 짓기', 'primary') +
+        button('templates', House, '시작 집 고르기', '시작 집 고르기', 'soft') +
+        '</section>'
 }
 // Floors and wallpaper go on the whole house or on one room at a time. The last way chosen stays.
 let roomwise = false,
@@ -637,26 +688,29 @@ function roomNow() {
 function installed(item) {
   if (item.room >= 0) return false
   const h = own(),
-    n = item.shelf ? item.i : item.style
+    n = nth(item)
+  if (item.type === 'window' || item.type === 'door')
+    return holes() ? lookNow().i === n : h[item.type] === n
   if (item.type === 'roof' && h.roofless) return false
+  if (item.type === 'wall' && h.facade >= 0) return false
   if (byRoom(item.type)) return finishAt(h, s.level, item.type)(roomNow()).i === n
   return h[item.type] === n || (item.type === 'facade' && h.upperFacade === n)
 }
 // The shelf where another shape for a part of the house is found.
-const homeOf = (kind) =>
-  ({
-    roof: [1, 0],
-    wall: s.cut ? [1, 4] : [5, 0],
-    windows: [1, 2],
-    doors: [1, 3],
-    porch: [5, 1],
-    awning: [5, 2],
-    ledge: [5, 3],
-    lantern: [5, 4],
-    rail: [5, 5],
-    planter: [5, 5],
-    deck: [1, 0],
-  })[kind]
+const homeOf = {
+  roof: '지붕',
+  deck: '지붕',
+  wall: '외벽',
+  windows: '창문',
+  doors: '문',
+  stair: '계단',
+  porch: '현관 지붕',
+  awning: '창문 차양',
+  ledge: '창가 화단',
+  lantern: '벽등',
+  rail: '옥상 난간',
+  planter: '옥상 난간',
+}
 const partNames = {
   roof: '지붕',
   wall: '벽',
@@ -711,7 +765,7 @@ function asPlan(house) {
 function dropFixture(all) {
   const { kind, level, at } = fixture
   let { id } = fixture
-  if (kind === 'wall') return toast('벽은 방 고치기에서 지워요')
+  if (kind === 'wall') return toast('벽은 집 안에서 지울 수 있어요')
   if (kind === 'roof') return change({ ...asPlan(own()), roofless: true })
   if (kind === 'rail') return change({ ...own(), rail: 2 })
   if (kind === 'deck') return change({ ...own(), plain: true })
@@ -730,241 +784,194 @@ function dropFixture(all) {
       return Math.hypot((c.x + (c.v ? 0 : 1)) / 2 - 5 - at.x, (c.z + (c.v ? 1 : 0)) / 2 - 4 - at.z)
     }
     id ??= [...floor[kind]].sort((a, b) => far(a) - far(b))[0]
-    if (kind === 'doors' && !level && floor.doors.length < 2)
+    const all = mates(floor, id)
+    if (kind === 'doors' && !level && floor.doors.length === all.length)
       return toast('문은 하나는 있어야 집에 들어갈 수 있어요')
-    h.plans[level || 0] = opening(floor, id, null)
+    h.plans[level || 0] = all.reduce((p, at) => opening(p, at, null), floor)
   }
   change(h)
 }
-// The card for the shape a part has now.
-const current = (kind) => {
-  const type = { windows: 'window', doors: 'door' }[kind] ?? kind
-  if (type === 'wall' && s.cut) return
-  return Object.values(lookup).find((item) => item.room < 0 && item.type === type && installed(item))
-}
 function fixtureBar() {
   const { kind, id } = fixture
-  const drop = (label, arg = '') => button('drop' + arg, Trash2, label)
   const each = id !== null && ['ledge', 'awning'].includes(kind)
   return (
-    '<div class="actionBar float">' +
-    button('cancel', X, '', '닫기') +
-    '<b class="what">' +
+    '<div class="actionBar float"><b class="what">' +
     nameOf(fixture) +
     '</b>' +
-    (each
-      ? drop('이것만 지우기') + drop('모두 지우기', ':all')
-      : kind === 'wall'
-        ? ''
-        : drop('지우기')) +
-    (['windows', 'doors', 'stair'].includes(kind)
-      ? button('design', Move, '옮기기')
-      : kind === 'wall' && s.cut
-        ? button('design', HousePlus, '방 고치기')
-        : '') +
-    (current(kind) ? button('repaint', Palette, '색 바꾸기') : '') +
-    (homeOf(kind)
-      ? button('reshape', Blocks, kind === 'wall' && s.cut ? '벽지 바꾸기' : '모양 바꾸기')
-      : '') +
-    (!s.cut ? button('level:0', DoorOpen, '집 안 보기') : '') +
+    (each ? button('drop:all', Trash2, '모두 지우기') : '') +
+    (kind === 'wall' ? '' : button('drop', Trash2, each ? '이것만 지우기' : '지우기')) +
+    (kind === 'wall' && s.cut
+      ? button('shelf:벽지', PaintRoller, '벽지 바꾸기') + button('design', Move, '벽 옮기기')
+      : button('reshape', Palette, '바꾸기', '모양과 색 바꾸기', 'primary')) +
+    button('cancel', X, '', '닫기') +
     '</div>'
   )
 }
-// The first cards of a shelf, for adding by hand or for having none.
+const plainCard = (action, icon, label, on = false) =>
+  '<button class="card plainCard' +
+  (on ? ' worn' : '') +
+  '" data-do="' +
+  action +
+  '"><span class="art">' +
+  svg(icon) +
+  '</span><strong>' +
+  label +
+  '</strong></button>'
+const upperFloor = () => !!builder.plans && layout(builder.plans[1]).cells.size > 0
+// The first cards of a shelf: the tools for building by hand, or having none of something.
 function specials() {
   if (variant || query || !tab) return []
   const h = own(),
     // Ready-made houses come with their beams.
-    framed = h.framed || !h.plans,
-    name = sections[tab][shelf[tab] ?? 0][0]
-  const card = (action, icon, label, on = false) =>
-    '<button class="card plainCard' +
-    (on ? ' worn' : '') +
-    '" data-do="' +
-    action +
-    '"><span class="art">' +
-    svg(icon) +
-    '</span><strong>' +
-    label +
-    '</strong></button>'
+    framed = h.framed || !h.plans
   const none = (key, label) => {
     const builtIn = !h.plans && h[key] == null && (key === 'ledge' || key === 'lantern')
     const now = byRoom(key) ? finishAt(h, s.level, key)(roomNow()).i : h[key]
-    return [card('bare:' + key, Ban, label, !(now >= 0) && !builtIn)]
+    return [plainCard('bare:' + key, Ban, label, !(now >= 0) && !builtIn)]
   }
+  const use = (id, icon, label) => plainCard('use:' + id, icon, label, s.design && builder.tool === id)
   return (
     {
+      방: () => [
+        use('room', Square, '방 그리기'),
+        use('pick', Move, '벽 밀어 넓히기'),
+        use('wall', BrickWall, '벽 세우기'),
+        ...(upperFloor() ? [] : [plainCard('copyFloor', Copy, '2층 올리기')]),
+      ],
+      계단: () => [
+        use('stair', ArrowUpRight, '계단 놓기'),
+        plainCard('spin', RotateCw, '방향 돌리기'),
+        ...(builder.plans[0].stair ? [plainCard('dropStair', Trash2, '계단 지우기')] : []),
+      ],
       지붕: () => [
-        card('roofless', Ban, '지붕 없음', !!h.roofless),
+        plainCard('roofless', Ban, '지붕 없음', !!h.roofless),
         ...(h.plans && h.roof === 1 && !h.roofless
           ? [
-              card(
+              plainCard(
                 'plain:' + (h.plain ? 0 : 1),
                 h.plain ? House : Ban,
-                h.plain ? '옥상 정자 놓기' : '정자 없이 평평하게',
+                h.plain ? '옥상 정자 놓기' : '정자 없애기',
               ),
             ]
           : []),
       ],
-      벽: () => [
-        card(
+      외벽: () => [
+        plainCard(
           'frame:' + (framed ? 0 : 1),
           framed ? Ban : Square,
           framed ? '테두리 없애기' : '테두리 넣기',
         ),
       ],
-      창문: () => [
-        card('design:windows', Plus, '창문 달기·떼기'),
-        card(
-          'panes:' + (h.bare ? 0 : 1),
-          h.bare ? Grid2X2 : Square,
-          h.bare ? '창살 넣기' : '창살 없애기',
-        ),
-      ],
-      현관문: () => [card('design:doors', Plus, '문 달기·떼기')],
       벽지: () => none('paper', '벽지 없음'),
       바닥: () => none('floor', '기본 마루'),
       천장: () => none('ceiling', own().roofless ? '천장 없음' : '흰 천장'),
-      '외벽 마감': () => none('facade', '마감 없음'),
       '현관 지붕': () => none('porch', '없음'),
       '창문 차양': () => none('awning', '없음'),
-      '창가 화단·난간': () => none('ledge', '없음'),
+      '창가 화단': () => none('ledge', '없음'),
       벽등: () => none('lantern', '없음'),
       '옥상 난간': () => [
-        ...(h.wall === 1 ? [card('rail:0', Flower2, '난간과 화분', !h.rail)] : []),
-        card(
+        ...(h.wall === 1 ? [plainCard('rail:0', Flower2, '난간과 화분', !h.rail)] : []),
+        plainCard(
           'rail:' + (h.wall === 1 ? 1 : 0),
           Fence,
           '난간',
           h.wall === 1 ? h.rail === 1 : h.rail !== 2,
         ),
-        card('rail:2', Ban, '없음', h.rail === 2),
+        plainCard('rail:2', Ban, '없음', h.rail === 2),
       ],
-    }[name]?.() ?? []
+    }[here()]?.() ?? []
+  )
+}
+function itemCard(item) {
+  const index = item.group != null ? item.kind : lookup[item.id].index
+  return (
+    '<button data-do="item:' +
+    item.id +
+    '" class="card ' +
+    (selection?.item.id === item.id ? 'active' : '') +
+    (installed(item) ? ' worn' : '') +
+    '" title="' +
+    (item.shelf ?? styles[item.style]) +
+    ' · ' +
+    item.name +
+    '"><i class="fav' +
+    (saved.includes(item.id) ? ' on' : '') +
+    '" data-do="heart:' +
+    item.id +
+    '">' +
+    svg(Heart) +
+    '</i>' +
+    '<span class="art ' +
+    (item.shelf ? 'moreArt' : '') +
+    '" style="background-position:' +
+    ((index % 16) / 15) * 100 +
+    '% ' +
+    (Math.floor(index / 16) / (item.shelf ? 16 : 27)) * 100 +
+    '%"></span><strong>' +
+    (variant && item.room >= 0 ? styles[item.style] : item.name) +
+    '</strong></button>'
   )
 }
 function dock() {
   if (isLot(own())) return lotDock()
-  const n = innerWidth < 530 ? 4 : innerWidth < 760 ? 5 : innerWidth < 970 ? 6 : 8
-  const all = [...specials(), ...catalogue()],
-    count = Math.max(1, Math.ceil(all.length / n))
-  pages = count
-  page = Math.min(Math.max(0, page), count - 1)
-  const cards = all
-    .slice(page * n, page * n + n)
-    .map((item) => {
-      if (typeof item === 'string') return item
-      const idx = item.group != null ? item.kind : lookup[item.id].index
-      const label = variant && item.room >= 0 ? styles[item.style] : item.name
-      const styleTag =
-        !variant &&
-        item.room >= 0 &&
-        all.slice(page * n, page * n + n).some((a) => a.name === item.name && a.id !== item.id)
-          ? '<small>' + styles[item.style] + '</small>'
-          : ''
-      return (
-        '<button data-do="item:' +
-        item.id +
-        '" class="card ' +
-        (selection?.item.id === item.id ? 'active' : '') +
-        (installed(item) ? ' worn' : '') +
-        '" title="' +
-        (item.shelf ?? styles[item.style]) +
-        ' · ' +
-        item.name +
-        '">' +
-        styleTag +
-        '<i class="fav' +
-        (saved.includes(item.id) ? ' on' : '') +
-        '" data-do="heart:' +
-        item.id +
-        '">' +
-        svg(Heart) +
-        '</i>' +
-        '<span class="art ' +
-        (item.shelf ? 'moreArt' : '') +
-        '" style="background-position:' +
-        ((idx % 16) / 15) * 100 +
-        '% ' +
-        (Math.floor(idx / 16) / (item.shelf ? 15 : 27)) * 100 +
-        '%"></span><strong>' +
-        label +
-        '</strong></button>'
-      )
-    })
-    .join('')
-  const title = variant
-    ? selection.item.name + ' 다른 모양'
-    : query
-      ? '“' + safe(query) + '” 검색 결과'
-      : ''
-  const nav = title
-    ? button('back', ChevronLeft, '목록') + '<b>' + title + '</b>'
-    : [1, 5, 2, 3, 4, 0]
-        .map((i) => button('tab:' + i, icons[i], tabs[i], tabs[i], tab === i ? 'on' : ''))
-        .join('')
-  const chips =
-    title || !tab
-      ? ''
-      : '<div class="chips">' +
-        (tab === 1 ? button('design', HousePlus, '방 고치기', '방과 벽 고치기', 'make') : '') +
-        sections[tab]
-          .map(([name], i) =>
-            name === '옥상 난간' && !(own().plans && layout(own().plans[1]).cells.size)
-              ? ''
-              : button('shelf:' + i, null, name, name, (shelf[tab] ?? 0) === i ? 'on' : ''),
-          )
-          .join('') +
-        ([2, 3, 4].includes(tab)
-          ? button(
-              'filter',
-              null,
-              (style >= 0 ? styles[style] : '모든 스타일') + svg(ChevronDown),
-              '스타일 고르기',
-              'pick',
-            )
-          : '') +
-        '</div>'
-  const filter = button('search', Search, '', '검색')
+  if (folded)
+    return (
+      '<section id="dock" class="folded">' +
+      button('fold', PanelRightOpen, '메뉴', '메뉴 열기') +
+      '</section>'
+    )
+  const title = variant ? selection.item.name + ' 다른 모양' : query ? '“' + safe(query) + '” 찾기' : ''
+  const nav =
+    [1, 5, 2, 3, 4, 0]
+      .map((i) => button('tab:' + i, icons[i], tabs[i], tabs[i], !query && tab === i ? 'on' : ''))
+      .join('') + button('search', Search, '찾기', '물건 찾기', query ? 'on' : '')
+  const list = title
+    ? ''
+    : (sections[tab] ?? [])
+        .map(([name], i) =>
+          name === '옥상 난간' && !upperFloor()
+            ? ''
+            : button('shelf:' + name, null, name, name, (shelf[tab] ?? 0) === i ? 'on' : ''),
+        )
+        .join('') +
+      ([2, 3, 4].includes(tab)
+        ? button('filter', Palette, style >= 0 ? styles[style] : '스타일', '스타일 고르기', 'pick')
+        : '')
+  // The storey above has to be there before anything can be put on it.
+  const missing = s.design && s.level && !upperFloor()
+  const cards = missing ? '' : specials().join('') + catalogue().map(itemCard).join('')
   return (
-    '<section id="dock"><nav><div class="tabs">' +
+    '<section id="dock" class="panel' +
+    (list ? '' : ' wide') +
+    '"><nav class="tabs">' +
     nav +
-    '</div><div class="filters">' +
-    filter +
-    '</div></nav>' +
-    chips +
-    '<div class="cards">' +
-    (count > 1 && page ? button('prev', ChevronLeft, '', '이전 목록', 'arrow') : '') +
-    (cards ||
-      '<div class="none">' +
-        (!tab && !query ? '물건에 있는 하트를 누르면 여기에 모여요' : '조건에 맞는 물건이 없어요') +
-        '</div>') +
-    (count > 1
-      ? button('next', ChevronRight, '', '다음 목록 ' + (page + 1) + ' / ' + count, 'arrow')
-      : '') +
-    '</div></section>'
+    '</nav>' +
+    button('fold', PanelRightClose, '', '메뉴 접기', 'fold') +
+    (title ? '<header>' + button('back', ChevronLeft, '목록') + '<b>' + title + '</b></header>' : '') +
+    (list ? '<div class="shelves">' + list + '</div>' : '') +
+    '<div class="cards" data-key="' +
+    [tab, shelf[tab] ?? 0, variant, query, style].join() +
+    '">' +
+    (missing
+      ? '<div class="none"><p>아직 2층이 없어요</p>' +
+        button('copyFloor', Copy, '2층 올리기', '1층과 같은 모양으로 올리기', 'primary') +
+        '</div>'
+      : cards ||
+        '<div class="none">' +
+          (!tab && !query ? '물건에 있는 하트를 누르면 여기에 모여요' : '그런 물건이 없어요') +
+          '</div>') +
+    '</div>' +
+    (missing ? '' : paints()) +
+    '</section>'
   )
 }
-function actions() {
-  if (s.design) return ''
-  if (tool)
-    return (
-      '<div class="actionBar float">' +
-      {
-        erase: '지울 물건을 눌러요',
-        move: '옮길 물건을 눌러요',
-      }[tool] +
-      button('cancel', X, '', '닫기') +
-      '</div>'
-    )
-  if (fixture) return fixtureBar()
-  if (!selection) return ''
-  const { item, c } = selection
-  const swatches = colors
+const swatches = (now) =>
+  '<div class="swatches">' +
+  colors
     .map(
       (color, j) =>
         '<button class="swatch ' +
-        (color === c ? 'active' : '') +
+        (color === now ? 'active' : '') +
         '" style="background:' +
         color +
         '" data-do="color:' +
@@ -973,69 +980,151 @@ function actions() {
         (j + 1) +
         '"></button>',
     )
-    .join('')
-  return (
-    '<div class="actionBar float' +
-    (item.room < 0 || variant ? '' : ' placing') +
-    '">' +
-    (item.room < 0 ? '' : button('cancel', X, '', '취소')) +
-    button('heart', Heart, '', '즐겨찾기에 담기', saved.includes(item.id) ? 'on' : '') +
-    (item.type === 'facade' && own().plans && layout(own().plans[1]).cells.size
-      ? [undefined, 0, 1]
-          .map((i) =>
-            button(
-              'clad:' + (i ?? 'all'),
-              null,
-              ['집 전체', '1층만', '2층만'][i === undefined ? 0 : i + 1],
-              '외벽을 바꿀 층',
-              selection.area === i ? 'on' : '',
-            ),
-          )
-          .join('')
+    .join('') +
+  '</div>'
+// The parts of a window that take a colour of their own.
+function tintParts(look) {
+  if (holes() !== 'windows') return []
+  const parts = [['c', '창틀']]
+  if (!look.bare) parts.push(['bars', '창살'])
+  if ([0, 5, 6].includes(look.i)) parts.push(['shutters', '덧창'])
+  return parts
+}
+const tintNow = (look) => (tintParts(look).some(([key]) => key === tinted) ? tinted : 'c')
+// What the open shelf has on the house now, so that its colours are at hand before any press.
+const current = () =>
+  !variant && !query && sections[tab]?.[shelf[tab] ?? 0]
+    ? items.find((a) => a.room < 0 && sections[tab][shelf[tab] ?? 0][1](a) && installed(a))
+    : undefined
+// Colours and such for what is in hand. They stand under the cards.
+function paints() {
+  const toggles = (list) =>
+    list.map(([act, label, on]) => button(act, null, label, label, on ? 'on' : '')).join('')
+  const box = (title, options, c) =>
+    '<div class="paints">' +
+    (title || options
+      ? '<div class="options">' + (title ? '<b>' + title + '</b>' : '') + options + '</div>'
       : '') +
-    (item.room >= 0 && !item.shelf
-      ? button('variants', Blocks, '다른 모양', '디자인 8종 보기', variant ? 'on' : '')
-      : '') +
-    (lining.includes(item.type) && manyRooms()
-      ? button('span:all', null, '집 전체', '집 전체에 깔기', selection.room == null ? 'on' : '') +
-        button(
-          'span:room',
-          null,
-          s.gaze ? '이 방만' : '방 하나만',
-          '방 하나만 바꾸기',
-          selection.room == null ? '' : 'on',
-        )
-      : '') +
-    (item.type === 'window' ? paintable() : '') +
-    '<div class="swatches">' +
-    swatches +
-    '</div>' +
-    (item.room < 0
-      ? button('cancel', Check, '됐어요', '닫기', 'primary')
-      : button('turn', RotateCw, '회전', '물건 회전') +
-        (selection.index === undefined ? '' : button('scrap', Trash2, '지우기', '이 물건 지우기')) +
-        button('apply', Check, '놓기', '놓기', 'primary')) +
+    swatches(c) +
     '</div>'
+  const kind = holes()
+  if (kind) {
+    const look = lookNow(),
+      parts = tintParts(look),
+      part = tintNow(look)
+    return box(
+      pickedHole() ? '이 ' + (kind === 'doors' ? '문' : '창문') : '',
+      (parts.length > 1
+        ? toggles(parts.map(([key, label]) => ['tint:' + key, label, key === part]))
+        : '') +
+        (kind === 'windows' ? button('panes', Grid2X2, look.bare ? '창살 넣기' : '창살 빼기') : '') +
+        (look.i < 8 ? button('match', Copy, '모두 똑같이', '모두 이 모양으로 바꾸기') : ''),
+      look[part],
+    )
+  }
+  const item = selection?.item ?? current()
+  if (!item) return ''
+  const twoFloors = own().plans && layout(own().plans[1]).cells.size > 0
+  const c = selection ? selection.c : own().tint[item.type]
+  if (item.room >= 0)
+    return box(
+      item.name,
+      item.shelf || variant ? '' : button('variants', Blocks, '다른 모양', '디자인 8종 보기'),
+      c,
+    )
+  return box(
+    '',
+    item.type === 'facade' && twoFloors
+      ? toggles(
+          [undefined, 0, 1].map((i) => [
+            'clad:' + (i ?? 'all'),
+            ['집 전체', '1층만', '2층만'][i === undefined ? 0 : i + 1],
+            selection?.area === i,
+          ]),
+        )
+      : lining.includes(item.type) && manyRooms()
+        ? toggles([
+            ['span:all', '집 전체', selection ? selection.room == null : !byRoom(item.type)],
+            [
+              'span:room',
+              s.gaze ? '이 방만' : '방 하나만',
+              selection ? selection.room != null : byRoom(item.type),
+            ],
+          ])
+        : '',
+    c,
   )
 }
-// The parts of a window that take a colour of their own.
-function paintable() {
-  const h = own()
-  const parts = [['window', '창틀']]
-  if (!h.bare) parts.push(['bars', '창살'])
-  if ([0, 5, 6].includes(h.window)) parts.push(['shutters', '덧창'])
-  if (parts.length < 2) return ''
-  return parts
-    .map(([key, label]) =>
-      button(
-        'tintOf:' + key,
-        null,
-        label,
-        label + ' 색',
-        (selection.part ?? 'window') === key ? 'on' : '',
-      ),
+const erasing = () => tool === 'erase' || (s.design && builder.tool === 'erase')
+const hintBar = (text, extra = '') =>
+  '<div class="actionBar float hint"><b class="what">' + text + '</b>' + extra + '</div>'
+// What can be done to the chosen thing, right under the house.
+function actions() {
+  if (guide !== null && s.design) return ''
+  if (erasing()) return hintBar(hints.erase, button('erase', Check, '그만', '그만 지우기', 'primary'))
+  if (s.design) {
+    if (isLot(own()) || (s.level && !upperFloor())) return ''
+    const { picked } = builder
+    if (!picked) return hintBar(hints[builder.tool])
+    return (
+      '<div class="actionBar float"><b class="what">' +
+      partNames[picked.kind] +
+      '</b>' +
+      (picked.kind === 'stair' ? button('spin', RotateCw, '돌리기', '계단 방향 바꾸기') : '') +
+      (builder.removable ? button('dropPicked', Trash2, '지우기') : '<span>끌면 방이 커져요</span>') +
+      button('unpick', Check, '됐어요', '됐어요', 'primary') +
+      '</div>'
     )
-    .join('')
+  }
+  if (fixture) return fixtureBar()
+  if (selection?.item.room >= 0)
+    return (
+      '<div class="actionBar float">' +
+      button('turn', RotateCw, '돌리기') +
+      button('again', CopyPlus, '하나 더') +
+      button('scrap', Trash2, '지우기') +
+      button('cancel', Check, '됐어요', '됐어요', 'primary') +
+      '</div>'
+    )
+  if (roomwise && selection?.room != null && !s.gaze) return hintBar('바꾸고 싶은 방을 누르세요')
+  return todo()
+}
+// What a house still lacks, one thing at a time.
+const tasks = [
+  ['지붕 고르기', '지붕', (h) => !h.roofless],
+  [
+    '창문 더 달기',
+    '창문',
+    (h) => h.plans.some((p) => p.looks) || h.plans.flatMap((p) => p.windows).length > 4,
+  ],
+  ['외벽 꾸미기', '외벽', (h) => h.facade >= 0 || h.wall > 0],
+  ['바닥 깔기', '바닥', (h) => h.floor >= 0 || h.rooms?.some((r) => r.type === 'floor')],
+  ['벽지 바르기', '벽지', (h) => h.paper >= 0 || h.rooms?.some((r) => r.type === 'paper')],
+  ['가구 5개 놓기', '소파·의자', (h) => h.parts.filter((p) => lookup[p.id].room !== 5).length > 4],
+  ['마당 꾸미기', '나무', (h) => h.parts.filter((p) => lookup[p.id].room === 5).length > 2],
+]
+let coaching = read('coaching', true)
+function todo() {
+  const h = own()
+  if (!coaching || guide !== null || !h.plans || isLot(h)) return ''
+  const left = tasks.filter(([, , done]) => !done(h)),
+    done = tasks.length - left.length
+  const [next] = left
+  const ready = code && s.gifts[s.mine]
+  return (
+    '<div class="actionBar float todo"><i>' +
+    done +
+    '/' +
+    tasks.length +
+    '</i>' +
+    (next
+      ? '<span>다음은</span>' + button('shelf:' + next[1], ArrowRight, next[0], next[0], 'primary')
+      : ready
+        ? button('unwrap', Gift, '친구들에게 공개하기', '집 완성', 'primary')
+        : button('showcase', Camera, '완성! 멀리서 보기', '멀리서 보기', 'primary')) +
+    button('coaching', X, '', '할 일 안내 끄기') +
+    '</div>'
+  )
 }
 function stack(...buttons) {
   return '<div class="float stack">' + buttons.join('') + '</div>'
@@ -1092,58 +1181,52 @@ function markup() {
     (code && !teacher && (lesson?.quota || letters.length)
       ? button('mail', Mail, unread() ? '<i>' + unread() + '</i>' : '', '내 우체통', 'float mail')
       : '') +
-    button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float') +
+    (s.walk || teacher
+      ? button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float')
+      : '') +
     button('settings', Settings, '', '설정과 도움말', 'float') +
     '</div>'
   const right =
     '<div class="tools right">' +
     stack(button('in', Plus, '', '확대'), button('out', Minus, '', '축소')) +
     stack(button('ccw', RotateCcw, '', '왼쪽으로 회전'), button('cw', RotateCw, '', '오른쪽으로 회전')) +
-    button('center', Scan, '', '시점 초기화', 'float circle') +
+    (s.walk ? button('center', Scan, '', '시점 초기화', 'float circle') : '') +
     '</div>'
-  const floorHouse = s.walk ? s.houses[s.inside] : s.design ? builder : own()
-  const lot = !s.walk && !s.design && isLot(own())
-  const twoFloors = !!floorHouse?.plans && !!layout(floorHouse.plans[1]).cells.size
-  const floors = floorHouse?.plans
-    ? (s.walk || s.design || twoFloors ? [0, 1] : [0]).map((i) =>
-        button(
-          'level:' + i,
-          null,
-          s.walk || s.design || twoFloors ? i + 1 + '층' : '집 안',
-          i + 1 + '층 보기',
-          (s.walk || s.cut || s.gaze) && s.level === i ? 'on' : '',
-          s.walk && !layout(floorHouse.plans[i]).cells.size,
-        ),
-      )
-    : [button('level:0', null, '집 안', '집 안 보기', s.cut ? 'on' : '')]
+  const floorHouse = s.walk ? s.houses[s.inside] : own()
+  const lot = !s.walk && isLot(own())
+  const plans = s.walk ? floorHouse?.plans : lot ? null : builder.plans
+  const has = (i) => layout(plans[i]).cells.size > 0
   const label =
-    lot || (s.walk && !floorHouse?.plans?.[1].edges.length)
-      ? '<div class="hero">' + svg(MapPin) + safe(titleFor(s.walk ? near : s.mine)) + '</div>'
+    lot || !plans || (s.walk && !floorHouse?.plans?.[1].edges.length)
+      ? lot && s.design
+        ? ''
+        : '<div class="hero">' + svg(MapPin) + safe(titleFor(s.walk ? near : s.mine)) + '</div>'
       : '<div class="levels float">' +
-        (!s.walk && !s.design
-          ? button('outside', House, '집 밖', '집 밖 보기', !s.cut && !s.gaze ? 'on' : '')
-          : '') +
-        floors.join('') +
-        (s.design ? '<b class="hint">' + hints[builder.tool] + '</b>' : '') +
+        (s.walk ? '' : button('outside', House, '집 밖', '집 밖 보기', !s.cut && !s.gaze ? 'on' : '')) +
+        [0, 1]
+          .map((i) =>
+            button(
+              'level:' + i,
+              !s.walk && i && !has(1) ? Plus : null,
+              i + 1 + '층',
+              i + 1 + '층 보기',
+              (s.walk || s.cut || s.gaze) && s.level === i ? 'on' : '',
+              s.walk && !has(i),
+            ),
+          )
+          .join('') +
         (s.gaze
           ? '<b class="hint">천장 올려다보는 중</b>' +
             (manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '')
-          : !s.walk && !s.design
-            ? button('design', HousePlus, '방 고치기')
-            : '') +
+          : '') +
         '</div>'
   const left =
     '<div class="tools left">' +
     stack(
       button('undo', Undo2, '취소', '실행 취소', '', !history.length),
       button('redo', Redo2, '다시', '다시 실행', '', !future.length),
+      lot ? '' : button('erase', Eraser, '지우기', '지우기', erasing() ? 'on' : ''),
     ) +
-    (s.design || lot
-      ? ''
-      : stack(
-          button('move', Move, '옮기기', '물건 옮기기', tool === 'move' ? 'on' : ''),
-          button('erase', Eraser, '지우기', '지우기', tool === 'erase' ? 'on' : ''),
-        )) +
     '</div>'
   const walkbar = s.aerial
     ? '<div class="walkbar float">' +
@@ -1202,8 +1285,9 @@ function markup() {
       : left +
         '<div id="bench">' +
         actions() +
-        (guide === 0 || guide === 1 ? '' : s.design ? designDock() : dock()) +
-        '</div>')
+        (isLot(own()) && guide === null ? dock() : '') +
+        '</div>' +
+        (isLot(own()) || guide === 0 || guide === 1 ? '' : dock()))
   )
 }
 function letterButton() {
@@ -1224,9 +1308,17 @@ function praiseButton() {
 }
 function render() {
   lookUp()
+  // The cards stay where they were scrolled to as long as they are the same ones.
+  const was = $('.cards'),
+    at = was && [was.dataset.key, was.scrollTop, $('.shelves')?.scrollTop ?? 0]
   $('main').innerHTML = markup()
-  for (const on of document.querySelectorAll('.tabs .on, .chips .on'))
-    on.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  s.panel = $('main').className = $('#dock.panel') ? 'desk' : $('#dock.folded') ? 'desk closed' : ''
+  const cards = $('.cards')
+  if (at && cards) {
+    if (cards.dataset.key === at[0]) cards.scrollTop = at[1]
+    if ($('.shelves')) $('.shelves').scrollTop = at[2]
+  }
+  $('.shelves .on')?.scrollIntoView({ block: 'nearest' })
   update()
 }
 function modal(title, content, look = '') {
@@ -1277,10 +1369,21 @@ function settings() {
           '</div>'
         : '') +
       looks() +
+      '<div class="row">소리' +
+      button(
+        'sound',
+        sound ? Volume2 : VolumeX,
+        sound ? '켜짐' : '꺼짐',
+        '소리',
+        sound ? 'on' : 'soft',
+      ) +
+      '</div><div class="row">할 일 안내' +
+      button('coaching', null, coaching ? '켜짐' : '꺼짐', '할 일 안내', coaching ? 'on' : 'soft') +
+      '</div>' +
       '<div class="row">내 집 바꾸기' +
       button('templates', HousePlus, '시작 집 선택', '시작 집 선택', 'soft') +
       '</div>' +
-      '<p><b>집 짓기</b><br>지붕이나 벽은 누르면 바로 바뀌어요. 가구는 끌어서 자리를 정하고 놓기를 누르세요. 마음에 안 들면 왼쪽 취소를 누르면 돼요.</p>' +
+      '<p><b>집 짓기</b><br>카드를 누르면 바로 생겨요. 놓인 물건은 끌어서 옮기고, 눌러서 색을 바꾸거나 지워요. 마음에 안 들면 왼쪽 취소를 누르면 돼요.</p>' +
       walkHelp +
       button('save', CloudCheck, '저장 정보', '저장 정보', 'soft wide') +
       (host ? '<br><br>' + button('members', Users, '우리 반 관리', '우리 반 관리', 'soft wide') : ''),
@@ -1291,20 +1394,15 @@ const codeCard = () => '<p>내 복구 코드</p><strong class="code">' + safe(re
 const lessons = [
   ['방 그리기', '손 모양처럼 바닥을 쭉 끌어 보세요'],
   ['방 키우기', '벽을 잡고 바깥으로 끌면 방이 커져요'],
-  ['지붕 고르기', '아래에서 마음에 드는 지붕을 눌러 보세요'],
-  ['가구 놓기', '아래에서 가구를 하나 골라 보세요'],
+  ['지붕 고르기', '오른쪽에서 마음에 드는 지붕을 눌러 보세요'],
+  ['가구 놓기', '오른쪽에서 가구를 하나 눌러 보세요'],
 ]
 function teach(n) {
   dialog.close()
   if (n < 2) {
-    if (!s.design) action('design')
+    openShelf('방')
     builder.use(n ? 'pick' : 'room')
-  } else {
-    if (s.design) action('finish')
-    shelf[n === 2 ? 1 : 2] = 0
-    browse(n === 2 ? 1 : 2)
-    s.cut = n === 3
-  }
+  } else openShelf(n === 2 ? '지붕' : '소파·의자')
   guide = n
   calm = 0
   render()
@@ -1317,7 +1415,7 @@ function coach() {
     '</em><div><h2>' +
     title +
     '</h2><p>' +
-    (guide === 3 && selection ? '물건을 끌어서 자리를 정하고 <b>놓기</b>를 눌러요' : text) +
+    text +
     '</p></div>' +
     (guide === 1 || guide === 2
       ? button('lesson:' + (guide + 1), null, '다음', '다음', 'primary')
@@ -1456,18 +1554,16 @@ function draft() {
       delete h.upperFacade
       delete h.tint.upperFacade
     }
-    if (selection.room != null)
-      return paintRoom(h, s.level, item.type, selection.room, item.shelf ? item.i : item.style, c)
+    if (selection.room != null) return paintRoom(h, s.level, item.type, selection.room, nth(item), c)
     if (h.rooms) h.rooms = h.rooms.filter((r) => r.type !== item.type)
     if (h.off) h.off = h.off.filter((at) => !at.startsWith(item.type + ':'))
-    h[key] = item.shelf ? item.i : item.style
+    h[key] = nth(item)
     if (item.type === 'roof') delete h.roofless
     if (item.type === 'wall') {
       delete h.facade
       delete h.upperFacade
     }
-    if (item.type === 'window' && !selection.kept) delete h.bare
-    h.tint[selection.part ?? key] = c
+    h.tint[key] = c
     return h
   }
   const p = part(item.id, x, z, r, c)
@@ -1498,9 +1594,36 @@ function park(x, z, limit) {
   if (spot) Object.assign(selection, { x: spot.x, z: spot.z })
   return !!spot
 }
-function preview() {
-  s.preview = draft()
+// Writes the chosen thing where it stands now. It stays chosen.
+function putDown() {
+  const held = selection,
+    before = own(),
+    h = draft()
+  s.preview = null
+  if (JSON.stringify(h) === JSON.stringify(before)) return render()
+  change(h)
+  if (own() === before) return render()
+  const index = held.index ?? own().parts.length - 1,
+    { x, z } = own().parts[index]
+  selection = { ...held, index, x, z }
   render()
+}
+function scrap(index) {
+  const h = structuredClone(own())
+  h.parts.splice(index, 1)
+  change(h)
+}
+// One more of the chosen thing beside it. Pressed again, the row goes on.
+function again() {
+  const was = selection,
+    { item, r, c, x, z } = was,
+    size = fit.size(item.id, r)
+  const step =
+    was.step ?? (r % 2 ? { x: 0, z: size.z1 - size.z0 + 0.1 } : { x: size.x1 - size.x0 + 0.1, z: 0 })
+  selection = { item, r, c, x, z, step, moved: true }
+  if (park(x + step.x, z + step.z)) return putDown()
+  selection = was
+  toast('더 놓을 자리가 없어요')
 }
 // Roofs, walls and the like change at once. Undo brings the old one back.
 function install() {
@@ -1512,8 +1635,21 @@ function install() {
 }
 function choose(item, index) {
   const was = selection
+  if (item.type === 'window' || item.type === 'door') {
+    // Shown on the plan, where it is hung by hand.
+    const name = item.type === 'window' ? '창문' : '문'
+    if (!s.design || here() !== name || query) openShelf(name)
+    return setLook({ i: nth(item) })
+  }
   if (!variant) reset()
   tool = ''
+  // The shelf goes along with a thing pressed in the house.
+  if (index !== undefined && !variant) {
+    ;[tab, shelf[tab]] = [...shelfAt(shelfOf(item))]
+    query = ''
+    style = -1
+  }
+  leaveDesign()
   s.cut = lining.includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
   if (item.room < 0) {
@@ -1532,22 +1668,15 @@ function choose(item, index) {
     r: p?.r ?? 0,
     x: p?.x,
     z: p?.z,
+    moved: variant && was.moved,
   }
-  if (index === undefined) {
-    let at = p ?? (s.cut ? { x: 0, z: 0.45 } : { x: -3.5, z: 3.5 })
-    if (!p && s.cut && own().plans) at = middleOf(own().plans[s.level], at)
-    if (!at) {
-      reset()
-      render()
-      return toast('방을 먼저 만들어요')
-    }
-    if (!park(at.x, at.z)) {
-      reset()
-      render()
-      return toast('놓을 자리가 없어요. 방을 넓히거나 다른 물건을 치워 주세요')
-    }
-  }
-  preview()
+  if (selection.index !== undefined) return variant ? putDown() : render()
+  let at = s.cut ? { x: 0, z: 0.45 } : { x: -3.5, z: 3.5 }
+  if (s.cut && own().plans) at = middleOf(own().plans[s.level], at)
+  if (at && park(at.x, at.z)) return putDown()
+  reset()
+  render()
+  toast(at ? '놓을 자리가 없어요. 방을 넓히거나 다른 물건을 치워 주세요' : '방을 먼저 만들어요')
 }
 // The floor tile nearest to a point, for houses that are not under their own middle.
 function middleOf(plan, at) {
@@ -1559,36 +1688,52 @@ function middleOf(plan, at) {
     }
   return best
 }
-// What is on a shelf belongs indoors, outdoors or in both. The view goes where it can be seen.
+// What is on a shelf belongs indoors, outdoors, in both, or on the plan. The view goes along.
 function lookWhere() {
-  if (isLot(own())) return
-  const name = sections[tab]?.[shelf[tab] ?? 0][0]
+  const name = here(),
+    use = !query && buildingWith[name]
+  if (use) {
+    enterDesign()
+    builder.use(isLot(own()) ? 'room' : use)
+    if (use === 'stair') s.level = 0
+    return
+  }
+  leaveDesign()
+  if (isLot(own())) s.cut = false
+  if (isLot(own()) || query) return
   if (tab === 2 || tab === 4 || ['벽지', '바닥'].includes(name)) s.cut = true
-  else if (tab === 3 || tab === 5 || ['지붕', '벽'].includes(name)) {
+  else if (tab) {
     s.cut = false
-    s.level = 0
+    if (name !== '천장') s.level = 0
   }
 }
 function browse(n) {
-  if (n === 5) {
-    s.cut = false
-    s.level = 0
+  if (n === 5 && tab !== 5) {
     s.pitch = 0.35
-    s.yaw = 0.33
     s.zoom = 1
   }
   tab = n
-  lookWhere()
   query = ''
-  page = 0
+  folded = false
   reset()
+  builder.clear()
+  lookWhere()
   render()
+}
+function openShelf(name) {
+  const [to, i] = shelfAt(name)
+  shelf[to] = i
+  browse(to)
 }
 function historyStep(from, to) {
   if (!from.length) return
   to.push(own())
   s.houses[s.mine] = from.pop()
   if (!own().plans) s.level = 0
+  if (s.design && isLot(own())) {
+    s.level = 0
+    builder.use('room')
+  }
   reset()
   sync()
   render()
@@ -1955,52 +2100,70 @@ function action(id, arg) {
     case 'cut':
       reset()
       s.cut = !s.cut
+      if (buildingWith[here()]) lookWhere()
       render()
       break
     case 'level':
       if (s.walk) return goToFloor(s.inside, n)
       reset()
+      // Back from outside, the shelf in view may be one for the plan.
+      if (!s.design) lookWhere()
+      builder.clear()
       s.cut = true
       s.level = n
       render()
       break
     case 'outside':
       reset()
-      if (shelf[1] === ceilings) shelf[1] = 0
+      leaveDesign()
+      if (here() === '천장') shelf[tab] = 0
       s.cut = false
       s.level = 0
       render()
       break
     case 'design': {
       // The storey in view, or that of the part just pressed.
-      const storeyNow = fixture?.level || (s.cut ? s.level : 0)
+      const level = fixture?.level || (s.cut ? s.level : 0)
       dialog.close()
-      reset()
-      if (shelf[1] === ceilings) shelf[1] = 0
-      builder.use(arg ?? (isLot(own()) ? 'room' : 'pick'))
-      s.design = true
-      s.level = storeyNow
-      // Seen almost from above and square on, like drawing on paper.
-      s.yaw = 0.06
-      s.cut = true
-      s.grid = true
-      s.zoom = 1
+      openShelf('방')
+      if (!isLot(own())) s.level = level
       render()
       break
     }
-    case 'finish':
-      // Step back and look at the whole house, roof and all.
-      leaveDesign()
-      reset()
-      s.grid = s.cut = false
-      s.yaw = 0.475
-      s.level = 0
-      render()
-      break
     case 'use':
+      if (!s.design) lookWhere()
       builder.use(arg)
       if (arg === 'stair') s.level = 0
       render()
+      break
+    case 'unpick':
+      builder.clear()
+      render()
+      break
+    case 'dropStair':
+      builder.dropStair()
+      render()
+      break
+    case 'fold':
+      folded = !folded
+      render()
+      break
+    case 'coaching':
+      coaching = !coaching
+      store('coaching', coaching)
+      if (dialog.open) settings()
+      else toast('설정에서 다시 켤 수 있어요')
+      render()
+      break
+    case 'again':
+      again()
+      break
+    case 'tint':
+      tinted = arg
+      render()
+      break
+    case 'match':
+      matchLooks()
       break
     case 'spin':
       builder.turn()
@@ -2014,11 +2177,14 @@ function action(id, arg) {
       builder.copy()
       render()
       break
-    case 'move':
     case 'erase': {
-      const next = tool === id ? '' : id
+      const done = erasing()
       reset()
-      tool = next
+      if (done) lookWhere()
+      else if (s.cut || s.design) {
+        enterDesign()
+        builder.use('erase')
+      } else tool = 'erase'
       render()
       break
     }
@@ -2087,24 +2253,11 @@ function action(id, arg) {
     case 'back':
       if (variant) {
         variant = false
-        page = 0
         render()
       } else browse(tab)
       break
-    case 'next':
-      page = (page + 1) % pages
-      render()
-      break
-    case 'prev':
-      page--
-      render()
-      break
     case 'shelf':
-      shelf[tab] = n
-      page = 0
-      reset()
-      lookWhere()
-      render()
+      openShelf(arg)
       break
     case 'filter':
       filters()
@@ -2113,7 +2266,6 @@ function action(id, arg) {
     case 'clear':
       dialog.close()
       style = id === 'clear' || style === n ? -1 : n
-      page = 0
       reset()
       render()
       break
@@ -2136,13 +2288,19 @@ function action(id, arg) {
       choose(lookup[arg])
       break
     case 'color':
+      if (holes()) {
+        const part = tintNow(lookNow())
+        setLook({ [part]: lookNow()[part] === colors[n] ? null : colors[n] })
+        break
+      }
+      if (!selection) choose(current())
       selection.c = selection.c === colors[n] ? null : colors[n]
-      selection.item.room < 0 ? install() : preview()
+      selection.item.room < 0 ? install() : putDown()
       break
     case 'turn':
       selection.r = (selection.r + 1) % 4
       if (!park(selection.x, selection.z)) toast('돌릴 자리가 없어요')
-      preview()
+      putDown()
       break
     case 'cancel':
       reset()
@@ -2150,22 +2308,8 @@ function action(id, arg) {
       break
     case 'variants':
       variant = !variant
-      page = 0
       render()
       break
-    case 'repaint': {
-      const item = current(fixture.kind)
-      reset()
-      choose(item)
-      break
-    }
-    case 'tintOf': {
-      // Colours go to the frame, the bars or the shutters. What was chosen so far stays.
-      const part = arg === 'window' ? undefined : arg
-      selection = { ...selection, base: own(), kept: true, part, c: own().tint[arg] ?? null }
-      render()
-      break
-    }
     case 'nextRoom': {
       const rooms = roomsOf(own().plans[s.level])
       const at = rooms.findIndex((r) => r.has(roomNow()))
@@ -2176,12 +2320,13 @@ function action(id, arg) {
       break
     }
     case 'span':
+      if (!selection) choose(current())
       roomwise = arg === 'room'
       selection.room = roomwise ? roomNow() : null
       install()
-      if (roomwise && !s.gaze) toast('바꾸고 싶은 방을 누르세요')
       break
     case 'clad':
+      if (!selection) choose(current())
       selection.area = arg === 'all' ? undefined : n
       install()
       break
@@ -2199,8 +2344,7 @@ function action(id, arg) {
       break
     }
     case 'panes':
-      reset()
-      change({ ...own(), bare: n ? true : undefined })
+      setLook({ bare: lookNow().bare ? undefined : true })
       break
     case 'plain':
       change({ ...own(), plain: n ? true : undefined })
@@ -2212,24 +2356,19 @@ function action(id, arg) {
       dropFixture(arg === 'all')
       break
     case 'reshape': {
-      const [to, i] = homeOf(fixture.kind)
-      shelf[to] = i
-      tab = to
-      page = 0
-      query = ''
-      reset()
-      render()
+      const { kind, level, id } = fixture
+      openShelf(homeOf[kind])
+      if (s.design) {
+        s.level = level || 0
+        if (id !== null || kind === 'stair') builder.pick({ kind, id })
+        render()
+      }
       break
     }
     case 'scrap': {
-      const h = structuredClone(own())
-      h.parts.splice(selection.index, 1)
-      change(h)
+      scrap(selection.index)
       break
     }
-    case 'apply':
-      change(s.preview)
-      break
   }
 }
 // Six digits is a whole code, so carry on without another press.
@@ -2265,7 +2404,7 @@ document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
   if (!key) return
   action(...key.split(':'))
-  if (!/^(step|apply|undo|redo)/.test(key)) noises.play('click')
+  if (!/^(step|undo|redo)/.test(key)) noises.play('click')
 })
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -2286,6 +2425,7 @@ dialog.addEventListener('submit', (e) => {
   if (e.target.id === 'searchForm') {
     browse(tab)
     query = data.get('term').trim()
+    lookWhere()
     render()
   } else if (e.target.id === 'openForm') openVillage(data.get('mode'))
   else if (e.target.id === 'keyForm')
@@ -2337,44 +2477,39 @@ function tap(e) {
     return
   }
   const { x, z } = localPoint(e)
-  if (tool === 'erase' || tool === 'move') {
+  if (tool === 'erase') {
     const h = structuredClone(own())
     let nearest = 0.99,
       index = -1
     h.parts.forEach((p, i) => {
-      if (h.plans && (p.level ?? 0) !== (s.cut ? s.level : 0)) return
       const distance = Math.hypot(p.x - x, p.z - z)
-      if (distance <= nearest) {
+      if ((p.level ?? 0) === 0 && lookup[p.id].room === 5 && distance <= nearest) {
         index = i
         nearest = distance
       }
     })
     const hit = game.pickObject(e.clientX, e.clientY, s.mine)
     if (typeof hit === 'string' && !hit.startsWith('wall')) {
-      if (tool === 'move') return toast('이건 끌어서 못 옮겨요. 창문과 문은 방 고치기에서 옮겨요')
-      const rubbing = tool
       touch(hit)
       dropFixture(false)
-      tool = rubbing
+      tool = 'erase'
       return render()
     }
     if (typeof hit === 'number') index = hit
-    const wall = h.walls.findIndex((w) => hitWall(x, z, w, 0.32))
-    if (tool === 'erase' && wall >= 0) {
-      h.walls.splice(wall, 1)
-      change(h)
-      return
-    }
-    if (index === -1) return toast('물건 아래쪽을 눌러 주세요')
-    if (tool === 'move') choose(lookup[h.parts[index].id], index)
-    else {
-      h.parts.splice(index, 1)
-      change(h)
-    }
+    if (index === -1) return toast(hit ? '벽은 집 안에서 지울 수 있어요' : '지울 물건을 눌러 주세요')
+    scrap(index)
+    tool = 'erase'
+    render()
   } else if (selection?.item.room >= 0) {
+    // Another thing is taken up instead. A rug is ground to stand on.
+    const hit = game.pickObject(e.clientX, e.clientY, s.mine)
+    const other = typeof hit === 'number' && hit !== selection.index && own().parts[hit]
+    if (other && !(lookup[other.id].type === 'decor' && lookup[other.id].kind === 2))
+      return choose(lookup[other.id], hit)
     if (Math.abs(x) > reach.x || Math.abs(z) > reach.z) return toast('내 집과 마당 안에 놓아 주세요')
     if (!park(x, z, 1.6)) return toast('여기엔 놓을 자리가 없어요')
-    preview()
+    selection.moved = true
+    putDown()
   } else if (!tool && selection?.room != null) {
     // Painting goes on from room to room with every press.
     const cell = edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8))
@@ -2406,9 +2541,22 @@ function tap(e) {
 // Where on the chosen thing the hand took hold, if it did.
 function grab(e) {
   if (s.walk || s.design || !(selection?.item.room >= 0)) return null
-  const index = selection.index ?? s.preview.parts.length - 1
-  const at = game.pickObject(e.clientX, e.clientY, s.mine) === index && localPoint(e)
+  const at = game.pickObject(e.clientX, e.clientY, s.mine) === selection.index && localPoint(e)
   return at ? { x: at.x - selection.x, z: at.z - selection.z } : null
+}
+// Furniture under the hand on the plan, which can be taken up or rubbed out there too.
+function thingAt(e) {
+  if (!s.design || !['erase', 'pick'].includes(builder.tool)) return null
+  const hit = game.pickObject(e.clientX, e.clientY, s.mine)
+  return typeof hit === 'number' ? hit : null
+}
+// A thing being dragged goes back to where it was.
+function letGo() {
+  if (!drag?.item || !drag.moved) return
+  s.preview = null
+  const { x, z } = own().parts[selection.index]
+  Object.assign(selection, { x, z })
+  update()
 }
 // Two fingers bring the view closer or further away.
 const fingers = new Map()
@@ -2428,6 +2576,7 @@ canvas.onpointerdown = (e) => {
     if (fingers.size === 2 && !front) {
       // The first finger was not drawing or turning after all.
       if (drag?.building) builder.cancel()
+      letGo()
       drag = null
       pinch = { from: spread(), zoom: (s.gaze ?? s).zoom }
       canvas.setPointerCapture(e.pointerId)
@@ -2440,6 +2589,7 @@ canvas.onpointerdown = (e) => {
     anchor: s.aerial ? game.point(e.clientX, e.clientY, 0) : null,
     x: e.clientX,
     y: e.clientY,
+    thing: thingAt(e),
     building: s.design && builder.start(e),
     item: grab(e),
     pitch: (s.gaze ?? s).pitch,
@@ -2503,14 +2653,24 @@ canvas.onpointermove = (e) => {
 canvas.onpointerup = (e) => {
   lift(e)
   if (!drag || !e.isPrimary) return
-  if (drag.building) builder.finish(e, drag.moved)
-  else if (!drag.moved) tap(e)
+  const { thing, moved } = drag
+  if (thing !== null && !moved) {
+    builder.cancel()
+    if (builder.tool === 'erase') {
+      scrap(thing)
+    } else choose(lookup[own().parts[thing].id], thing)
+  } else if (drag.building) builder.finish(e, moved)
+  else if (drag.item && moved) {
+    selection.moved = true
+    putDown()
+  } else if (!moved) tap(e)
   else if (s.aerial) update()
   drag = null
 }
 canvas.onpointercancel = (e) => {
   lift(e)
   if (drag?.building) builder.cancel()
+  letGo()
   drag = null
 }
 canvas.onwheel = (e) => {
@@ -2535,7 +2695,7 @@ onkeydown = (e) => {
   const key = e.key.toLowerCase()
   if (s.design && (key === 'delete' || key === 'backspace')) action('dropPicked')
   if (s.design && key === 'r') action('spin')
-  if (s.design && key === 'escape') return action(builder.tool === 'pick' ? 'finish' : 'use', 'pick')
+  if (s.design && key === 'escape') return action(erasing() ? 'erase' : 'unpick')
   if (key === 'escape') {
     reset()
     render()
