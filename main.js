@@ -529,7 +529,7 @@ function spreadMap() {
   pinch.at = at.map((p) => ({ ...p }))
   const flat = Math.abs(move.scale - 1) < 0.03 && Math.abs(move.turn) < 0.03
   const zoom = Math.min(nearest, Math.max(mapZoom(), s.zoom * move.scale))
-  const pitch = s.pitch + (move.together && flat ? move.up * 0.006 : 0)
+  const pitch = s.pitch + (move.together && flat ? -move.up * 0.006 : 0)
   steer({ zoom, pitch, yaw: s.yaw + move.turn }, move.x, move.y)
 }
 // One moment of the flight, and of the keys that move the map.
@@ -831,6 +831,10 @@ function roomNow() {
 // Whether a part of the house, such as a roof, is the one it has now.
 function installed(item) {
   if (item.room >= 0) return false
+  // While walls are covered by hand, the card in hand is the one that counts.
+  if (item.type === 'facade' && selection?.area === 'each')
+    return !selection.wipe && selection.item.id === item.id
+  if (item.type === 'wall' && selection?.area === 'each') return false
   const h = own(),
     n = nth(item)
   if (item.type === 'window' || item.type === 'door')
@@ -1428,6 +1432,8 @@ function markup() {
         '</div>' +
         '<div class="keys float"><i></i><b>WASD</b>걷기<b>E</b>' +
         (s.inside !== null ? '밖으로' : '집에 들어가기') +
+        (letterButton() ? '<b>F</b>편지' : '') +
+        (praiseButton() ? '<b>R</b>칭찬' : '') +
         '<b>M</b>지도<b>Esc</b>마우스 꺼내기</div>' +
         '<div class="pad">' +
         [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
@@ -2551,9 +2557,7 @@ function action(id, arg) {
       if (!selection) choose(current())
       piecewise = arg === 'each' || arg === 'none'
       if (piecewise) {
-        // What went on the whole house just now was not meant that way.
-        const { item, base, fresh, kept, c } = selection
-        if (fresh && base && !kept) change(base)
+        const { item, c } = selection
         selection = { item, area: 'each', c, wipe: arg === 'none' && !selection?.wipe }
         render()
         break
@@ -3039,6 +3043,10 @@ onkeydown = (e) => {
     walkingTo = null
     if (key === 'e' && !e.repeat && !s.aerial) enter()
     if (key === 'm' && !e.repeat) action('map')
+    // The buttons that are out of reach while the mouse turns the view.
+    const other = { f: 'letter', r: 'praise' }[key]
+    if (other && !e.repeat && !s.aerial)
+      document.querySelector('.walkbar [data-do^="' + other + '"]:not(:disabled)')?.click()
   }
 }
 onkeyup = (e) => activeKeys.delete(keyOf(e))
