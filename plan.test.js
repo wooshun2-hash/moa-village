@@ -39,7 +39,6 @@ import {
   withOpenings,
   hasEntrance,
   isOuter,
-  props,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
   for (const width of [4, 6, 7.5, 9]) {
@@ -319,11 +318,4 @@ test('a room set against windows takes them out, and the house keeps a front doo
   // Away from any window nothing changes.
   const apart = settle(house, addRoom(house, { x: 0, z: 4 }, { x: 4, z: 10 }))
   assert.deepEqual([apart.plan.windows.length, apart.lost.windows], [house.windows.length, false])
-})
-test('posts carry an upper floor only where it reaches far out', () => {
-  const upper = addRoom(blank(), { x: 4, z: 4 }, { x: 14, z: 12 })
-  assert.equal(props([upper, upper]).length, 0)
-  assert.equal(props([addRoom(blank(), { x: 4, z: 4 }, { x: 12, z: 12 }), upper]).length, 0)
-  assert.equal(props([addRoom(blank(), { x: 4, z: 4 }, { x: 8, z: 12 }), upper]).length, 2)
-  assert.equal(props([addRoom(blank(), { x: 4, z: 4 }, { x: 7, z: 7 }), upper]).length, 3)
 })

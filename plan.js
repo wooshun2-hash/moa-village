@@ -906,33 +906,6 @@ export function settle(before, after, ground = true) {
   }
   return { plan: keepLooks(plan), lost }
 }
-// Where posts carry an upper floor that reaches far beyond the one below: its free corners.
-export function props([below, above]) {
-  const under = layout(below).cells
-  const over = layout(above).cells
-  const at = (cells, x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
-  // Half a metre or a metre holds by itself.
-  const near = (x, z) => {
-    for (let u = x - 3; u < x + 3; u++)
-      for (let w = z - 3; w < z + 3; w++) if (at(under, u, w)) return true
-    return false
-  }
-  const found = []
-  for (let z = 0; z <= rows; z++)
-    for (let x = 0; x <= cols; x++) {
-      const quarters = [
-        [x - 1, z - 1],
-        [x, z - 1],
-        [x - 1, z],
-        [x, z],
-      ].filter(([u, w]) => at(over, u, w))
-      if (quarters.length !== 1 || near(x, z)) continue
-      const [[u, w]] = quarters
-      // Just inside the corner, so the post stands under the walls.
-      found.push({ x: x / 2 - 5 + (u < x ? -0.07 : 0.07), z: z / 2 - 4 + (w < z ? -0.07 : 0.07) })
-    }
-  return found
-}
 // How many rooms no door leads into.
 export function shutRooms(p) {
   return roomsOf(p).filter(

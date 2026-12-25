@@ -14,7 +14,6 @@ import {
   storey,
   layout,
   rectangles,
-  props,
 } from './plan.js'
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
@@ -170,12 +169,6 @@ export function architecture(m, h, cut, level, quadrant, { walls, doorPart, peek
     build()
     m.frame = prev
   }
-  if (upper.size && !(cut && !level))
-    for (const { x, z } of props(h.plans)) {
-      m.shadow(x, 0, z, 0.7, 0.7)
-      m.box('#bdb5a8', x, 0.06, z, 0.34, 0.12, 0.34)
-      m.box(trim, x, storey / 2, z, 0.2, storey, 0.2)
-    }
   for (const [i, p] of h.plans.entries()) {
     if (cut && i > level) continue
     const { cells, segments } = layout(p)
