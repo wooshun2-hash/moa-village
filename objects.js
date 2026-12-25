@@ -1,8 +1,9 @@
+import { pavilion, tallGate, tiledWall } from './korean.js'
 import { pi, wood, white, blue, dark, gold, leaf, flowers, tree, bush } from './shapes.js'
 
 const palette = ['#ffae42', '#649ba5', '#ec735c', '#7b9b7a', '#e5c282', '#a7673d', '#4fbdad', '#f493ac']
 const timbers = ['#ae6238', '#353f50', '#815641', '#663e29', '#bf8745', '#71381e', '#c68e52', '#bd726c']
-export function object(m, item, tint) {
+export function object(m, item, tint, hung = false) {
   const { type, style: s, kind: k } = item
   const c = tint || palette[s],
     frame = timbers[s]
@@ -266,8 +267,12 @@ export function object(m, item, tint) {
     if (k === 1 || k === 2) {
       if (k === 1) bush(m, 0, 0, w, tint || leaf)
       else box(frame, 0, 0.16, 0, 1.45 * w, 0.32, 0.58)
-      flowers(m, 0, k === 1 ? 0.54 : 0.25, 0, 8 + s, c, 0.28 * h)
+      flowers(m, 0, k === 1 ? 0.45 : 0.25, 0, 8 + s, c, 0.28 * h, (k === 1 ? 0.42 : 0.62) * w, 0.2)
     }
+    // The Korean kind of these is built apart.
+    if (s === 3 && k === 4) return tiledWall(m, tint)
+    if (s === 3 && k === 5) return tallGate(m, tint)
+    if (s === 3 && k === 15) return pavilion(m, tint)
     if (k === 3) {
       const col = tint || (s === 0 ? white : frame)
       for (let j = 0; j < 6; j++) {
@@ -317,7 +322,7 @@ export function object(m, item, tint) {
       } else flowers(m, 0, 0.25, 0, count, c, 0.21)
     }
     if (k === 8 || k === 10) {
-      m.cyl(frame, 0, 1, 0, 0.14, 2, 0.14)
+      m.cyl(frame, 0, 1.12, 0, 0.14, 2.24, 0.14)
       if (k === 8) box('#ffed8c', 0, 1.91, 0, 0.46 * w, 0.61 * h, 0.45)
       m.shape('cone', c, 0, 2.32, 0, k === 8 ? 0.85 : 2.74 * w, 0.58 * h, k === 8 ? 0.85 : 2.74 * w)
       m.ball(gold, 0, 2.64, 0, 0.17, 0.19, 0.17)
@@ -328,8 +333,8 @@ export function object(m, item, tint) {
       box(tint || (s === 0 ? '#ed4e35' : c), 0, 1.14, 0, 0.6 * w, 0.48, 0.64)
       m.box(dark, 0, 1.17, 0.33, 0.37, 0.067, 0.04)
       m.box(white, 0, 1.06, 0.34, 0.27, 0.12, 0.03)
-      m.box(gold, 0.34, 1.48, 0, 0.066, 0.42, 0.08)
-      m.box('#ef5e35', 0.34, 1.65, 0.11, 0.08, 0.18, 0.24)
+      m.box(gold, 0.3 * w + 0.03, 1.48, 0, 0.066, 0.42, 0.08)
+      m.box('#ef5e35', 0.3 * w + 0.03, 1.65, 0.11, 0.08, 0.18, 0.24)
     }
     if (k === 11 || k === 14)
       for (let j = 0; j < count; j++)
@@ -408,7 +413,7 @@ export function object(m, item, tint) {
           m.at(0, 0.54, 0, j * 2.4, () =>
             m.ball(j % 2 ? '#58a552' : leaf, 0.19, 0.29, 0, 0.34, 0.99 * h, 0.25, -0.55),
           )
-      if (k === 3) flowers(m, 0, 0.42, 0, 8 + s, c, 0.46 * h)
+      if (k === 3) flowers(m, 0, 0.42, 0, 8 + s, c, 0.46 * h, 0.2, 0.2)
       if (k === 6)
         for (let j = 0; j < count; j++)
           m.cyl(frame, 0, 0.15 + j * 0.088, 0, 0.69 + j * 0.017, 0.033, 0.69 + j * 0.017)
@@ -435,8 +440,8 @@ export function object(m, item, tint) {
       m.ball(white, 0, 0.84, 0.27, 0.36, 0.24, 0.21)
     }
     if (k === 8) {
-      box(c, 0, 0.13, 0, 0.8, 0.26, 0.37)
-      m.cyl(frame, 0, 0.57, 0, 0.84, 0.23, 0.84, 0, pi / 2)
+      if (!hung) box(c, 0, 0.13, 0, 0.8, 0.26, 0.37)
+      m.cyl(hung ? c : frame, 0, 0.57, 0, 0.84, 0.23, 0.84, 0, pi / 2)
       m.cyl(white, 0, 0.57, 0.13, 0.72, 0.07, 0.72, 0, pi / 2)
       for (let j = 0; j < 12; j++)
         m.box(

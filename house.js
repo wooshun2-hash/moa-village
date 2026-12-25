@@ -1,6 +1,6 @@
 import { fitting, entrance, windowTrim } from './exterior.js'
-import { architecture, sash, insetDoor } from './architecture.js'
-import { onFloor, storey } from './plan.js'
+import { architecture, sash, insetDoor, wideDoor } from './architecture.js'
+import { onFloor, storey, widthOf } from './plan.js'
 import { patterned } from './walls.js'
 import { fit } from './solids.js'
 import { extraModel } from './extras.js'
@@ -8,56 +8,112 @@ import { attic, roof, roofs } from './roof.js'
 import { Vector3 } from 'three'
 import { pi, wood, dark, white, gold, flowers } from './shapes.js'
 import { lookup } from './catalog.js'
+import { koreanLeaf, paperDoor, timber, wallTimber } from './korean.js'
+import { deck, windowHole } from './walls.js'
 import { object } from './objects.js'
-const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#ffefcd', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
-const doors = ['#299f94', '#528492', '#eb664b', '#a45b30', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
+const walls = [
+  '#ffebbc',
+  '#fffbef',
+  '#e7d1ad',
+  '#f6efe1',
+  '#ecc887',
+  '#c78a52',
+  '#9edad3',
+  '#ffc4a2',
+  '#f6efe1',
+]
+const doors = ['#299f94', '#528492', '#7a5233', '#80583a', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
 function windowPart(m, i, tint) {
+  if (i === 8) return sash(m, { window: i, tint: { window: tint } }, 1, 2)
   const h = { window: i, tint: { window: tint } },
     size = i === 1 ? 2.22 : 1.46
+  if (i > 8) {
+    const n = widthOf('windows', i),
+      { height } = windowHole(i)
+    for (let k = 0; k < n; k++)
+      m.at(k - (n - 1) / 2, 0, 0, 0, () => sash(m, h, 1, height, false, [k > 0, k < n - 1]))
+    return
+  }
   if (i === 7) return m.at(0, 0, 0, 0, () => sash(m, h, 1, 1, true))
   sash(m, h, 1.3, size)
   windowTrim(m, h, 1.3, 0, size)
 }
-function doorPart(m, i, tint) {
+function doorPart(m, i, tint, width = 0.94, top = 2.26) {
+  if (i === 10) return paperDoor(m, tint, { front: true, step: true })
+  if (i >= 8) {
+    const h = { door: i, tint: { door: tint } }
+    for (const n of [-1, 0, 1]) m.at(n, 0, 0, 0, () => wideDoor(m, h, 2.16, [n < 0, n > 0]))
+    for (const x of [-1.55, 1.55]) m.box(wood, x, 1.12, 0, 0.1, 2.24, 0.2)
+    return m.box(wood, 0, 2.24, 0, 3.2, 0.12, 0.2)
+  }
   const c = tint || doors[i],
     arch = i === 0 || i === 7
-  const w = i === 7 ? 1.63 : 1.23,
-    h = arch ? 1.48 : 2.08
-  m.box(white, 0, 1.1, -0.065, 1.44, 2.34, 0.08)
-  m.box(dark, 0, h / 2, 0, w + 0.22, h, 0.23)
-  if (arch) m.shape('disk', dark, 0, h, 0, w + 0.22, 0.22, w + 0.22, 0, pi / 2)
-  m.round('#cdad86', 0, 0.055, 0.28, 1.7, 0.11, 0.66)
+  // Korean doors stand in plain timber.
+  const casing = i === 2 || i === 3 ? timber : white
+  const side = width > 1.2 ? 0.13 : 0.075,
+    w = width - 2 * side,
+    lid = top - 0.1
+  // The top of an arch is a true half circle, however wide the door.
+  const h = arch ? lid - w / 2 : lid
+  // A frame round the opening, so that the room behind shows when the door stands open.
+  for (const a of [-1, 1]) {
+    m.box(casing, a * (w / 2 + side / 2), arch ? h / 2 : top / 2, -0.02, side, arch ? h : top, 0.12)
+    m.box(dark, a * (w / 2 + 0.02), h / 2, 0.02, 0.04, h, 0.21)
+  }
+  if (arch) {
+    const steps = m.simple ? 8 : 18,
+      r = w / 2,
+      step = width / steps
+    for (let j = 0; j < steps; j++) {
+      const x = (j + 0.5) * step - width / 2,
+        low = h + (Math.abs(x) < r ? Math.sqrt(r * r - x * x) : 0)
+      m.box(white, x, (low + top) / 2, -0.02, step + 0.004, top - low, 0.12)
+    }
+    m.shape('ring', dark, 0, h, 0.05, w + 0.1, w + 0.1, 0.5)
+  } else {
+    m.box(casing, 0, (h + top) / 2, -0.02, w, top - h, 0.12)
+    m.box(dark, 0, h + 0.02, 0.02, w + 0.08, 0.04, 0.21)
+  }
+  m.round('#cdad86', 0, 0.055, 0.28, width + 0.16, 0.11, 0.66)
   m.leaf(-w / 2, w, -pi * 0.44, () => m.at(w / 2, 0, 0, 0, () => doorLeaf(m, i, c, w, h, arch)), {
     front: true,
   })
 }
 function doorLeaf(m, i, c, w, h, arch) {
+  if (i === 2 || i === 3) return koreanLeaf(m, i, c, w, h)
   m.box(c, 0, h / 2, 0.11, w, h, 0.12)
+  // Heights are those of a door of 2.08 m.
+  const k = h / 2.08
   if (arch) {
+    const eye = w * 0.46
     m.shape('disk', c, 0, h, 0.11, w, 0.12, w, 0, pi / 2)
-    m.shape('disk', '#28505c', 0, h, 0.18, 0.54, 0.08, 0.54, 0, pi / 2)
-    m.shape('ring', gold, 0, h, 0.24, 0.54, 0.54, 0.64)
-    m.box(white, 0, h, 0.24, 0.42, 0.05, 0.04)
-    m.box(white, 0, h, 0.24, 0.05, 0.42, 0.04)
+    m.shape('disk', '#28505c', 0, h - 0.04, 0.18, eye, 0.08, eye, 0, pi / 2)
+    m.shape('ring', gold, 0, h - 0.04, 0.24, eye, eye, 0.64)
+    m.box(white, 0, h - 0.04, 0.24, eye * 0.78, 0.035, 0.04)
+    m.box(white, 0, h - 0.04, 0.24, 0.035, eye * 0.78, 0.04)
   } else {
-    const n = [1, 1, 2, 6, 4, 3, 2][i]
+    const n = [1, 1, 2, 6, 4, 3, 2][i],
+      gap = w < 1 ? 0.05 : 0.075
     for (let j = 0; j < n; j++)
       m.box(
         [1, 3, 6].includes(i) ? '#bce4e0' : dark,
         w * ((j + 0.5) / n - 0.5),
-        1.27,
+        1.27 * k,
         0.18,
-        w / n - 0.075,
-        1.25,
+        w / n - gap,
+        1.25 * k,
         0.05,
       )
-    if (i === 3) for (let j = 0; j < 5; j++) m.box(c, 0, 0.7 + j * 0.27, 0.22, w, 0.048, 0.04)
-    if (i === 5) m.box(c, 0, 1.27, 0.23, 1.51, 0.13, 0.1, 0.84)
+    if (i === 5)
+      m.box(c, 0, 1.27 * k, 0.23, Math.hypot(w, 1.25 * k) * 0.94, 0.1, 0.1, Math.atan2(1.25 * k, w))
   }
+  const boards = arch ? h - eyeRoom(w) : 0.55 * k
   for (let j = -2; j <= 2; j++)
-    m.box('#000000', (j * w) / 5, arch ? 0.52 : 0.3, 0.169, 0.008, arch ? 1 : 0.55, 0.005)
-  m.ball(gold, 0.43, 0.92, 0.255, 0.17, 0.17, 0.17)
+    m.box('#000000', (j * w) / 5, 0.03 + boards / 2, 0.169, 0.008, boards, 0.005)
+  m.ball(gold, w * 0.36, 0.95 * k + (arch ? 0.08 : 0), 0.255, 0.1, 0.1, 0.17)
 }
+// How much of an arched door its round window takes, below the arch.
+const eyeRoom = (w) => w * 0.23 + 0.16
 function outerWall(m, i, c, width) {
   m.box(c || walls[i], width / 4 + 0.36, 1.4, 0, width / 2 - 0.72, 2.8, 0.17)
   m.box(c || walls[i], -(width / 4 + 0.36), 1.4, 0, width / 2 - 0.72, 2.8, 0.17)
@@ -69,8 +125,16 @@ function panel(m, house, width, front = false) {
   if (front) outerWall(m, i, c, width)
   else m.box(c, 0, 1.4, 0, width, 2.8, 0.17)
   for (const side of [-1, 1]) {
-    m.box([1, 2].includes(i) ? '#e5dfcb' : wood, side * (width / 2 - 0.09), 1.4, 0, 0.19, 2.8, 0.26)
-    if (i === 3 || i === 0) m.box(wood, side * 0.86, 1.4, 0.065, 0.14, 2.8, 0.15)
+    m.box(
+      [1, 2].includes(i) ? '#e5dfcb' : i === 3 ? timber : wood,
+      side * (width / 2 - 0.09),
+      1.4,
+      0,
+      0.19,
+      2.8,
+      0.26,
+    )
+    if (i === 3 || i === 0) m.box(i === 3 ? timber : wood, side * 0.86, 1.4, 0.065, 0.14, 2.8, 0.15)
     if (i === 5 || i === 6)
       for (let j = 0; j < 11; j++)
         m.box(c, side * (width / 4 + 0.37), j * 0.24 + 0.16, 0.1, width / 2 - 0.79, 0.212, 0.08)
@@ -92,15 +156,30 @@ function panel(m, house, width, front = false) {
 }
 function wallCard(m, i, c) {
   const color = c || walls[i]
+  if (i === 8) {
+    // A stretch of it with its veranda, a door and a window on either side.
+    const { y, height } = windowHole(8, true)
+    m.box(color, 0, storey - 0.29, 0, 4, 0.58, 0.14)
+    for (const x of [-1.75, 1.75]) m.box(color, x, storey / 2, 0, 0.5, storey, 0.14)
+    for (const x of [-1, 1]) m.at(x, y, 0, 0, () => sash(m, { window: 8, tint: {} }, 1, height))
+    m.at(0, 0.12, 0, 0, () => paperDoor(m, null, { front: true, sill: deck.top - 0.12 }))
+    return wallTimber(m, null, -2, 2, {
+      posts: [-1.95, 1.95],
+      spans: [[-2, 2]],
+      doors: [0],
+      outer: true,
+      deck,
+    })
+  }
   if (patterned.includes(i)) m.finish('wall', i, color, 0, storey / 2, 0, storey, storey, 0.19)
   else m.box(color, 0, storey / 2, 0, storey, storey, 0.19)
   if (i !== 3) return
-  for (const x of [-1.4, 0, 1.4]) m.box(wood, x, storey / 2, 0, 0.16, storey, 0.26)
-  for (const y of [0.1, storey - 0.08]) m.box(wood, 0, y, 0, storey, 0.18, 0.26)
+  for (const x of [-1.4, 0, 1.4]) m.box(timber, x, storey / 2, 0, 0.16, storey, 0.26)
+  for (const y of [0.1, storey - 0.08]) m.box(timber, 0, y, 0, storey, 0.18, 0.26)
 }
 export function sample(m, item, c) {
   if (item.group === 14) return fitting(m, item.type, item.i, c)
-  const i = item.style
+  const i = item.shelf ? item.n : item.style
   switch (item.type) {
     case 'extra':
       extraModel(m, item, c)
@@ -127,10 +206,10 @@ export function sample(m, item, c) {
       object(m, item, c)
   }
 }
-export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false) {
+export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear = false, peek = false) {
   const width = house.width ?? 6,
     depth = house.depth ?? 4.5
-  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, doorPart })
+  if (house.plans) architecture(m, house, cut, inside, level, quadrant, { walls, doorPart, peek })
   else {
     const base = m.frame
     m.frame = base.clone().scale(new Vector3(width / 6, 1, depth / 4.5))
@@ -150,7 +229,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
             const glassWidth = house.window === 1 ? 1.93 : house.window === 7 ? 1.1 : 1.43
             const glassHeight = house.window === 1 ? 2.24 : 1.46
             const sill = 1.44 - glassHeight / 2
-            const frame = house.wall === 1 ? '#3c4748' : wood
+            const frame = house.wall === 1 ? '#3c4748' : [3, 4].includes(house.wall) ? timber : wood
             function solid(x, y, w, h) {
               if (w <= 0) return
               m.box(house.tint.wall || walls[house.wall], x, y, 0, w, h, 0.18)
@@ -182,7 +261,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
                 m.pick = 'ledge:'
                 m.round(wood, x, 0.54, 0.195, 1.29, 0.24, 0.31)
                 m.ball('#66ac41', x, 0.68, 0.21, 1.32, 0.25, 0.33)
-                flowers(m, x, 0.66, 0.21, 11, '#ff5b62', 0.176)
+                flowers(m, x, 0.6, 0.2, 11, '#ff5b62', 0.2, 0.56, 0.1)
               }
               m.pick = 'wall:0'
               left = x + glassWidth / 2
@@ -247,6 +326,7 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
     if (
       house.plans &&
       !inside &&
+      !(peek && !cut) &&
       (p.level ?? 0) !== (cut ? level : 0) &&
       !(cut && level && lookup[p.id].room === 5)
     )
@@ -255,19 +335,19 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
     const indoors = house.plans
       ? onFloor(house.plans[p.level ?? 0], p.x, p.z)
       : Math.abs(p.x) < width / 2 && Math.abs(p.z) < depth / 2 + 0.05
-    if (indoors && !cut) continue
+    if (indoors && !cut && !peek) continue
     // Trees and fences would cover the ground being built on.
     if (clear && !indoors) continue
     const item = lookup[p.id]
     if (m.simple && item.type !== 'garden' && item.room !== 5) continue
-    const raise = fit.rest(house, p).y
+    const { y: raise, k = 1, wall } = fit.rest(house, p)
     m.at(
       p.x,
       (indoors ? 0.125 : 0.025) + raise + (p.level ?? 0) * storey,
       p.z,
       (p.r * pi) / 2,
-      () => (item.type === 'extra' ? extraModel(m, item, p.c) : object(m, item, p.c)),
-      item.type === 'decor' && item.kind === 5 && raise ? 0.58 : 1,
+      () => (item.type === 'extra' ? extraModel : object)(m, item, p.c, wall),
+      k,
     )
   }
 }

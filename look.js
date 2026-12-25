@@ -195,20 +195,24 @@ function firTier() {
   return g
 }
 export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), fir: firTier() }
-// Panes mirror the sky by day and glow softly after dark. From inside they are see-through.
-export const glazing = patch(new T.MeshStandardMaterial({ roughness: 1, transparent: true }), {
-  head: heavens,
-  colour: `{float slant=vWorld.x+vWorld.z+vWorld.y*.55;
+// Panes mirror the sky by day and glow softly after dark. From inside they are see-through, and
+// from outside too where the rooms behind them are drawn (`clear`).
+const glass = (clear) =>
+  patch(new T.MeshStandardMaterial({ roughness: 1, transparent: true, depthWrite: !clear }), {
+    head: heavens,
+    colour: `{float slant=vWorld.x+vWorld.z+vWorld.y*.55;
     float up=smoothstep(.2,2.6,vWorld.y);
     vec3 sky=mix(mix(horizon,vec3(.62,.86,.93),.6),mix(zenith,vec3(.4,.72,.88),.55),up);
     float band=smoothstep(.0,.03,sin(slant*2.1)-.62)*.2+smoothstep(.0,.03,sin(slant*2.1+.75)-.955)*.24;
     diffuseColor.rgb=mix(sky*.86,vec3(1.),band)*outdoors*(1.-.9*night);
-    diffuseColor.a=mix(.05+.4*band,1.,outdoors);}`,
-  glow: `if(outdoors<.5)totalEmissiveRadiance+=mix(vec3(.9,.97,1.),vec3(.3,.36,.5),night);
+    diffuseColor.a=mix(.05+.4*band,${clear ? '.2+.14*up+1.3*band' : '1.'},outdoors);}`,
+    glow: `if(outdoors<.5)totalEmissiveRadiance+=mix(vec3(.9,.97,1.),vec3(.3,.36,.5),night);
     else{float edge=1.-dot(vLocal.xy,vLocal.xy)*1.5;
     vec3 room=mix(vec3(.72,.33,.12),vec3(1.,.7,.36),edge);
     totalEmissiveRadiance+=night*room*(.42+.2*edge)+(1.-night)*.1*vec3(.7,.9,1.);}`,
-})
+  })
+export const glazing = glass(false),
+  clearGlazing = glass(true)
 // Lanterns and bulbs.
 export const lampGlass = patch(new T.MeshStandardMaterial({ roughness: 0.6 }), {
   glow: 'totalEmissiveRadiance+=diffuseColor.rgb*(.25+1.5*night);',

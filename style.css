@@ -110,7 +110,6 @@ dialog,
 h1,
 h2,
 .modes button,
-#dock nav button,
 .entry,
 .hero {
   font-weight: 800;
@@ -243,10 +242,7 @@ h1 {
   padding: 14px 18px 17px;
   border-radius: 28px;
 }
-#dock nav,
 .cards,
-.filters,
-.tabs,
 .actionBar,
 .walkbar,
 .row,
@@ -254,35 +250,6 @@ h1 {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-#dock nav {
-  justify-content: space-between;
-  margin: 0 0 13px;
-}
-#dock nav button {
-  font-size: 17px;
-  height: 37px;
-  padding: 0 13px;
-  border-radius: 13px;
-}
-#dock nav svg {
-  width: 19px;
-  height: 19px;
-}
-#dock nav .filters button {
-  padding: 0 7px;
-}
-#dock nav .filters .stylebtn {
-  font: 700 14px 'Pretendard Variable';
-  background: #f1f2e9;
-  padding: 0 11px;
-  gap: 6px;
-}
-.tabs {
-  gap: 4px;
-}
-.filters {
-  gap: 5px;
 }
 .cards {
   gap: 11px;
@@ -336,13 +303,6 @@ h1 {
   max-width: 100%;
   text-overflow: ellipsis;
   overflow: hidden;
-}
-.arrow {
-  width: 32px;
-  height: 42px;
-  background: #f1f2ea;
-  border-radius: 14px;
-  flex: none;
 }
 .hero {
   top: 13%;
@@ -530,9 +490,6 @@ dialog .soft {
   #dock {
     width: calc(100% - 40px);
   }
-  #dock nav button {
-    padding: 0 9px;
-  }
   .cards {
     gap: 7px;
   }
@@ -593,22 +550,6 @@ dialog .soft {
     bottom: 10px;
     width: calc(100% - 24px);
     border-radius: 21px;
-  }
-  #dock nav {
-    margin-bottom: 7px;
-  }
-  #dock nav button {
-    height: 32px;
-    font-size: 15px;
-    gap: 4px;
-    padding: 0 8px;
-  }
-  .tabs {
-    overflow: auto;
-    scrollbar-width: none;
-  }
-  .filters {
-    gap: 1px;
   }
   .card {
     height: 87px;
@@ -672,9 +613,6 @@ dialog .soft {
   .right {
     right: 8px;
   }
-  .arrow {
-    width: 24px;
-  }
   .cards {
     gap: 4px;
   }
@@ -733,40 +671,14 @@ dialog .soft {
   }
 }
 @media (max-width: 720px) {
-  #dock nav {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  .tabs {
-    width: 100%;
-    justify-content: space-between;
-  }
-  .filters {
-    width: 100%;
-    justify-content: flex-end;
-  }
   .filters button:first-child {
     margin-right: auto;
-  }
-  #dock nav .tabs button {
-    padding: 0 5px;
-    height: 28px;
-    font-size: 14px;
-  }
-  #dock nav svg {
-    width: 16px;
-    height: 16px;
   }
   .actionBar {
     bottom: 205px;
   }
   .hero {
     top: 18%;
-  }
-}
-@media (max-width: 370px) {
-  .tabs button svg {
-    display: none;
   }
 }
 @media (max-height: 560px) and (max-width: 720px) {
@@ -781,32 +693,7 @@ dialog .soft {
 }
 .art.moreArt {
   background-image: url(/collection.webp);
-  background-size: 1600% 1600%;
-}
-@media (min-width: 721px) and (max-width: 980px) {
-  #dock nav .tabs button {
-    padding: 0 6px;
-  }
-  #dock nav .tabs svg {
-    display: none;
-  }
-  #dock nav .filters button {
-    padding: 0 4px;
-  }
-}
-@media (max-width: 720px) {
-  #dock nav .filters .stylebtn:first-child {
-    margin-right: 3px;
-  }
-  #dock nav .filters {
-    justify-content: start;
-  }
-  #dock nav .filters button[title='검색'] {
-    margin-left: auto;
-  }
-  #dock nav .filters .stylebtn {
-    padding: 0 6px;
-  }
+  background-size: 1600% 1800%;
 }
 
 .levels {
@@ -864,43 +751,6 @@ dialog .soft {
 .dot.off {
   background: #c3cbc6;
 }
-
-#dock.design nav {
-  gap: 10px;
-  min-height: 42px;
-}
-#dock.design nav b {
-  flex: 1;
-  font-size: 15px;
-  line-height: 1.45;
-}
-#dock.design nav button {
-  padding: 9px 16px;
-  border-radius: 14px;
-  white-space: nowrap;
-}
-.kit {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 8px;
-  margin-top: 10px;
-}
-.kit button {
-  flex-direction: column;
-  gap: 5px;
-  padding: 12px 2px 10px;
-  border-radius: 16px;
-  background: #eef2ef;
-  font-size: 14px;
-}
-.kit button svg {
-  width: 26px;
-  height: 26px;
-}
-.kit button.on {
-  background: var(--green);
-  color: #fff;
-}
 #measure {
   position: fixed;
   display: none;
@@ -915,22 +765,6 @@ dialog .soft {
 }
 #measure.show {
   display: block;
-}
-@media (max-width: 600px) {
-  .kit {
-    gap: 4px;
-  }
-  .kit button {
-    font-size: 12px;
-    padding: 9px 0 7px;
-  }
-  .kit button svg {
-    width: 21px;
-    height: 21px;
-  }
-  #dock.design nav b {
-    font-size: 13px;
-  }
 }
 
 /* Between the title and the village: a quiet sheet beside the living scene. */
@@ -1910,17 +1744,11 @@ dialog[open] {
   .actionBar {
     bottom: 126px;
   }
-  #dock.design ~ .actionBar {
-    bottom: 156px;
-  }
   .levels {
     top: 56px;
   }
   #dock {
     bottom: 8px;
-  }
-  #dock nav {
-    margin-bottom: 5px;
   }
   .walkbar {
     bottom: 10px;
@@ -2091,29 +1919,6 @@ dialog[open] {
     padding: 14px 20px;
   }
 }
-@media (max-height: 480px) and (max-width: 720px) {
-  /* The bar for the chosen item reaches this corner. */
-  main:has(.actionBar) .left .stack:nth-child(2) button:last-child {
-    display: none;
-  }
-  #dock nav {
-    flex-wrap: nowrap;
-    gap: 0;
-  }
-  .tabs,
-  .filters {
-    width: auto;
-  }
-  #dock nav .tabs button svg {
-    display: none;
-  }
-  #dock nav .tabs button {
-    padding: 0 6px;
-  }
-  #dock nav .filters button[title='검색'] {
-    margin-left: 0;
-  }
-}
 @media (max-height: 480px) and (max-width: 640px) {
   .pad {
     bottom: 72px;
@@ -2160,74 +1965,6 @@ dialog[open] {
   padding: 12px 16px 14px;
   border-radius: 26px;
 }
-#bench #dock nav {
-  flex-wrap: nowrap;
-  gap: 8px;
-  margin: 0;
-}
-#bench .tabs {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-  gap: 4px;
-  justify-content: flex-start;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-#bench .tabs button {
-  height: 42px;
-  padding: 0 15px;
-  font-size: 18px;
-  border-radius: 14px;
-  white-space: nowrap;
-  flex: none;
-}
-#bench .filters {
-  width: auto;
-  gap: 2px;
-}
-#bench .filters button {
-  width: 42px;
-  height: 42px;
-  margin: 0;
-  padding: 0;
-}
-.chips {
-  display: flex;
-  gap: 7px;
-  margin-top: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.chips button {
-  flex: none;
-  height: 36px;
-  padding: 0 15px;
-  border-radius: 18px;
-  font-size: 15.5px;
-  font-weight: 700;
-  white-space: nowrap;
-  background: #eef2ef;
-}
-.chips button.on {
-  background: #22483e;
-  color: #fff;
-}
-.chips .make {
-  background: #ffe9a8;
-}
-.chips .pick {
-  margin-left: auto;
-  background: none;
-  font-weight: 600;
-}
-.chips button svg {
-  width: 18px;
-  height: 18px;
-}
-#bench .cards {
-  margin-top: 10px;
-}
 .card.worn {
   border-color: #17805a;
 }
@@ -2244,34 +1981,6 @@ dialog[open] {
   font-size: 13px;
   line-height: 21px;
   text-align: center;
-}
-#bench .actionBar {
-  width: auto;
-  max-width: 100%;
-  padding: 7px 9px;
-  gap: 5px;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-#bench .actionBar button:not(.swatch) {
-  height: 42px;
-  min-width: 42px;
-  padding: 0 11px;
-  font-size: 15.5px;
-  font-weight: 700;
-  flex: none;
-}
-#bench .actionBar .primary {
-  padding: 0 20px;
-}
-#bench .swatches {
-  padding: 0 6px;
-}
-#bench .swatch {
-  width: 27px;
-  height: 27px;
-  flex: none;
 }
 #bench .lot {
   display: flex;
@@ -2338,15 +2047,6 @@ dialog[open] {
   bottom: auto;
 }
 /* Building tools carry their names. */
-.left .stack button {
-  width: 56px;
-  height: 54px;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-}
 @media (max-height: 560px) {
   #bench {
     bottom: 8px;
@@ -2360,54 +2060,9 @@ dialog[open] {
     padding: 6px 9px 7px;
     border-radius: 18px;
   }
-  #bench #dock.design,
-  #bench #dock:not(:has(.chips)) {
-    display: block;
-  }
   #bench #dock.lot {
     display: flex;
     padding: 10px 14px;
-  }
-  #bench .tabs button {
-    height: 32px;
-    padding: 0 8px;
-    font-size: 14.5px;
-  }
-  #bench .tabs button svg {
-    display: none;
-  }
-  #bench .filters button {
-    width: 32px;
-    height: 32px;
-  }
-  .chips {
-    margin: 0;
-    align-items: center;
-    border-left: 1px solid #dfe5e0;
-    padding-left: 10px;
-    min-width: 0;
-  }
-  .chips button {
-    height: 30px;
-    padding: 0 11px;
-    font-size: 13.5px;
-  }
-  #bench .cards {
-    grid-column: 1 / -1;
-    margin-top: 6px;
-  }
-  #bench .actionBar button:not(.swatch) {
-    height: 34px;
-    min-width: 34px;
-    padding: 0 8px;
-    font-size: 14px;
-  }
-  #bench .actionBar {
-    padding: 4px 7px;
-  }
-  #bench .swatch {
-    width: 23px;
-    height: 23px;
   }
   .lot h2 {
     font-size: 18px;
@@ -2420,24 +2075,12 @@ dialog[open] {
     padding: 0 16px;
     font-size: 15.5px;
   }
-  .left .stack button {
-    width: 42px;
-    height: 38px;
-    font-size: 10.5px;
-  }
-  .left .stack svg {
-    width: 17px;
-    height: 17px;
-  }
 }
 @media (max-height: 560px) {
   #toast {
     top: 104px;
   }
   /* A small screen needs the room to put things down. */
-  #bench:has(.placing) #dock {
-    display: none;
-  }
 }
 @media (max-width: 800px) {
   #brand h1 {
@@ -2541,46 +2184,6 @@ dialog[open] {
   height: 36px;
   color: #17805a;
 }
-#bench #dock.design {
-  display: flex;
-  gap: 8px;
-  width: auto;
-  max-width: 100%;
-  padding: 10px;
-}
-#dock.design button {
-  flex-direction: column;
-  gap: 5px;
-  min-width: 92px;
-  height: 70px;
-  padding: 0 8px;
-  border-radius: 17px;
-  background: #eef2ef;
-  font-size: 15.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-#dock.design button svg {
-  width: 25px;
-  height: 25px;
-}
-#dock.design button.on {
-  background: #22483e;
-  color: #fff;
-}
-#dock.design .extra {
-  background: #ffe9a8;
-}
-#dock.design .done {
-  margin-left: 6px;
-  background: #17805a;
-  color: #fff;
-}
-.levels .hint {
-  padding: 0 14px 0 8px;
-  font-size: 16px;
-  white-space: nowrap;
-}
 @media (max-height: 560px) {
   .coach {
     top: 56px;
@@ -2637,46 +2240,13 @@ dialog[open] {
   text-align: center;
   font-size: 17px;
 }
-@media (max-width: 1000px) {
-  #dock.design button {
-    min-width: 0;
-    flex: 1;
-  }
-}
 @media (max-height: 560px) {
-  #bench #dock.design {
-    gap: 5px;
-    width: 100%;
-    padding: 6px;
-  }
-  #dock.design button {
-    height: 47px;
-    gap: 3px;
-    padding: 0 3px;
-    border-radius: 13px;
-    font-size: 12.5px;
-  }
-  #dock.design button svg {
-    width: 18px;
-    height: 18px;
-  }
-  .levels .hint {
-    font-size: 13px;
-  }
   .plainCard svg {
     width: 24px;
     height: 24px;
   }
 }
-@media (max-height: 560px) {
-  main:has(.hint) .tools.right > .circle {
-    display: none;
-  }
-}
 /* A shelf with few things keeps its cards at their usual size. */
-#bench .cards .card {
-  max-width: 172px;
-}
 
 /* The lesson on the name plate, and the windows for the clock and the mail. */
 .group.busy {
@@ -2913,10 +2483,6 @@ dialog[open] {
 }
 
 /* Everything pressed is wide enough for a finger. */
-#bench .swatch {
-  width: 32px;
-  height: 32px;
-}
 .levels button {
   min-height: 38px;
   min-width: 42px;
@@ -2929,15 +2495,595 @@ dialog[open] {
   min-height: 38px;
 }
 @media (max-height: 560px) {
-  #bench .swatch {
-    width: 28px;
-    height: 32px;
-    border-radius: 12px;
-  }
   .stack button {
     min-height: 36px;
   }
   .levels button {
     min-height: 34px;
+  }
+}
+
+/* Building: the house to the left, everything there is to choose from to the right. */
+main {
+  --panel: 372px;
+}
+.desk .tools.right {
+  right: calc(var(--panel) + 30px);
+}
+.desk .left {
+  left: 18px;
+}
+.desk .tools {
+  top: 50%;
+}
+.desk .levels,
+.desk .hero {
+  left: calc((100% - var(--panel)) / 2);
+  top: 92px;
+}
+.desk .coach {
+  left: calc((100% - var(--panel)) / 2);
+}
+.levels .hint {
+  padding: 0 14px 0 8px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+.left .stack button {
+  width: 60px;
+  height: 58px;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+.stack button.on {
+  background: #d93a2b;
+  color: #fff;
+}
+#dock.panel {
+  position: fixed;
+  inset: 92px 18px 18px auto;
+  transform: none;
+  width: var(--panel);
+  display: grid;
+  grid-template:
+    'tabs tabs' auto
+    'shelves cards' minmax(0, 1fr)
+    'paints paints' auto / 98px minmax(0, 1fr);
+  padding: 0;
+  overflow: hidden;
+  border-radius: 26px;
+}
+#dock.panel.wide {
+  grid-template:
+    'tabs' auto
+    'title' auto
+    'cards' minmax(0, 1fr)
+    'paints' auto / minmax(0, 1fr);
+}
+#dock .tabs {
+  grid-area: tabs;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  padding: 6px;
+  background: #22483e;
+}
+#dock .tabs button {
+  flex-direction: column;
+  gap: 4px;
+  height: 56px;
+  padding: 0;
+  border-radius: 15px;
+  color: #dcebe3;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+#dock .tabs svg {
+  width: 22px;
+  height: 22px;
+}
+#dock .tabs .on {
+  background: #fff;
+  color: #17392f;
+}
+#dock header {
+  grid-area: title;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px 0;
+  font-size: 16px;
+}
+#dock header button {
+  height: 40px;
+  padding: 0 14px 0 8px;
+  border-radius: 13px;
+  background: #eef2ef;
+  font-weight: 700;
+}
+#dock .shelves {
+  grid-area: shelves;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0 10px 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  background: #f1f5f1;
+}
+#dock .shelves button {
+  flex: none;
+  justify-content: flex-start;
+  min-height: 42px;
+  padding: 0 4px 0 12px;
+  border-radius: 14px 0 0 14px;
+  font-size: 15.5px;
+  font-weight: 700;
+  text-align: left;
+  word-break: keep-all;
+}
+#dock .shelves .on {
+  background: #fff;
+  color: #0f7a53;
+}
+#dock .shelves .pick {
+  gap: 5px;
+  margin-top: 8px;
+  padding-left: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+#dock .shelves .pick svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+#dock .cards {
+  grid-area: cards;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 122px;
+  align-content: start;
+  align-items: stretch;
+  gap: 8px;
+  padding: 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#dock.wide .cards {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+#dock .card {
+  height: auto;
+  padding: 0 4px;
+}
+#dock .card strong {
+  font-size: 14.5px;
+}
+#dock .none {
+  grid-column: 1 / -1;
+  padding: 30px 12px;
+  text-align: center;
+  font-size: 17px;
+}
+#dock .none .primary {
+  height: 52px;
+  margin: 14px auto 0;
+  padding: 0 22px;
+  border-radius: 16px;
+  font-weight: 700;
+}
+.paints {
+  grid-area: paints;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid #dfe7e1;
+}
+.paints .options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.paints .options b {
+  margin-right: auto;
+  font-size: 15.5px;
+}
+.paints .options button {
+  height: 36px;
+  gap: 5px;
+  padding: 0 11px;
+  border-radius: 12px;
+  background: #eef2ef;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.paints .options .on {
+  background: #22483e;
+  color: #fff;
+}
+.paints .options svg {
+  width: 16px;
+  height: 16px;
+}
+.paints .swatches {
+  display: flex;
+  justify-content: space-between;
+}
+.paints .swatch {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #0002;
+  border-radius: 50%;
+}
+#dock .fold {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: none;
+}
+#dock.folded {
+  position: fixed;
+  inset: 92px 18px auto auto;
+  transform: none;
+  width: auto;
+  padding: 0;
+}
+#dock.folded button {
+  flex-direction: column;
+  gap: 4px;
+  width: 62px;
+  height: 62px;
+  font-size: 14px;
+  font-weight: 700;
+}
+main.closed {
+  --panel: 66px;
+}
+/* The bar under the house. */
+#bench .actionBar {
+  gap: 6px;
+  width: auto;
+  max-width: 100%;
+  padding: 7px 9px;
+}
+#bench .actionBar button {
+  flex: none;
+  gap: 6px;
+  height: 46px;
+  min-width: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: #eef2ef;
+  font-size: 16px;
+  font-weight: 700;
+}
+#bench .actionBar button.primary {
+  background: #17805a;
+  color: #fff;
+}
+#bench .actionBar.hint {
+  min-height: 48px;
+}
+.todo i {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 17px;
+  background: #ffe9a8;
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 800;
+}
+.todo span {
+  font-size: 15.5px;
+  font-weight: 600;
+}
+#bench .todo button:last-child {
+  min-width: 36px;
+  padding: 0;
+  background: none;
+}
+.desk #bench {
+  left: calc((100% - var(--panel) - 18px) / 2);
+  width: calc(100% - var(--panel) - 50px);
+}
+@media (max-height: 560px) {
+  main {
+    --panel: 282px;
+  }
+  /* Two fingers bring the view closer here, so only the turning needs buttons. */
+  .desk .tools.right {
+    left: 8px;
+    right: auto;
+    top: 196px;
+  }
+  .desk .right .stack:first-child {
+    display: none;
+  }
+  .desk .right .stack button {
+    width: 48px;
+  }
+  .desk .left {
+    left: 8px;
+    top: 54px;
+    flex-direction: column;
+  }
+  .desk .tools {
+    transform: none;
+  }
+  .desk .levels,
+  .desk .hero {
+    top: 54px;
+  }
+  .desk .coach {
+    left: calc((100% - var(--panel) + 52px) / 2);
+    max-width: calc(100% - var(--panel) - 84px);
+    gap: 7px;
+    white-space: normal;
+    word-break: keep-all;
+  }
+  .desk .coach p {
+    margin-top: 1px;
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+  .desk .coach button {
+    flex: none;
+    padding: 0 10px;
+  }
+  .levels .hint {
+    font-size: 13px;
+  }
+  .left .stack button {
+    width: 48px;
+    height: 44px;
+    font-size: 12px;
+  }
+  .left .stack svg {
+    width: 18px;
+    height: 18px;
+  }
+  .desk .right .stack button {
+    min-height: 38px;
+  }
+  #dock.panel {
+    inset: 54px 8px 8px auto;
+    grid-template-columns: 78px minmax(0, 1fr);
+    border-radius: 18px;
+  }
+  #dock.panel.wide {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #dock .tabs {
+    padding: 3px;
+    padding-right: 34px;
+  }
+  #dock .tabs button {
+    gap: 2px;
+    height: 38px;
+    border-radius: 11px;
+    font-size: 12px;
+  }
+  #dock .tabs svg {
+    width: 16px;
+    height: 16px;
+  }
+  #dock .fold {
+    top: 3px;
+    right: 3px;
+    bottom: auto;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 38px;
+    padding: 0;
+    color: #dcebe3;
+  }
+  #dock .fold svg {
+    width: 18px;
+    height: 18px;
+  }
+  #dock .shelves {
+    gap: 2px;
+    padding: 5px 0 5px 5px;
+  }
+  #dock .shelves button {
+    min-height: 36px;
+    padding-left: 8px;
+    font-size: 13.5px;
+  }
+  #dock .shelves .pick {
+    margin-top: 2px;
+    padding-left: 4px;
+    font-size: 12px;
+  }
+  #dock .cards {
+    grid-auto-rows: 92px;
+    gap: 5px;
+    padding: 6px;
+  }
+  #dock .card strong {
+    font-size: 12.5px;
+  }
+  #dock .art {
+    width: 60px;
+    height: 60px;
+  }
+  .paints {
+    gap: 5px;
+    padding: 5px 7px 6px;
+  }
+  .paints .options {
+    gap: 4px;
+  }
+  .paints .swatches {
+    gap: 3px;
+  }
+  .paints .options b {
+    font-size: 13.5px;
+  }
+  .paints .options button {
+    height: 32px;
+    gap: 3px;
+    padding: 0 7px;
+    font-size: 12.5px;
+  }
+  .paints .options svg {
+    display: none;
+  }
+  .paints .swatch {
+    flex: 1;
+    width: auto;
+    height: 30px;
+    border-radius: 11px;
+  }
+  #dock.folded {
+    inset: 54px 8px auto auto;
+  }
+  #dock.folded button {
+    width: 48px;
+    height: 48px;
+    font-size: 12px;
+  }
+  main.closed {
+    --panel: 52px;
+  }
+  #bench .actionBar {
+    gap: 4px;
+    padding: 4px 6px;
+  }
+  #bench .actionBar button {
+    height: 40px;
+    min-width: 40px;
+    gap: 4px;
+    padding: 0 9px;
+    border-radius: 12px;
+    font-size: 13.5px;
+  }
+  #bench .actionBar svg {
+    width: 16px;
+    height: 16px;
+  }
+  #bench .actionBar.hint {
+    min-height: 38px;
+  }
+  .todo i {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 13px;
+  }
+  .todo span {
+    font-size: 13px;
+  }
+}
+/* An upright window has more room at the bottom. */
+@media (max-aspect-ratio: 1) {
+  .desk .tools.right {
+    right: 18px;
+  }
+  .desk .tools {
+    top: 34%;
+  }
+  .desk .levels,
+  .desk .hero,
+  .desk .coach,
+  .desk #bench {
+    left: 50%;
+  }
+  .desk #bench {
+    bottom: calc(40vh + 24px);
+    width: calc(100% - 32px);
+  }
+  #dock.panel {
+    inset: auto 16px 16px;
+    width: auto;
+    height: 40vh;
+  }
+  #dock .cards,
+  #dock.wide .cards {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  }
+}
+
+/* Walking with the mouse held: the view turns by itself, so the bar only names the keys. */
+.keys {
+  display: none;
+}
+.looking .walkbar,
+.looking .pad,
+.looking .tools {
+  display: none;
+}
+.looking .keys {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 18px;
+  font-size: 15px;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.keys b {
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: #24473f;
+  color: #fff;
+  font-size: 13px;
+}
+.keys b:not(:first-of-type) {
+  margin-left: 9px;
+}
+.keys i {
+  position: fixed;
+  bottom: calc(50vh - 26px);
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  border: 1px solid #0005;
+  border-radius: 50%;
+  background: #fffc;
+}
+
+/* How a mouse moves the map. Fingers need no words for it. */
+.mapKeys {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+  .mapKeys {
+    position: fixed;
+    left: 22px;
+    bottom: 22px;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  .mapKeys b {
+    padding: 3px 9px;
+    border-radius: 9px;
+    background: var(--ink, #20463d);
+    color: #fff;
+    font-size: 13px;
+  }
+  .mapKeys b:not(:first-child) {
+    margin-left: 6px;
   }
 }

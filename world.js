@@ -1,4 +1,5 @@
-import { layout, rectangles } from './plan.js'
+import { deck, decks } from './walls.js'
+import { frontDoor, layout, rectangles } from './plan.js'
 import { stairPosition, storey } from './plan.js'
 import { footprint } from './walk.js'
 import * as T from 'three'
@@ -159,6 +160,16 @@ function woodland() {
   }
   return forest
 }
+// How far a spot on the plot is from the nearest door to the outside.
+function toDoor(house, x, z) {
+  if (isLot(house)) return Infinity
+  if (!house.plans) return Math.hypot(x, z - (house.depth ?? 4.5) / 2)
+  return Math.min(
+    ...layout(house.plans[0])
+      .segments.filter((w) => w.type === 'door' && w.normal)
+      .map((w) => Math.hypot(x - w.x, z - w.z)),
+  )
+}
 // The ground a house takes up, as rectangles.
 const grounds = new WeakMap()
 function groundOf(house) {
@@ -237,10 +248,10 @@ function terrain(index, simple, frontX, frontZ, ground) {
     if (!simple && i % 6 === 1 && Math.abs(a) > 4.3)
       flowers(m, a, 0.035, b, 5, i % 4 === 1 ? '#ffce32' : '#ff9260', 0.149)
   }
-  const steps = Math.max(2, Math.round((6.2 - frontZ) / 0.56))
+  const steps = Math.max(1, Math.round((6.2 - frontZ) / 0.56) - 2)
   path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
-  // A mailbox by the path of every plot, clear of the ground that can be built on.
-  m.at(frontX + 1.2, 0, 6, 0, () => {
+  // A mailbox by the path of every plot.
+  m.at(frontX + 1.2, 0, 4.88, 0, () => {
     m.box('#8b5a34', 0, 0.38, 0, 0.13, 0.76, 0.13)
     m.round('#e2503c', 0, 0.94, 0, 0.42, 0.4, 0.6)
     m.box('#fff6df', 0, 0.98, 0.305, 0.27, 0.06, 0.02)
@@ -589,8 +600,10 @@ export function world(canvas) {
     if (Math.abs(turn - middle) > 0.58) state.facing = Math.floor(turn)
     return (state.facing ??= Math.floor(turn))
   }
+  let latest = null
   function refresh(state) {
     let changed = false
+    latest = state
     const { mine, walk, inside, houses, cut, pos, preview } = state
     // The village goes on outside the windows.
     streets.visible = forest.visible = true
@@ -613,11 +626,7 @@ export function world(canvas) {
       const node = current || {}
       const house = i === mine && preview ? preview : houses[i]
       const gift = !house && !!state.gifts?.[i]
-      const front =
-        house?.plans &&
-        layout(house.plans[0])
-          .segments.filter((o) => o.type === 'door' && !o.v && o.normal === 1)
-          .sort((a, b) => b.z - a.z)[0]
+      const front = house?.plans && frontDoor(house.plans[0])
       const frontX = front?.x ?? 0,
         frontZ = front?.z ?? (house?.depth ?? 4.5) / 2
       const ground = groundOf(house),
@@ -650,6 +659,9 @@ export function world(canvas) {
       const level = hideRoof && house?.plans ? state.level : 0
       const clear = !!state.design && i === mine
       const quadrant = !walk && hideRoof ? facing(state) : 0
+      // From near by the rooms show through the windows, and through the door when it opens.
+      const peek =
+        !simple && !state.aerial && inside === null && !!house && !hideRoof && (walk || i === mine)
       if (
         node.house === house &&
         node.gift === gift &&
@@ -659,6 +671,7 @@ export function world(canvas) {
         node.interior === (inside === i) &&
         node.quadrant === quadrant &&
         node.clear === clear &&
+        !!node.peek === peek &&
         node.walk === walk
       )
         return
@@ -682,15 +695,18 @@ export function world(canvas) {
         house &&
         node.house &&
         (node.hideRoof !== hideRoof || node.level !== level || node.quadrant !== quadrant)
+      const swung = node.walk === walk && node.house === house ? (node.leaves ?? []) : []
       drop(node)
       const old = node.building
       if (old && !turned) dispose(old)
       const m = new Model()
       m.simple = simple
+      m.rooms = peek || hideRoof
       node.simple = simple
       node.interior = inside === i
       node.quadrant = quadrant
       node.clear = clear
+      node.peek = peek
       node.walk = walk
       if (walk && !simple) m.leaves = []
       node.level = level
@@ -698,7 +714,7 @@ export function world(canvas) {
       else if (!house) emptyLot(m)
       else {
         if (isLot(house) && !clear) emptyLot(m)
-        houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear)
+        houseModel(m, house, hideRoof, walk && inside === i, quadrant, level, clear, peek)
       }
       node.building = m.group()
       node.solids = house && !isLot(house) ? [] : footprint(m.parts)
@@ -706,7 +722,11 @@ export function world(canvas) {
         const group = m.group(leaf.parts)
         group.position.copy(leaf.hinge)
         node.building.add(group)
-        return { ...leaf, group, angle: null }
+        // A door that stands open stays open when the house is drawn anew.
+        const same = swung.find((o) => o.front === leaf.front && o.hinge.distanceTo(leaf.hinge) < 0.01)
+        if (!same) return { ...leaf, group, angle: null }
+        group.rotation.y = same.angle ?? 0
+        return { ...leaf, group, angle: same.angle, target: same.target, swing: same.swing }
       })
       node.house = house
       node.gift = gift
@@ -743,7 +763,8 @@ export function world(canvas) {
   // Doors and gates open for the walker and shut behind them.
   // Tells whether one has just begun to move, for the sound of it.
   function doors(walker, seconds, inside, opens) {
-    let moved = false
+    let moved = false,
+      close = false
     for (const [i, node] of nodes) {
       if (!node.leaves?.length || (inside !== null && inside !== i)) continue
       for (const leaf of node.leaves) {
@@ -751,6 +772,8 @@ export function world(canvas) {
           Z = plots[i].z + leaf.center.z,
           level = Math.floor(leaf.center.y / storey + 0.01)
         const reach = leaf.front ? 2.3 : 1.5
+        if (leaf.front && inside === null && !node.peek && !node.simple)
+          close ||= opens(i) && Math.hypot(walker.x - X, walker.z - Z) < 3.6
         const open =
           (!leaf.front || opens(i)) &&
           walker.level === level &&
@@ -774,6 +797,7 @@ export function world(canvas) {
         dirty = true
       }
     }
+    if (close && latest) refresh({ ...latest, pos: walker })
     return moved
   }
   // A thing set down squashes, stretches and settles in a puff of dust.
@@ -993,9 +1017,43 @@ export function world(canvas) {
   let shown = null,
     glide = null,
     eye = null
-  const names = ['x', 'y', 'z', 'polar', 'yaw', 'radius', 'height', 'offset']
+  const names = ['x', 'y', 'z', 'polar', 'yaw', 'radius', 'height', 'offset', 'slide']
+  // The room a house takes up, so the view can come as close as its size allows.
+  // `level` is the storey looked into, or null for the whole house from outside.
+  function closeUp(house, level) {
+    if (!house) return null
+    let [x0, x1, z0, z1] = [house.width ?? 6, house.depth ?? 4.5].flatMap((n) => [-n / 2, n / 2])
+    let storeys = 1
+    if (house.plans) {
+      const wanted = level === null ? house.plans : [house.plans[level]]
+      const rects = wanted.flatMap((p) => rectangles(layout(p).cells))
+      if (!rects.length) return null
+      x0 = Math.min(...rects.map((r) => r.x - r.w / 2))
+      x1 = Math.max(...rects.map((r) => r.x + r.w / 2))
+      z0 = Math.min(...rects.map((r) => r.z - r.d / 2))
+      z1 = Math.max(...rects.map((r) => r.z + r.d / 2))
+      if (layout(house.plans[1]).cells.size) storeys = 2
+    }
+    const h =
+      level === null
+        ? storeys * storey +
+          (house.roofless ? 0.3 : house.roof === 1 ? 1.6 : house.roof === 8 ? 0.7 : 2.6)
+        : 1.6
+    return {
+      x: (x0 + x1) / 2,
+      z: (z0 + z1) / 2,
+      w: x1 - x0,
+      d: z1 - z0,
+      h,
+      y: h / 2 + (level && house.plans ? level * storey : 0),
+    }
+  }
   // Follow the hand exactly, but travel smoothly whenever the view jumps.
-  function travel(goal) {
+  function travel(goal, steady) {
+    if (steady) {
+      glide = null
+      return (shown = goal)
+    }
     const now = performance.now()
     const far =
       shown &&
@@ -1032,6 +1090,8 @@ export function world(canvas) {
       zoom,
       cut,
       state.design,
+      state.near,
+      state.panel,
       walk,
       inside,
       mine,
@@ -1081,15 +1141,38 @@ export function world(canvas) {
     if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = 0.021
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
-      if (moved > 3 || eye.inside !== inside) fade()
-      eye = { x: f.x, z: f.z, inside, walked: moved < 1 ? eye.walked + moved : 0 }
+      // Walking through a door there is nothing to fade, only the eye comes to its new height.
+      const near = moved < 1
+      if (moved > 3 || (eye.inside !== inside && !near)) fade()
+      // Up on the boards of a veranda the eye is higher.
+      const deckHere =
+        outside &&
+        state.houses.some(
+          (h, i) =>
+            h?.wall === 8 &&
+            decks(h).some(
+              (d) =>
+                f.x - plots[i].x > d.x0 &&
+                f.x - plots[i].x < d.x1 &&
+                f.z - plots[i].z > d.z0 &&
+                f.z - plots[i].z < d.z1,
+            ),
+        )
+      const tall = deckHere ? 1.65 + deck.top : outside ? 1.65 : 1.45
+      eye = {
+        x: f.x,
+        z: f.z,
+        inside,
+        walked: near ? eye.walked + moved : 0,
+        tall: near ? eye.tall + (tall - eye.tall) * Math.min(1, moved * 1.5) : tall,
+      }
       shown = glide = null
       camera = perspective
       const stairs = !outside && state.houses[inside].plans?.[0].stair
       const step = stairs && stairPosition(stairs, f.x - plots[inside].x, f.z - plots[inside].z)
       const elevation = step?.riding ? step.height : state.level * storey
       const bob = tier ? 0.024 * Math.sin(eye.walked * 5.4) : 0
-      camera.position.set(f.x, (outside ? 1.65 + bridgeHeight(f.x, f.z) : 1.45 + elevation) + bob, f.z)
+      camera.position.set(f.x, eye.tall + (outside ? bridgeHeight(f.x, f.z) : elevation) + bob, f.z)
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pitch, yaw, 0)
       camera.fov = Math.min(106, (aspect < 0.8 ? 94 : 68) / zoom)
@@ -1102,42 +1185,68 @@ export function world(canvas) {
       const custom = !walk && (state.preview ?? state.houses[mine])?.plans
       const tall = !!custom && layout(custom[1]).cells.size > 0
       let height,
-        offset = 0
+        offset = 0,
+        slide = 0,
+        near = null
+      const polar = state.design ? 0.42 : cut ? 0.64 : pi / 2 - pitch
       if (walk)
         height = (state.showcase ? Math.max(15.85, 16 / aspect) : Math.max(33, 40 / aspect)) / zoom
       else {
         // The house fills what the bars at the top and the bottom leave free.
         const over =
           document.querySelector('.coach, .levels, .hero')?.getBoundingClientRect().bottom ?? 0
-        const under =
-          document.querySelector(innerHeight < 560 ? '#bench' : '#dock')?.getBoundingClientRect().top ||
-          innerHeight
-        const band = Math.max(110, under - over)
-        const need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4
-        height = Math.max((need * innerHeight) / band, (state.design ? 14 : 13) / aspect) / zoom
-        offset = ((innerHeight / 2 - (over + under) / 2) / innerHeight) * height
+        const under = innerHeight - (innerHeight < 560 ? 54 : 84)
+        // The shelves stand at the side, or at the bottom of an upright screen.
+        const dock = document.querySelector('#dock')?.getBoundingClientRect()
+        const aside = dock && dock.width < innerWidth * 0.6 && dock.right > innerWidth - 40
+        const floor = !dock || aside ? under : Math.min(under, dock.top - (innerHeight < 560 ? 0 : 60))
+        const left = document.querySelector('.tools.left')?.getBoundingClientRect().right ?? 0,
+          turns = document.querySelector('.tools.right')?.getBoundingClientRect(),
+          right = aside ? (turns?.left > innerWidth / 2 ? turns.left : dock.left) : innerWidth - left
+        const band = Math.max(110, floor - over),
+          span = Math.max(200, right - left)
+        let need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4,
+          wide = state.design ? 14 : 13
+        near = state.near ? closeUp(state.houses[mine], cut ? state.level : null) : null
+        if (near) {
+          const [c, n] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
+          need = Math.max(
+            5,
+            1.06 * ((near.w * n + near.d * c) * Math.cos(polar) + near.h * Math.sin(polar)) + 0.7,
+          )
+          wide = Math.max(6, 1.06 * (near.w * c + near.d * n) + 1.2)
+        }
+        height = Math.max((need * innerHeight) / band, (wide * innerHeight) / span) / zoom
+        offset = ((innerHeight / 2 - (over + floor) / 2) / innerHeight) * height
+        slide = ((innerWidth / 2 - (left + right) / 2) / innerHeight) * height
       }
-      const v = travel({
-        x: f.x,
-        y: state.showcase
-          ? 3.52
-          : cut
-            ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
-            : tall
-              ? 3.6
-              : 2.2,
-        z: f.z + 0.42,
-        polar: state.design ? 0.42 : cut ? 0.64 : pi / 2 - pitch,
-        yaw,
-        radius: state.aerial ? 135 : 39,
-        height,
-        offset,
-      })
+      const v = travel(
+        {
+          x: f.x + (near?.x ?? 0),
+          y: near
+            ? near.y
+            : state.showcase
+              ? 3.52
+              : cut
+                ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
+                : tall
+                  ? 3.6
+                  : 2.2,
+          z: near ? f.z + near.z : f.z + 0.42,
+          polar,
+          yaw,
+          radius: state.aerial ? 135 : 39,
+          height,
+          offset,
+          slide,
+        },
+        state.aerial && state.steady,
+      )
       Object.assign(camera, {
         top: v.height / 2 - v.offset,
         bottom: -v.height / 2 - v.offset,
-        left: (-v.height * aspect) / 2,
-        right: (v.height * aspect) / 2,
+        left: (-v.height * aspect) / 2 + v.slide,
+        right: (v.height * aspect) / 2 + v.slide,
       })
       camera.updateProjectionMatrix()
       const aim = new T.Vector3(v.x, v.y, v.z)
@@ -1202,14 +1311,16 @@ export function world(canvas) {
     dirty = true
   }
   let hitAt = null
-  function pickObject(x, y, id) {
+  // With `walls` only the house itself counts, also behind a tree or a pond.
+  function pickObject(x, y, id, walls = false) {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
     const hits = ray.intersectObject(nodes.get(id).building)
     for (const hit of hits) {
       // Soft shadows on the ground are not things.
-      if (!hit.object.castShadow) continue
+      if (hit.object.userData.soft) continue
       const index = hit.object.userData.picks[hit.instanceId]
+      if (walls && typeof index === 'number') continue
       if (index === undefined) break
       const { x, z } = plots[id]
       hitAt = { x: hit.point.x - x, y: hit.point.y, z: hit.point.z - z }

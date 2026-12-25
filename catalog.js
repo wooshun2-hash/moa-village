@@ -60,26 +60,47 @@ export function starter(style = 0) {
     window: style,
     tint: {},
     open: true,
-    parts: [
-      part('furniture0', -1.5, -1.4),
-      part('decor16', -1.5, 0, 0, '#e2846a'),
-      part('furniture24', -1.5, 0, 0, '#ac6636'),
-      part('furniture40', 1.8, -1, 0, '#54a99e'),
-      part('decor0', -0.15, -1.6),
-      part('decor8', 2, 1.45),
-      part('decor41', 2, -0.62),
-      part('garden16', -2, 2.92),
-      part('garden16', 2, 2.92),
-      part('garden3', -4.76, 0.6),
-      part('garden8', -4.1, 1.5),
-      part('garden5', 4.7, -1.8),
-      part('garden17', 3.5, 3.35),
-      part('garden0', 4.94, 0.75),
-      ...[-4.5, -2.72, 2.72, 4.5].map((x) => part('garden24', x, 4.6)),
-    ],
+    parts: style === 3 || style === 4 ? koreanParts(style) : plainParts(),
     walls: [],
   }
 }
+const plainParts = () => [
+  part('furniture0', -1.5, -1.4),
+  part('decor16', -1.5, 0, 0, '#e2846a'),
+  part('furniture24', -1.5, 0, 0, '#ac6636'),
+  part('furniture40', 1.8, -1, 0, '#54a99e'),
+  part('decor0', -0.15, -1.6),
+  part('decor8', 2, 1.45),
+  part('decor41', 2, -0.62),
+  part('garden16', -2, 2.92),
+  part('garden16', 2, 2.92),
+  ...yard,
+  ...[-4.5, -2.72, 2.72, 4.5].map((x) => part('garden24', x, 4.6)),
+]
+const yard = [
+  part('garden3', -4.76, 0.6),
+  part('garden8', -4.1, 1.5),
+  part('garden5', 4.7, -1.8),
+  part('garden17', 3.5, 3.35),
+  part('garden0', 4.94, 0.75),
+]
+// A low table with cushions, bedding on the floor, a chest and a folding screen. Outside, jars and
+// a tiled wall, or a plain fence for the thatched house.
+const koreanParts = (style) => [
+  part('extra285', -1.5, -1.95),
+  part('extra280', -1.5, -0.45),
+  part('extra281', -1.5, -1.3),
+  part('extra281', -1.5, 0.4),
+  part('extra282', 1.9, -0.95),
+  part('extra283', 0.35, -1.85),
+  part('extra286', 0.35, -1.85),
+  part('extra287', -2.55, 1.6),
+  part('extra284', 2.55, 1.1, 3),
+  part('extra274', -2, 3.12),
+  part('garden16', 2, 2.92),
+  ...yard,
+  ...[-4.5, -2.72, 2.72, 4.5].map((x) => part(style === 3 ? 'extra276' : 'garden28', x, 4.6)),
+]
 export const plotNames = ['햇살', '구름', '노을', '바람', '꽃잎', '별빛']
 export const plots = Array.from({ length: 30 }, (_, i) => {
   const row = Math.floor(i / 5),

@@ -23,7 +23,11 @@ function validHouse(h) {
     (h.width == null || (Number.isFinite(h.width) && h.width >= 4 && h.width <= 9)) &&
     (h.depth == null || (Number.isFinite(h.depth) && h.depth >= 3 && h.depth <= 7)) &&
     ['wall', 'roof', 'door', 'window'].every(
-      (k) => Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 8 && color(h.tint[k]),
+      (k) =>
+        Number.isInteger(h[k]) &&
+        h[k] >= 0 &&
+        (h[k] < ({ door: 8, window: 11 }[k] ?? 9) || (k === 'door' && h[k] === 10)) &&
+        color(h.tint[k]),
     ) &&
     ['paper', 'floor', 'ceiling', 'facade', 'upperFacade'].every(
       (k) =>

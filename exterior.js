@@ -6,7 +6,7 @@ const colors = [
   '#e8dfc4',
   '#ca5435',
   '#935632',
-  '#45455b',
+  '#4b525d',
   '#189884',
   '#d26b3a',
   '#a56a3e',
@@ -16,7 +16,7 @@ const colors = [
   '#354752',
   '#975538',
   '#364346',
-  '#b84232',
+  '#c4443a',
   '#a77737',
   '#48424b',
 ]
@@ -61,11 +61,11 @@ export function fitting(m, type, i, tint, w = 1.5) {
           )
     } else {
       for (let j = -8; j <= 8; j++) {
-        const y = 0.003 * j * j
+        const y = 0.0012 * j * j
         m.cyl(c, j * 0.139, y, 0.68, 0.19, 1.22, 0.19, 0, pi / 2 + 0.18)
-        m.cyl('#787883', j * 0.139, y - 0.105, 1.28, 0.124, 0.046, 0.124, 0, pi / 2)
+        m.cyl('#f3ece0', j * 0.139, y - 0.105, 1.28, 0.15, 0.046, 0.15, 0, pi / 2)
       }
-      box(wood, 0, -0.14, 1, 2.36, 0.129, 0.093)
+      box('#86603f', 0, -0.14, 1, 2.36, 0.129, 0.093)
     }
   } else if (type === 'awning') {
     const span = w + 0.12
@@ -100,7 +100,8 @@ export function fitting(m, type, i, tint, w = 1.5) {
           0.342,
         )
       if (i === 8)
-        for (let j = -1; j <= 1; j++) flowers(m, j * w * 0.287, 0.12, 0.27, m.simple ? 3 : 9, c, 0.24)
+        for (let j = -1; j <= 1; j++)
+          flowers(m, j * w * 0.29, 0.05, 0.27, m.simple ? 3 : 7, c, 0.24, w * 0.14, 0.11)
     } else {
       box(i === 10 ? white : cedar, 0, -0.046, 0.289, w + 0.14, 0.1, 0.468)
       for (const h of [0.068, 0.579]) box(c, 0, h, 0.505, w + 0.11, 0.05, 0.049)
@@ -119,9 +120,11 @@ export function fitting(m, type, i, tint, w = 1.5) {
       box(c, 0, 0, 0.218, 0.146, 0.42, 0.139)
       for (const a of sides) box('#fff4ab', 0, a * 0.2, 0.222, 0.147, 0.049, 0.146)
     } else if (i === 13) {
-      m.shape('soft', c, 0, -0.044, 0.324, 0.345, 0.477, 0.345)
-      for (const a of sides) m.cyl(ink, 0, -0.044 + a * 0.21, 0.324, 0.169, 0.082, 0.169)
-      m.cyl(brass, 0, -0.335, 0.324, 0.048, 0.129, 0.048)
+      // Cheongsachorong: red silk above, blue below.
+      m.cyl(c, 0, 0.02, 0.324, 0.27, 0.27, 0.27)
+      m.cyl('#365f9f', 0, -0.17, 0.324, 0.27, 0.12, 0.27)
+      for (const y of [0.165, -0.24]) m.cyl('#86603f', 0, y, 0.324, 0.29, 0.03, 0.29)
+      m.cyl('#fff0c4', 0, 0.187, 0.324, 0.14, 0.02, 0.14)
     } else if (i === 14) {
       m.shape('soft', '#fff3b5', 0, -0.021, 0.322, 0.327, 0.327, 0.327)
       m.shape('cone', c, 0, 0.122, 0.322, 0.393, 0.164, 0.393)
@@ -159,6 +162,8 @@ function shutter(m, c, size, boarded) {
     m.box(c, 0, ((k + 0.5) / slats - 0.5) * (height - 0.1), 0, w - 0.08, 0.07, 0.014, 0, 0.6)
 }
 export function windowTrim(m, h, w, y, size, at = '', joined = []) {
+  // Large panes stay bare.
+  if (h.window > 9) return
   const on = (kind) => h[kind] >= 0 && !h.off?.includes(kind + ':' + at)
   // Shutters belong to the shape of the window.
   if ([0, 5, 6].includes(h.window)) {

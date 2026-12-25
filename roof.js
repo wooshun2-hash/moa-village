@@ -1,14 +1,16 @@
 import { pi, wood, dark, white } from './shapes.js'
 import { roofWings } from './plan.js'
+import { koreanRoof } from './korean.js'
 export const roofs = [
   '#db5132',
   '#e9dfce',
   '#449ace',
-  '#404960',
-  '#e8a542',
+  '#4b525d',
+  '#d8ae5f',
   '#487767',
   '#ab6c3e',
   '#8761ac',
+  '#dcd9d1',
 ]
 const rises = [2.06, 0, 1.03, 1.67, 1.42, 3.05, 1.94, 2.62]
 export function attic(m, y, z) {
@@ -21,6 +23,17 @@ export function attic(m, y, z) {
 // The roof of the plain house, 6 by 4.5.
 export function roof(m, i, tint) {
   const c = tint || roofs[i]
+  if (i === 8) {
+    // A plain flat roof with a low wall round it.
+    m.box('#b5b2a9', 0, 0.2, 0, 6.2, 0.1, 4.7)
+    for (const side of [-1, 1]) {
+      m.box('#f1e9d8', 0, 0.3, side * 2.35, 6.4, 0.6, 0.18)
+      m.box('#f1e9d8', side * 3.11, 0.3, 0, 0.18, 0.6, 4.7)
+      m.box(c, 0, 0.63, side * 2.35, 6.48, 0.08, 0.26)
+      m.box(c, side * 3.11, 0.63, 0, 0.26, 0.08, 4.7)
+    }
+    return
+  }
   if (i !== 1) return pitched(m, i, tint, { len: 6, span: 4.5, main: true })
   m.box('#343e41', 0, 0.02, 0, 6.65, 0.24, 5.25)
   m.box(c, 0, 0.24, 0, 6.83, 0.28, 5.42)
@@ -41,14 +54,14 @@ export function roof(m, i, tint) {
     if (j % 3 === 0) m.ball('#ffb089', x, 2.34, -1.87, 0.154, 0.146, 0.154)
   }
   for (const x of [-1.65, -0.38]) {
-    m.round('#fff5d5', x, 0.66, -0.8, 1.04, 0.37, 1.06)
-    m.round('#f7ecd1', x, 0.94, -1.26, 1.05, 0.74, 0.24)
-    m.round('#40b39e', x, 0.99, -1.02, 0.61, 0.4, 0.16)
+    m.round('#fff5d5', x, 0.6, -0.8, 1.04, 0.37, 1.06)
+    m.round('#f7ecd1', x, 0.79, -1.26, 1.05, 0.74, 0.24)
+    m.round('#40b39e', x, 0.9, -1.02, 0.61, 0.4, 0.16)
   }
   m.cyl('#734634', -1, 0.68, 0.44, 0.76, 0.45, 0.76)
   for (let j = 0; j < 9; j++) {
-    m.box('#444e50', 2.83, 0.68, -1.86 + j * 0.45, 0.48, 0.48, 0.48)
-    m.ball(j % 2 ? '#7fbd4b' : '#568e50', 2.83, 0.99, -1.86 + j * 0.45, 0.64, 0.47, 0.62)
+    m.box('#444e50', 2.83, 0.6, -1.86 + j * 0.45, 0.48, 0.48, 0.48)
+    m.ball(j % 2 ? '#7fbd4b' : '#568e50', 2.83, 0.91, -1.86 + j * 0.45, 0.64, 0.47, 0.62)
   }
 }
 // Height of the ridge for a wing this wide. Every wing keeps the pitch of its style.
@@ -86,69 +99,22 @@ function pitched(
   { len, span, rise = ridge(i, span), joined = [false, false], main, busy = [] },
 ) {
   const c = tint || roofs[i]
+  if (i === 3 || i === 4) return koreanRoof(m, c, { len, span, rise, joined, thatch: i === 4 })
   const ends = (out) => {
     const a = -len / 2 - (joined[0] ? 0 : out),
       b = len / 2 + (joined[1] ? 0 : out)
     return [(a + b) / 2, b - a]
   }
-  if ([3, 4, 6].includes(i)) {
-    const steps = i === 4 ? 10 : 16
+  if (i === 6) {
+    const steps = 16
     const inset = Math.min(1.15, len * 0.19)
     for (let j = 0; j < steps; j++) {
       const p = j / steps
-      const y = 0.15 + rise * (1 - p) ** 1.48
-      const [x, w] = ends(-inset + p * (inset + 0.95)),
-        d = 0.58 + p * (span + 1.41)
-      m.round(c, x, y, 0, w, i === 4 ? 0.59 : 0.29, d)
-      if (i === 3 && !m.simple) {
-        const count = Math.round(w / 0.32)
-        for (const side of [-1, 1])
-          for (let n = 0; n < count; n++)
-            m.cyl(
-              '#566077',
-              x + ((n + 0.5) / count - 0.5) * w,
-              y + 0.12,
-              side * (d / 2 - 0.08),
-              0.095,
-              0.36,
-              0.095,
-              0,
-              pi / 2 + side * 0.42,
-            )
-      }
-    }
-    const [x, w] = ends(0.75)
-    const edge = (0.58 + ((steps - 1) / steps) * (span + 1.41)) / 2
-    const along = (gap, draw) => {
-      const count = Math.floor(w / gap)
-      for (let n = 0; n < count; n++)
-        for (const side of [-1, 1]) draw(x + (n - (count - 1) / 2) * gap, side)
-    }
-    if (i === 4 && !m.simple)
-      along(0.29, (u, side) => {
-        m.box('#c68a3b', u, 0.232, side * (edge + 0.005), 0.048, 0.38, 0.04)
-        m.ball('#f4c66b', u, 0.074, side * (edge - 0.03), 0.277, 0.267, 0.192)
-      })
-    if (i === 3) {
-      if (!m.simple)
-        along(0.306, (u, side) =>
-          m.cyl('#65728a', u, 0.256, side * (edge + 0.03), 0.176, 0.163, 0.176, 0, pi / 2),
-        )
-      for (const [k, side] of [-1, 1].entries())
-        if (!joined[k])
-          m.round(
-            '#363d53',
-            side * (len / 2 - inset + 0.24),
-            rise + 0.382,
-            0,
-            0.48,
-            0.28,
-            0.485,
-            side * 0.39,
-          )
+      const [x, w] = ends(-inset + p * (inset + 0.95))
+      m.round(c, x, 0.15 + rise * (1 - p) ** 1.48, 0, w, 0.29, 0.58 + p * (span + 1.41))
     }
     const [top, width] = ends(0.25 - inset)
-    m.round(i === 3 ? '#343c52' : c, top, rise + 0.28, 0, width, 0.34, 0.47)
+    m.round(c, top, rise + 0.28, 0, width, 0.34, 0.47)
     return
   }
   const half = span / 2 + 0.61

@@ -1,3 +1,4 @@
+import { koreanModel, paperLamp, potPlant as onggiPlant } from './korean.js'
 import { pi, white, wood, leaf, gold, dark } from './shapes.js'
 const black = '#29333e',
   gray = '#94a3ac',
@@ -7,7 +8,11 @@ const black = '#29333e',
   pink = '#ff9bb8',
   light = '#ffef99',
   oak = '#e6ac69'
-export function extraModel(m, item, tint) {
+// `hung` leaves out the legs of what hangs on a wall.
+export function extraModel(m, item, tint, hung = false) {
+  if (item.group === 17) return koreanModel(m, item.i, tint)
+  if (item.id === 'extra29') return koreanModel(m, 13, tint)
+  if (item.id === 'extra148') return onggiPlant(m, tint)
   const c = tint || [mint, oak, red, pink, glass, gold, white, red, mint, leaf, pink][item.group]
   const k = item.i
   const box = (...args) => m.round(...args)
@@ -228,7 +233,10 @@ export function extraModel(m, item, tint) {
           case 10:
             row(2, 123, (x) => box(black, x, 84, 0, 5, 168, 6))
             box(black, 0, 165, 0, 130, 6, 6)
-            row(5, 20, (x, i) => box([c, red, mint][i % 3], x, 106, 0, 15, 93, 43))
+            row(5, 20, (x, i) => {
+              box([c, red, mint][i % 3], x, 106, 0, 15, 93, 43)
+              box(gray, x, 157, 0, 2, 12, 2)
+            })
             break
           case 11:
             table(36, 136, 72, white)
@@ -474,7 +482,7 @@ export function extraModel(m, item, tint) {
             break
           case 4:
           case 5:
-            row(2, 141, (x) => box(wood, x, 76, 0, 7, 153, 10))
+            if (!hung) row(2, 141, (x) => box(wood, x, 76, 0, 7, 153, 10))
             box(wood, 0, 123, 0, 164, 108, 12)
             box(k === 4 ? '#30705c' : oak, 0, 123, 7, 152, 97, 5)
             if (k === 4) row(3, 15, (y) => box(white, -25, 120 + y, 11, 68, 3, 1))
@@ -581,6 +589,7 @@ export function extraModel(m, item, tint) {
             radial(6, () => box(black, 21, 49, 0, 41, 2, 2))
             break
           case 9:
+            cyl(c, 0, 52, 0, 6, 24, 6)
             radial(6, () => {
               box(c, 28, 42, 0, 56, 4, 5)
               bulb(54, 51, 0, 17)
@@ -600,8 +609,7 @@ export function extraModel(m, item, tint) {
             bulb(0, 18, 0, 21)
             break
           case 12:
-            ball(red, 0, 37, 0, 47, 54, 47)
-            row(2, 47, (y) => cyl(gold, 0, 37 + y, 0, 26, 7, 26))
+            paperLamp(m, tint, 42, 46, 10, 100)
             break
           case 13:
             for (let j = 0; j < 5; j++) {
@@ -663,7 +671,10 @@ export function extraModel(m, item, tint) {
             ball(c, 0, 93, 0, 153, 12, 58)
             break
           case 8:
-            row(2, 85, (x) => box(gray, x, 57, 0, 4, 114, 4))
+            row(2, 85, (x) => {
+              box(gray, x, 57, 0, 4, 114, 4)
+              box(gray, x, 113, 0, 4, 4, 58)
+            })
             row(5, 13, (z) => box(gray, 0, 113, z, 102, 3, 3))
             box(pink, -17, 82, 26, 51, 67, 4)
             break
@@ -762,6 +773,7 @@ export function extraModel(m, item, tint) {
             panel(c, 74, 169, 61)
             screen(62, 61, 119, 32)
             box(black, 0, 75, 44, 72, 12, 34)
+            cyl(gray, -14, 85, 48, 3, 9, 3)
             ball(gold, -14, 92, 48, 13, 13, 13)
             break
           case 9:
@@ -774,7 +786,7 @@ export function extraModel(m, item, tint) {
             }
             break
           case 11:
-            post(145, 6)
+            if (!hung) post(145, 6)
             ;[black, white, mint, red].forEach((col, i) => disk(col, 0, 138, i * 3, 81 - i * 22))
             break
           case 12:
