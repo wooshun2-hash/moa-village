@@ -154,6 +154,8 @@ const sentences = {
   '현관문은 앞쪽에 새로 달았어요.': 'You have a new front door.',
   '2층이 올라가 있어요. 2층부터 지워 주세요': 'The second floor stands on this. Erase that first',
   '새 방으로 들어가는 문도 달아 주세요': 'Give the new room a door too',
+  이용약관: 'Terms',
+  '개인정보 처리방침': 'Privacy policy',
   '벽이 닿은 문은 뺐어요.': 'Doors the walls touched came out.',
   '취소를 누르면 되돌아가요': 'Press Undo to go back',
   '· 창문이 빠져요': '· a window will go',
