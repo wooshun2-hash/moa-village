@@ -38,6 +38,24 @@ export const materials = {
     '#dfe5e4',
     '#a9754a',
   ],
+  ceiling: [
+    '#d9b080',
+    '#7d5439',
+    '#f3f1ea',
+    '#ece2cf',
+    '#f3efe6',
+    '#bab7b0',
+    '#f1eee6',
+    '#efece4',
+    '#efe6d0',
+    '#3a3b3d',
+    '#efe3c8',
+    '#8d9478',
+    '#ddbd8c',
+    '#b98a5f',
+    '#eeece6',
+    '#3f5068',
+  ],
   facade: [
     '#b58255',
     '#c2bfb8',
@@ -549,5 +567,38 @@ export function drawPattern(ctx, type, i, rand) {
       joints(2, 3, -0.22)
     },
   ]
-  ;({ paper: papers, floor: floors, facade: facades })[type][i]()
+  const ceilings = [
+    () => boards({ rows: 20, lengths: 1, change: 0.16 }),
+    () => boards({ rows: 18, lengths: 1, change: 0.26 }),
+    () => boards({ rows: 14, change: 0.03, joint: -0.22 }),
+    () => boards({ rows: 10, change: 0.05, joint: -0.16 }),
+    () => plaster(0.07),
+    papers[9],
+    () => {
+      for (const x of [0, 256]) for (const y of [0, 256]) moulding(x + 22, y + 22, 212, 212)
+    },
+    // Coffers, with their shade
+    () => {
+      for (const x of [0, 128, 256, 384])
+        for (const y of [0, 128, 256, 384]) {
+          rect(tone(-0.13), x + 16, y + 16, 96, 96)
+          rect(tone(-0.12), x + 16, y + 16, 96, 9)
+          moulding(x + 12, y + 12, 104, 104)
+        }
+    },
+    papers[12],
+    () => plaster(0.08),
+    () => plaster(0.08),
+    () => plaster(0.08),
+    facades[4],
+    () => slats(32),
+    // Acoustic tiles
+    () => {
+      for (let n = 0; n < 2600; n++)
+        shape(tone(-0.2), () => ctx.arc(rand() * size, rand() * size, 0.6 + rand() * 0.9, 0, 7))
+      joints(5, 5, -0.2)
+    },
+    () => plaster(0.08),
+  ]
+  ;({ paper: papers, floor: floors, ceiling: ceilings, facade: facades })[type][i]()
 }

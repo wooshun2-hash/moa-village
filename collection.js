@@ -75,13 +75,20 @@ const shelves = [
     -1,
     '모던 캐노피|박공 현관|덩굴 퍼걸러|기와 차양|줄무늬 어닝|카페 어닝|루버 차양|금속 처마|창가 꽃상자|상록 화단|철제 난간|목재 난간|모던 벽등|청사초롱|황동 구슬등|유럽 랜턴',
   ],
+  [
+    '천장재',
+    -1,
+    '편백 천장|월넛 천장|흰 루바 천장|서까래 천장|흰 서까래|콘크리트 천장|몰딩 천장|우물천장|한지 천장|검정 도장|크림 도장|올리브 도장|합판 천장|템바 천장|흡음 타일|남색 도장',
+  ],
 ]
 export const fittings = ['porch', 'awning', 'ledge', 'lantern']
 export const shelfNames = shelves.map(([name]) => name)
 export const additions = shelves.flatMap(([shelf, room, names], group) =>
   names.split('|').map((name, i) => {
     const type =
-      group === 14 ? fittings[Math.floor(i / 4)] : (['paper', 'floor', 'facade'][group - 11] ?? 'extra')
+      group === 14
+        ? fittings[Math.floor(i / 4)]
+        : ({ 11: 'paper', 12: 'floor', 13: 'facade', 15: 'ceiling' }[group] ?? 'extra')
     return {
       name,
       room,

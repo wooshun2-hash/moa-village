@@ -17,6 +17,7 @@ export const sections = {
     ['현관문', typed('door')],
     ['벽지', typed('paper')],
     ['바닥', typed('floor')],
+    ['천장', typed('ceiling')],
   ],
   5: [
     ['외벽 마감', typed('facade')],

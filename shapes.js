@@ -115,7 +115,7 @@ export class Model {
     this.shape(key, tint || 0xffffff, ...args)
   }
   // A floor whose pattern keeps its size however big the room is.
-  ground(type, i, tint, x, y, z, w, d) {
+  ground(type, i, tint, x, y, z, w, d, both = false) {
     const [a, b, c, e] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2]
     const corners = [
       [a, e],
@@ -129,6 +129,7 @@ export class Model {
       tint,
       corners.map(([u, v]) => [u, y, v]),
       corners.map(([u, v]) => [u / 2.94, -v / 2.94]),
+      both,
     )
   }
   // One flat piece of a wall, given by its corners. Pieces of one kind are kept together.

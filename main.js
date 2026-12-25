@@ -20,6 +20,11 @@ import {
   onFloor,
   landing,
   touches,
+  edge,
+  vantage,
+  finishAt,
+  paintRoom,
+  roomsOf,
 } from './plan.js'
 import { demoHouses, modern, vacant } from './demo.js'
 import './style.css'
@@ -82,6 +87,7 @@ import {
   Mail,
   Timer,
   Grid2X2,
+  Eye,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -591,12 +597,25 @@ function lotDock() {
     '</section>'
   )
 }
+// Floors and wallpaper go on the whole house or on one room at a time. The last way chosen stays.
+let roomwise = false,
+  lastRoom = null
+const manyRooms = () => !!own().plans && roomsOf(own().plans[s.level]).length > 1
+const lining = ['paper', 'floor', 'ceiling']
+const byRoom = (type) => roomwise && lining.includes(type) && manyRooms()
+// The room last pressed on this floor, or else the biggest.
+function roomNow() {
+  const rooms = roomsOf(own().plans[s.level])
+  if (!rooms.some((r) => r.has(lastRoom))) [lastRoom] = rooms[0]
+  return lastRoom
+}
 // Whether a part of the house, such as a roof, is the one it has now.
 function installed(item) {
   if (item.room >= 0) return false
   const h = own(),
     n = item.shelf ? item.i : item.style
   if (item.type === 'roof' && h.roofless) return false
+  if (byRoom(item.type)) return finishAt(h, s.level, item.type)(roomNow()).i === n
   return h[item.type] === n || (item.type === 'facade' && h.upperFacade === n)
 }
 // The shelf where another shape for a part of the house is found.
@@ -648,6 +667,7 @@ function strip(kind) {
   const h = structuredClone(own())
   delete h[kind]
   delete h.tint[kind]
+  if (h.rooms) h.rooms = h.rooms.filter((r) => r.type !== kind)
   if (kind === 'facade') {
     delete h.upperFacade
     delete h.tint.upperFacade
@@ -745,7 +765,8 @@ function specials() {
     '</strong></button>'
   const none = (key, label) => {
     const builtIn = !h.plans && h[key] == null && (key === 'ledge' || key === 'lantern')
-    return [card('bare:' + key, Ban, label, !(h[key] >= 0) && !builtIn)]
+    const now = byRoom(key) ? finishAt(h, s.level, key)(roomNow()).i : h[key]
+    return [card('bare:' + key, Ban, label, !(now >= 0) && !builtIn)]
   }
   return (
     {
@@ -779,6 +800,7 @@ function specials() {
       현관문: () => [card('design:doors', Plus, '문 달기·떼기')],
       벽지: () => none('paper', '벽지 없음'),
       바닥: () => none('floor', '기본 마루'),
+      천장: () => none('ceiling', '흰 천장'),
       '외벽 마감': () => none('facade', '마감 없음'),
       '현관 지붕': () => none('porch', '없음'),
       '창문 차양': () => none('awning', '없음'),
@@ -840,7 +862,7 @@ function dock() {
         '" style="background-position:' +
         ((idx % 16) / 15) * 100 +
         '% ' +
-        (Math.floor(idx / 16) / (item.shelf ? 14 : 27)) * 100 +
+        (Math.floor(idx / 16) / (item.shelf ? 15 : 27)) * 100 +
         '%"></span><strong>' +
         label +
         '</strong></button>'
@@ -949,6 +971,11 @@ function actions() {
       : '') +
     (item.room >= 0 && !item.shelf
       ? button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')
+      : '') +
+    (item.type === 'ceiling' ? button('peek', Eye, '안에서 보기') : '') +
+    (lining.includes(item.type) && manyRooms()
+      ? button('span:all', null, '집 전체', '집 전체에 깔기', selection.room == null ? 'on' : '') +
+        button('span:room', null, '방 하나만', '누른 방만 바꾸기', selection.room == null ? '' : 'on')
       : '') +
     (item.type === 'window' ? paintable() : '') +
     '<div class="swatches">' +
@@ -1394,6 +1421,9 @@ function draft() {
       delete h.upperFacade
       delete h.tint.upperFacade
     }
+    if (selection.room != null)
+      return paintRoom(h, s.level, item.type, selection.room, item.shelf ? item.i : item.style, c)
+    if (h.rooms) h.rooms = h.rooms.filter((r) => r.type !== item.type)
     if (h.off) h.off = h.off.filter((at) => !at.startsWith(item.type + ':'))
     h[key] = item.shelf ? item.i : item.style
     if (item.type === 'roof') delete h.roofless
@@ -1443,18 +1473,22 @@ function install() {
   const h = draft()
   if (JSON.stringify(h) !== JSON.stringify(own())) change(h)
   selection = held
+  // Seen from above, a ceiling has to lie over the rooms to be seen at all.
+  if (held.item.type === 'ceiling') s.preview = { ...own(), lid: true }
   render()
 }
 function choose(item, index) {
   const was = selection
   if (!variant) reset()
   tool = ''
-  s.cut = ['paper', 'floor'].includes(item.type) || (item.room >= 0 && item.room !== 5)
+  s.cut = lining.includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
   if (item.room < 0) {
     // Pressing what is there already is for its colours, so the rest stays as it is.
     const kept = installed(item)
-    selection = { item, base: own(), kept, c: kept ? (own().tint[item.type] ?? null) : null }
+    const room = byRoom(item.type) ? roomNow() : null
+    const c = room !== null ? finishAt(own(), s.level, item.type)(room).c : own().tint[item.type]
+    selection = { item, base: own(), kept, room, fresh: true, c: kept ? (c ?? null) : null }
     return install()
   }
   const p = own().parts[index] ?? (variant ? was : null)
@@ -2076,12 +2110,31 @@ function action(id, arg) {
       render()
       break
     }
+    case 'peek':
+      {
+        const level = s.level
+        const at = vantage(own().plans[level], roomNow())
+        action('walk')
+        goToFloor(s.mine, level)
+        s.pos = { x: plots[s.mine].x + at.x, z: plots[s.mine].z + at.z }
+        s.yaw = at.yaw
+        s.pitch = 0.3
+        render()
+      }
+      break
+    case 'span':
+      roomwise = arg === 'room'
+      selection.room = roomwise ? roomNow() : null
+      install()
+      if (roomwise) toast('바꾸고 싶은 방을 누르세요')
+      break
     case 'clad':
       selection.area = arg === 'all' ? undefined : n
       install()
       break
     case 'bare':
-      strip(arg)
+      if (byRoom(arg)) change(paintRoom(own(), s.level, arg, roomNow(), -1))
+      else strip(arg)
       break
     case 'roofless': {
       const h = asPlan(own())
@@ -2269,6 +2322,19 @@ function tap(e) {
     if (Math.abs(x) > reach.x || Math.abs(z) > reach.z) return toast('내 집과 마당 안에 놓아 주세요')
     if (!park(x, z, 1.6)) return toast('여기엔 놓을 자리가 없어요')
     preview()
+  } else if (!tool && selection?.room != null) {
+    // Painting goes on from room to room with every press.
+    const cell = edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8))
+    if (!layout(own().plans[s.level]).cells.has(cell)) return toast('바꾸고 싶은 방의 바닥을 누르세요')
+    lastRoom = cell
+    // The first press says which room was meant, so the one that changed at once goes back.
+    selection = {
+      ...selection,
+      base: selection.fresh ? selection.base : own(),
+      room: cell,
+      fresh: false,
+    }
+    install()
   } else if (!tool && !isLot(own())) {
     const hit = game.pickObject(e.clientX, e.clientY, s.mine)
     if (typeof hit === 'number') choose(lookup[own().parts[hit].id], hit)

@@ -1,7 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { vacant } from './demo.js'
-import { addRoom, blank, layout, withOpenings } from './plan.js'
+import {
+  addRoom,
+  blank,
+  drawWall,
+  finishAt,
+  layout,
+  line,
+  paintRoom,
+  roomsOf,
+  withOpenings,
+} from './plan.js'
 import { drawWalls, stretches } from './walls.js'
 
 const room = () => withOpenings(addRoom(blank(), { x: 4, z: 4 }, { x: 16, z: 12 }))
@@ -30,4 +40,43 @@ test('A new house has nothing on it that was not chosen', () => {
   assert(h.roofless && h.bare && h.rail === 2 && !h.framed)
   for (const key of ['porch', 'awning', 'ledge', 'lantern', 'facade', 'paper', 'floor'])
     assert.equal(h[key], undefined)
+})
+
+test('A room keeps a floor and wallpaper of its own, on both sides of a shared wall', () => {
+  const plan = drawWall(room(), line({ x: 10, z: 4 }, { x: 10, z: 12 }))
+  const rooms = roomsOf(plan)
+  assert.equal(rooms.length, 2)
+  const [[a], [b]] = rooms
+  let h = { ...vacant(), plans: [plan, blank()], floor: 3 }
+  h = paintRoom(h, 0, 'floor', a, 6)
+  h = paintRoom(h, 0, 'paper', a, 2)
+  h = paintRoom(h, 0, 'paper', b, 5)
+  h = paintRoom(h, 0, 'floor', a, 7)
+  assert.equal(h.rooms.length, 3)
+  assert.deepEqual(
+    [a, b].map((c) => finishAt(h, 0, 'floor')(c).i),
+    [7, 3],
+  )
+  const kinds = new Map()
+  const m = {
+    box() {},
+    face(type, i, tint, points) {
+      if (type === 'paper')
+        kinds.set(i, (kinds.get(i) ?? new Set()).add(points[0][0] < 0 ? 'left' : 'right'))
+    },
+  }
+  drawWalls(
+    m,
+    stretches(layout(plan).segments, () => false),
+    {
+      h,
+      paper: finishAt(h, 0, 'paper'),
+      floor: 0,
+      papered: true,
+    },
+  )
+  assert.deepEqual(
+    [...kinds].map(([, sides]) => sides.size),
+    [1, 1],
+  )
 })

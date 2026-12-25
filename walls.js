@@ -1,4 +1,4 @@
-import { storey } from './plan.js'
+import { edge as cellAt, storey } from './plan.js'
 
 // The walls of one floor, drawn as whole stretches with holes left for the windows and doors,
 // so that nothing shows where one piece would meet the next and a pattern runs on unbroken.
@@ -47,7 +47,7 @@ export function stretches(segments, isLow) {
   return runs
 }
 
-export function drawWalls(m, runs, { h, floor, color, trim, papered, cut, capped }) {
+export function drawWalls(m, runs, { h, paper = () => ({}), floor, color, trim, papered, cut, capped }) {
   // The hanok wall is one with posts.
   const framed = h.framed || h.wall === 3
   for (const run of runs) {
@@ -56,20 +56,30 @@ export function drawWalls(m, runs, { h, floor, color, trim, papered, cut, capped
     const out = normal || 1
     m.pick = 'wall:' + floor
     const place = (u, y, side) => (v ? [at + side, y, u] : [u, y, at + side])
-    const skin = (side) => {
+    // The paper of the room on this side of the wall, at u along it.
+    const paperAt = (side, u) => {
+      const across = Math.round(at * 2) + (v ? 10 : 8) - (side > 0 ? 0 : 1),
+        along = Math.floor(u * 2 + (v ? 8 : 10))
+      return paper(v ? cellAt(across, along) : cellAt(along, across))
+    }
+    const skin = (side, u) => {
       const outer = side === normal
-      const key = outer ? (floor === 1 && h.upperFacade != null ? 'upperFacade' : 'facade') : 'paper'
-      if (h[key] >= 0 && (outer || papered)) return [outer ? 'facade' : 'paper', h[key], h.tint[key]]
+      const key = floor === 1 && h.upperFacade != null ? 'upperFacade' : 'facade'
+      if (outer && h[key] >= 0) return ['facade', h[key], h.tint[key]]
+      if (!outer && papered) {
+        const { i, c } = paperAt(side, u)
+        if (i >= 0) return ['paper', i, c]
+      }
       if (outer && patterned.includes(h.wall)) return ['wall', h.wall, color]
       return [null, 0, color]
     }
-    const skins = { 1: skin(1), '-1': skin(-1) }
+    const inside = Math.min(run.to - 0.1, run.from + 0.1)
     // A face lying in the wall, given by its corners going round.
     const face = (side, points) => {
       const flip = side > 0 === v
       const order = flip ? [...points].reverse() : points
       m.face(
-        ...skins[side],
+        ...skin(side, Math.max(inside, Math.min(run.to - 0.1, points[0][0] / 2 + points[2][0] / 2))),
         order.map(([u, y]) => place(u, y, side * half)),
         order.map(([u, y]) => [(flip ? -u : u) / storey, y / storey]),
       )
@@ -93,7 +103,11 @@ export function drawWalls(m, runs, { h, floor, color, trim, papered, cut, capped
         return { from: p.from, to: p.to, low: y - size / 2, high: y + size / 2, round }
       })
     const cuts = (list) => [...new Set(list)].sort((a, b) => a - b)
-    const us = cuts([from, to, ...holes.flatMap((o) => [o.from, o.to])]),
+    // Paper may change where a room on either side ends.
+    const changes = []
+    for (let u = run.from + 0.5; u < run.to - 0.01; u += 0.5)
+      if ([1, -1].some((side) => paperAt(side, u - 0.1) !== paperAt(side, u + 0.1))) changes.push(u)
+    const us = cuts([from, to, ...changes, ...holes.flatMap((o) => [o.from, o.to])]),
       ys = cuts([0, height, ...holes.flatMap((o) => [o.low, o.high])])
     const holeAt = (a, c) => holes.find((o) => a >= o.from && a < o.to && c >= o.low && c < o.high)
     for (let i = 0; i + 1 < us.length; i++)

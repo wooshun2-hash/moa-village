@@ -1,6 +1,16 @@
 import { entrance, windowTrim } from './exterior.js'
 import { Vector3 } from 'three'
-import { farWalls, onFloor, stairPoint, stairOpening, storey, layout, rectangles } from './plan.js'
+import {
+  finishAt,
+  roomsOf,
+  farWalls,
+  onFloor,
+  stairPoint,
+  stairOpening,
+  storey,
+  layout,
+  rectangles,
+} from './plan.js'
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
 import { drawWalls, stretches, windowHole } from './walls.js'
@@ -72,17 +82,39 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
     // Without a roof the rooms lie open to the sky.
     const open = !!h.roofless && top
     const floors = rectangles(i && (cut || h.roofless) ? stairOpening(cells, stairs) : cells)
-    const far = cut && !inside && level === i && farWalls(p, quadrant)
+    const far = cut && !inside && !h.lid && level === i && farWalls(p, quadrant)
     m.at(0, i * storey, 0, 0, () => {
+      const laid = finishAt(h, i, 'floor')
       for (const { x, z, w, d } of floors) {
         if (!i) m.shadow(x, 0, z, w + 1.6, d + 1.4)
         m.box(h.framed ? trim : color, x, 0.035, z, w + 0.09, 0.07, d + 0.09)
-        // The plain floor is the oak one in a lighter shade.
-        m.ground('floor', h.floor ?? 0, h.floor == null ? '#f2c691' : h.tint.floor, x, 0.122, z, w, d)
       }
-      if (inside && !open)
-        for (const { x, z, w, d } of rectangles(i ? cells : stairOpening(cells, stairs)))
-          m.box(white, x, 2.91, z, w, 0.06, d)
+      for (const room of h.rooms ? roomsOf(p) : [cells]) {
+        const [cell] = room
+        const { i: kind, c } = laid(cell)
+        const covered = i && (cut || h.roofless) ? stairOpening(room, stairs) : room
+        // The plain floor is the oak one in a lighter shade.
+        for (const { x, z, w, d } of rectangles(covered))
+          m.ground('floor', kind >= 0 ? kind : 0, kind >= 0 ? c : '#f2c691', x, 0.122, z, w, d)
+      }
+      // A ceiling shows from inside, while it is being chosen, and where there is no roof above it.
+      const lid = h.lid && cut && level === i
+      if (inside || lid || (open && !cut)) {
+        const over = finishAt(h, i, 'ceiling')
+        for (const room of h.rooms ? roomsOf(p) : [cells]) {
+          const [cell] = room
+          const { i: kind, c } = over(cell)
+          if (!(kind >= 0) && (open || !inside)) continue
+          for (const { x, z, w, d } of rectangles(i ? room : stairOpening(room, stairs))) {
+            if (kind >= 0) m.ground('ceiling', kind, c, x, 2.88, z, w, d, true)
+            else m.box(white, x, 2.91, z, w, 0.06, d)
+            // Rafters are more than a picture.
+            if (kind === 3 || kind === 4)
+              for (let u = x - w / 2 + 0.35; u < x + w / 2; u += 0.7)
+                m.box(kind === 3 ? '#8a5a36' : '#e9dfcd', u, inside ? 2.81 : 2.94, z, 0.13, 0.15, d)
+          }
+        }
+      }
       if (i === 0 && (cut || h.roofless) && stairs) {
         const { x, z } = stairPoint(stairs, 0)
         m.pick = 'stair'
@@ -114,7 +146,16 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
       drawWalls(
         m,
         stretches(segments, ({ id }) => far && !far.has(id)),
-        { h, floor: i, color, trim, papered: cut || open, cut, capped: open || (cut && i === level) },
+        {
+          h,
+          paper: finishAt(h, i, 'paper'),
+          floor: i,
+          color,
+          trim,
+          papered: cut || open,
+          cut,
+          capped: open || (cut && i === level),
+        },
       )
       for (const { id, x, z, v, normal, type, len } of segments) {
         if (type === 'wall') continue

@@ -25,7 +25,7 @@ function validHouse(h) {
     ['wall', 'roof', 'door', 'window'].every(
       (k) => Number.isInteger(h[k]) && h[k] >= 0 && h[k] < 8 && color(h.tint[k]),
     ) &&
-    ['paper', 'floor', 'facade', 'upperFacade'].every(
+    ['paper', 'floor', 'ceiling', 'facade', 'upperFacade'].every(
       (k) =>
         h[k] == null ||
         (Number.isInteger(h[k]) &&
@@ -45,6 +45,19 @@ function validHouse(h) {
     [undefined, true].includes(h.plain) &&
     [undefined, true].includes(h.bare) &&
     [undefined, true].includes(h.framed) &&
+    (h.rooms == null ||
+      (h.plans != null &&
+        Array.isArray(h.rooms) &&
+        h.rooms.length <= 80 &&
+        h.rooms.every(
+          (r) =>
+            r &&
+            within(r.level, 0, 1) &&
+            ['paper', 'floor', 'ceiling'].includes(r.type) &&
+            within(r.cell, 0, 400) &&
+            within(r.i, -1, 15) &&
+            color(r.c),
+        ))) &&
     [undefined, true].includes(h.roofless) &&
     (h.off == null ||
       (Array.isArray(h.off) &&

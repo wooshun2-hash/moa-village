@@ -138,6 +138,7 @@ export function sample(m, item, c) {
       break
     case 'paper':
     case 'floor':
+    case 'ceiling':
     case 'facade':
       m.finish(item.type, item.i, c, 0, storey / 2, 0, storey, storey, 0.19)
       break

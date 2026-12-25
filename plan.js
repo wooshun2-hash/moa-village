@@ -187,6 +187,60 @@ export function layout(p) {
   cache.set(p, result)
   return result
 }
+// The rooms of a floor, biggest first, as sets of cells. Doors and walls part one from another.
+const roomCache = new WeakMap()
+export function roomsOf(p) {
+  if (roomCache.has(p)) return roomCache.get(p)
+  const walls = new Set(p.edges),
+    left = new Set(layout(p).cells),
+    list = []
+  for (const first of left) {
+    const room = new Set([first])
+    left.delete(first)
+    for (const id of room) {
+      const { x, z } = coords(id)
+      for (const [u, w, wall] of [
+        [x - 1, z, edge(x, z, true)],
+        [x + 1, z, edge(x + 1, z, true)],
+        [x, z - 1, edge(x, z)],
+        [x, z + 1, edge(x, z + 1)],
+      ]) {
+        const next = edge(u, w)
+        if (u < 0 || u >= cols || walls.has(wall) || !left.has(next)) continue
+        left.delete(next)
+        room.add(next)
+      }
+    }
+    list.push(room)
+  }
+  list.sort((a, b) => b.size - a.size)
+  roomCache.set(p, list)
+  return list
+}
+// The wallpaper or floor (`type`) at a cell: { i, c }. A room may have one of its own, noted
+// in h.rooms by any one of its cells, so that it lasts while the room is stretched.
+export function finishAt(h, level, type) {
+  const whole = { i: h[type], c: h.tint[type] }
+  const own = (h.rooms ?? []).filter((r) => r.level === level && r.type === type)
+  if (!own.length) return () => whole
+  const at = new Map()
+  for (const room of roomsOf(h.plans[level])) {
+    const mine = own.findLast((r) => room.has(r.cell))
+    if (mine) for (const id of room) at.set(id, mine)
+  }
+  return (cell) => at.get(cell) ?? whole
+}
+export function paintRoom(h, level, type, cell, i, c = null) {
+  const list = roomsOf(h.plans[level])
+  const room = list.find((r) => r.has(cell))
+  if (!room) return h
+  const others = (h.rooms ?? []).filter(
+    (r) =>
+      r.level !== level ||
+      (list.some((one) => one.has(r.cell)) && (r.type !== type || !room.has(r.cell))),
+  )
+  return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-80) }
+}
 export function rectangles(cells) {
   const pending = new Set(cells),
     out = []
@@ -364,6 +418,24 @@ export function landing(p, stair) {
     }
   }
   return best
+}
+
+// Where to stand in a room to see the most of its ceiling: at one end, facing the other.
+export function vantage(p, cell) {
+  const room = roomsOf(p).find((r) => r.has(cell)) ?? roomsOf(p)[0]
+  if (!room) return null
+  const spots = [...room].map((id) => {
+    const { x, z } = coords(id)
+    return { x: x * 0.5 - 4.75, z: z * 0.5 - 3.75 }
+  })
+  const middle = {
+    x: spots.reduce((n, a) => n + a.x, 0) / spots.length,
+    z: spots.reduce((n, a) => n + a.z, 0) / spots.length,
+  }
+  const away = (a) => Math.hypot(a.x - middle.x, a.z - middle.z)
+  const free = spots.filter((a) => onFloor(p, a.x, a.z) && !blocked(p, a.x, a.z))
+  const from = (free.length ? free : spots).reduce((a, b) => (away(b) > away(a) ? b : a))
+  return { ...from, yaw: Math.atan2(from.x - middle.x, from.z - middle.z) }
 }
 
 export const storey = 2.94
