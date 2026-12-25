@@ -1,4 +1,4 @@
-import { wood, white, pi, flowers } from './shapes.js'
+import { dark, wood, white, pi, flowers } from './shapes.js'
 const ink = '#334142',
   brass = '#d69949',
   cedar = '#bb7041'
@@ -145,6 +145,17 @@ export function entrance(m, h, spacing) {
 // `at` names one window of the house, such as 0:123. Its trim can be left off.
 export function windowTrim(m, h, w, y, size, at = '') {
   const on = (kind) => h[kind] >= 0 && !h.off?.includes(kind + ':' + at)
+  // Shutters belong to the shape of the window.
+  if ([0, 5, 6].includes(h.window)) {
+    const i = h.window,
+      c = h.tint.shutters || h.tint.window || ['#389888', '#744632', '#faf8cd'][i && i - 4]
+    for (const side of [-1, 1])
+      m.at(side * (w / 2 + 0.13), y, 0.1, 0, () => {
+        m.round(c, 0, 0, 0, 0.25, size + 0.06, 0.07)
+        for (let k = -3; k <= 3; k++)
+          m.box(i ? dark : '#76b798', 0, (k * size) / 8.4, 0.035, 0.19, 0.05, 0.03)
+      })
+  }
   if (on('awning'))
     m.tagged('awning:' + at, () =>
       m.at(0, y + size / 2 + 0.106, 0, 0, () => fitting(m, 'awning', h.awning, h.tint.awning, w)),

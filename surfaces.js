@@ -1,42 +1,7 @@
 import { painted } from './look.js'
-import { CanvasTexture, MeshStandardMaterial, SRGBColorSpace } from 'three'
+import { drawPattern } from './patterns.js'
+import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
 const cache = new Map()
-const paper = [
-  '#edc4ab',
-  '#afdbd8',
-  '#f1ede3',
-  '#bcd79c',
-  '#baccca',
-  '#304969',
-  '#ffe9e4',
-  '#cddecd',
-  '#edab90',
-  '#b5d7e6',
-  '#a2c9b1',
-  '#fff2da',
-  '#f7eed0',
-  '#89c9eb',
-  '#9bdddd',
-  '#e8daca',
-]
-const floor = [
-  '#ca8955',
-  '#fff4dc',
-  '#dfddcd',
-  '#eddfcf',
-  '#fffbf6',
-  '#948c84',
-  '#c08152',
-  '#337986',
-  '#b06b51',
-  '#dee0a6',
-  '#aaaaaa',
-  '#f1c690',
-  '#a6c2bf',
-  '#f6eee0',
-  '#5cc5df',
-  '#ff9c78',
-]
 const facade = [
   '#c28756',
   '#cdcac0',
@@ -55,13 +20,16 @@ const facade = [
   '#f2f0df',
   '#efece4',
 ]
-export function surface(type, i) {
-  const key = type + i
+// Walls that are more than a coat of paint: blocks, logs, boards and bricks.
+const wall = Array(8).fill('#ffffff')
+// `tinted` makes the pattern in greys, so that a chosen colour comes out as that colour.
+export function surface(type, i, tinted = false) {
+  const key = type + i + tinted
   if (cache.has(key)) return cache.get(key)
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 512
   const ctx = canvas.getContext('2d')
-  const bg = { paper, floor, facade }[type][i],
+  const bg = { facade, wall }[type]?.[i] ?? '#ffffff',
     ink = '#31282240',
     cream = '#fff7df'
   let seed = 53
@@ -100,169 +68,12 @@ export function surface(type, i) {
     })
   }
   rect(bg, 0, 0, 512, 512)
-  if (type === 'paper') {
-    switch (i) {
-      case 0:
-        grid(12, 1, (x) => rect(cream, x, 0, 17, 512))
-        break
-      case 1:
-        grid(10, 6, (x, y) => dot(cream, x + 24, y + 36, 10))
-        break
-      case 2:
-        rect('#83a79f', 0, 300, 512, 212)
-        rect('#446d62', 0, 300, 512, 11)
-        grid(9, 1, (x) => {
-          rect(ink, x + 4, 333, 49, 155)
-          rect('#94b8a7', x + 7, 337, 43, 146)
-        })
-        break
-      case 3:
-        grid(13, 1, (x) => {
-          const h = 180 + rand() * 245
-          for (let j = 0; j < h; j++)
-            rect(x % 2 > 1 ? '#689773' : '#497855', x - j * 0.13, 512 - h + j, j * 0.26, 2)
-        })
-        break
-      case 4:
-        tile(5, 3, '#6a918c')
-        grid(5, 3, (x, y, w, h) => {
-          rect(ink, x + 9, y + 8, w - 18, h - 16)
-          rect(bg, x + 12, y + 12, w - 24, h - 24)
-        })
-        break
-      case 5:
-        for (let j = 0; j < 110; j++) {
-          const x = rand() * 512,
-            y = rand() * 512
-          rect(cream, x - 4, y, 11, 2)
-          rect(cream, x, y - 6, 2, 15)
-        }
-        break
-      case 6:
-        grid(8, 5, (x, y) => {
-          for (let a = 0; a < 6; a++)
-            dot('#f09494', x + 32 + 11 * Math.cos(a * 1.047), y + 52 + 13 * Math.sin(a * 1.047), 8)
-          dot('#ffdc76', x + 32, y + 52, 7)
-        })
-        break
-      case 7:
-        grid(8, 6, (x, y, w, h, u, v) => {
-          if (!u) rect(ink, 0, y, 512, 28)
-          if (!v) rect(ink, x, 0, 22, 512)
-        })
-        break
-      case 8:
-        grid(9, 6, (x, y, w, h) => {
-          dot(cream, x + w / 2, y + h / 2, 22)
-          rect(bg, x, y, w, h / 2)
-        })
-        break
-      case 9:
-        grid(7, 5, (x, y) => {
-          line(cream, x + 13, y + 36, x + 33, y + 56, 6)
-          line(cream, x + 33, y + 56, x + 53, y + 36, 6)
-        })
-        break
-      case 10:
-      case 11:
-      case 12:
-        if (i === 11) {
-          rect('#d78867', 0, 251, 512, 261)
-          rect('#f1c685', 321, 0, 191, 340)
-          break
-        }
-        grid(11, 6, (x, y, w, h) => {
-          if (i === 12) {
-            rect('#73956b', x + 7, y, 11, h - 3)
-            line('#82b33c', x + 16, y + 7, x + 28, y + 58, 8)
-          } else {
-            line(cream, x, y, x + w, y + h, 4)
-            line(cream, x + w, y, x, y + h, 4)
-          }
-        })
-        break
-      case 13:
-        grid(5, 4, (x, y) => {
-          dot(cream, x + 26, y + 51, 17)
-          dot(cream, x + 49, y + 42, 25)
-          dot(cream, x + 72, y + 53, 15)
-        })
-        break
-      case 14:
-        for (let y = 0; y < 512; y += 62)
-          for (let x = 0; x < 512; x++) rect(cream, x, y + Math.sin(x * 0.12) * 11, 2, 6)
-        break
-      case 15:
-        grid(72, 86, (x, y, w, h, u, v) => rect((u + v) % 2 ? ink : '#ffffff80', x, y, w, 2))
-    }
-  } else if (type === 'floor') {
-    switch (i) {
-      case 0:
-      case 11:
-        tile(i ? 6 : 3, i ? 22 : 12, '#945c35', true)
-        for (let j = 0; j < 250; j++) rect('#6235152a', rand() * 512, rand() * 512, rand() * 71, 1)
-        break
-      case 1:
-        tile(10, 8, '#c5c8c8', false, '#374751')
-        break
-      case 2:
-        tile(6, 5, '#a5a393')
-        break
-      case 3:
-        for (let j = 0; j < 620; j++)
-          dot([ink, '#bd8878', '#89b7ab', '#ffffff'][j % 4], rand() * 512, rand() * 512, rand() * 5)
-        break
-      case 4:
-      case 10:
-        tile(i === 4 ? 4 : 3, 3, '#a8a59b')
-        if (i === 4)
-          for (let j = -512; j < 512; j += 85)
-            for (let y = 0; y < 512; y++)
-              rect('#77889953', j + y * 0.66 + 13 * Math.sin(y * 0.077), y, 1 + rand() * 3, 2)
-        break
-      case 5:
-        grid(17, 13, (x, y) =>
-          dot(rand() < 0.45 ? '#b6b4a2' : '#d1beb1', x + 15, y + 18, 10 + rand() * 6),
-        )
-        break
-      case 6:
-        grid(8, 6, (x, y, w, h, u, v) => {
-          for (let j = 0; j < 4; j++) {
-            if ((u + v) % 2) rect(ink, x + (w * j) / 4, y, 3, h)
-            else rect(ink, x, y + (h * j) / 4, w, 3)
-          }
-        })
-        break
-      case 7:
-      case 14:
-        tile(24, 18, cream, false, i === 7 ? '#fcd575' : '#529ede')
-        break
-      case 8:
-        tile(6, 13, '#e4ccb0', true)
-        break
-      case 9:
-        tile(4, 2, '#577049')
-        grid(4, 2, (x, y, w, h) => rect('#52794a', x, y, 8, h))
-        break
-      case 12:
-        tile(7, 6, '#a8bcac', false, '#68858e')
-        break
-      case 13:
-        tile(7, 6, '#a98c74')
-        grid(7, 6, (x, y) => {
-          ctx.save()
-          ctx.translate(x, y)
-          ctx.rotate(0.785)
-          rect('#413f3d', -9, -9, 18, 18)
-          ctx.restore()
-        })
-        break
-      case 15:
-        grid(14, 1, (x, y, w, h, u) =>
-          rect(['#efd292', '#e28e73', '#8ac4c0', '#a0b3e2', '#f3b9bf'][u % 5], x, 0, w - 1, h),
-        )
-    }
-  } else {
+  if (type === 'paper' || type === 'floor') {
+    // These cover whole rooms, so they are drawn finer.
+    canvas.width = canvas.height = 1024
+    ctx.scale(2, 2)
+    drawPattern(ctx, type, i, rand)
+  } else if (type === 'facade') {
     switch (i) {
       case 0:
       case 9:
@@ -293,9 +104,12 @@ export function surface(type, i) {
         tile(1, i === 5 ? 20 : 11, '#583c30')
         break
       case 7:
-        grid(10, 12, (x, y, w, h, u, v) =>
-          dot(v % 2 ? '#a9947f' : '#bfb29e', x + (v % 2) * 15, y, 16 + rand() * 9),
-        )
+        grid(10, 12, (x, y, w, h, u, v) => {
+          const r = 15 + rand() * 7
+          for (const a of [0, 512])
+            for (const b of [0, 512])
+              dot(v % 2 ? '#a9947f' : '#bfb29e', x + (v % 2) * 15 - a + 12, y - b + 20, r)
+        })
         break
       case 8:
         grid(4, 1, (x, y, w) => {
@@ -319,9 +133,30 @@ export function surface(type, i) {
         }
     }
   }
+  if (type === 'wall') {
+    if (i === 2) tile(4, 8, '#b9b3aa', true)
+    if (i === 5)
+      grid(1, 9, (x, y, w, h) => {
+        rect('#ffffff', 0, y, 512, h)
+        rect('#00000014', 0, y + h * 0.62, 512, h * 0.38)
+        rect('#00000055', 0, y + h - 5, 512, 5)
+      })
+    if (i === 6) tile(1, 12, '#a9b3b3')
+    if (i === 7) tile(6, 14, '#b58a78', true)
+  } else if (tinted) {
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height),
+      { data } = image
+    const light = (k) => data[k] * 0.3 + data[k + 1] * 0.59 + data[k + 2] * 0.11
+    let sum = 0
+    for (let k = 0; k < data.length; k += 64) sum += light(k)
+    const scale = 226 / (sum / (data.length / 64))
+    for (let k = 0; k < data.length; k += 4) data[k] = data[k + 1] = data[k + 2] = light(k) * scale
+    ctx.putImageData(image, 0, 0)
+  }
   const map = new CanvasTexture(canvas)
+  map.wrapS = map.wrapT = RepeatWrapping
   map.colorSpace = SRGBColorSpace
-  map.anisotropy = 4
+  map.anisotropy = 8
   const material = painted(new MeshStandardMaterial({ map, roughness: 0.95 }))
   cache.set(key, material)
   return material

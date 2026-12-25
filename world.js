@@ -239,6 +239,14 @@ function terrain(index, simple, frontX, frontZ, ground) {
   }
   const steps = Math.max(2, Math.round((6.2 - frontZ) / 0.56))
   path(m, frontX, frontZ + 0.08, frontX, 6.62, 1.58, road)
+  // A mailbox by the path of every plot, clear of the ground that can be built on.
+  m.at(frontX + 1.2, 0, 6, 0, () => {
+    m.box('#8b5a34', 0, 0.38, 0, 0.13, 0.76, 0.13)
+    m.round('#e2503c', 0, 0.94, 0, 0.42, 0.4, 0.6)
+    m.box('#fff6df', 0, 0.98, 0.305, 0.27, 0.06, 0.02)
+    m.box('#ffcf5a', 0.235, 1.1, -0.08, 0.04, 0.3, 0.06)
+    m.box('#ffcf5a', 0.235, 1.2, 0.03, 0.04, 0.12, 0.18)
+  })
   for (let i = 0; i < steps; i++)
     m.round(
       i % 2 ? '#ffedc9' : '#fef5d4',

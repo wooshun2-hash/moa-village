@@ -68,7 +68,6 @@ export function starter(style = 0) {
       part('decor0', -0.15, -1.6),
       part('decor8', 2, 1.45),
       part('decor41', 2, -0.62),
-      part('garden72', 1.42, 4.12),
       part('garden16', -2, 2.92),
       part('garden16', 2, 2.92),
       part('garden3', -4.76, 0.6),

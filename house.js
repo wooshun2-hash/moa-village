@@ -1,6 +1,7 @@
 import { fitting, entrance, windowTrim } from './exterior.js'
-import { architecture, sash, insetDoor } from './architecture.js'
+import { architecture, frames, sash, insetDoor } from './architecture.js'
 import { onFloor, storey } from './plan.js'
+import { patterned } from './walls.js'
 import { fit } from './solids.js'
 import { extraModel } from './extras.js'
 import { attic, roof, roofs } from './roof.js'
@@ -9,7 +10,6 @@ import { pi, wood, dark, white, gold, flowers } from './shapes.js'
 import { lookup } from './catalog.js'
 import { object } from './objects.js'
 const walls = ['#ffebbc', '#fffbef', '#e7d1ad', '#ffefcd', '#ecc887', '#c78a52', '#9edad3', '#ffc4a2']
-const frames = ['#8b4928', '#445660', '#f2eee1', '#82412a', '#9f6237', '#744632', '#faf8cd', '#fff2db']
 const doors = ['#299f94', '#528492', '#eb664b', '#a45b30', '#bb7b45', '#6c4933', '#6eada2', '#ee844b']
 function windowPart(m, i, tint, interior = false) {
   const w = [1.17, 1.68, 1.55, 1.48, 1.17, 1.2, 1.45, 1.13][i],
@@ -121,6 +121,14 @@ function panel(m, house, width, front = false) {
   }
   m.box(i === 1 ? '#777676' : wood, 0, 2.73, 0, width + 0.16, 0.2, 0.29)
 }
+function wallCard(m, i, c) {
+  const color = c || walls[i]
+  if (patterned.includes(i)) m.finish('wall', i, color, 0, storey / 2, 0, storey, storey, 0.19)
+  else m.box(color, 0, storey / 2, 0, storey, storey, 0.19)
+  if (i !== 3) return
+  for (const x of [-1.4, 0, 1.4]) m.box(wood, x, storey / 2, 0, 0.16, storey, 0.26)
+  for (const y of [0.1, storey - 0.08]) m.box(wood, 0, y, 0, storey, 0.18, 0.26)
+}
 export function sample(m, item, c) {
   if (item.group === 14) return fitting(m, item.type, item.i, c)
   const i = item.style
@@ -131,13 +139,13 @@ export function sample(m, item, c) {
     case 'paper':
     case 'floor':
     case 'facade':
-      m.finish(item.type, item.i, c, 0, 1, 0, 2.94, 2.5, 0.19)
+      m.finish(item.type, item.i, c, 0, storey / 2, 0, storey, storey, 0.19)
       break
     case 'wall':
-      panel(m, { wall: i, tint: { wall: c } }, 3.2)
+      wallCard(m, i, c)
       break
     case 'window':
-      windowPart(m, i, c)
+      windowPart(m, i, c, true)
       break
     case 'door':
       doorPart(m, i, c)
@@ -200,36 +208,11 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
               m.pick = 'windows'
               m.at(x, 1.44, 0, 0, () => sash(m, house, glassWidth, glassHeight))
               if (!inside) m.at(x, 0, 0, 0, () => windowTrim(m, house, glassWidth, 1.44, glassHeight))
-              if ([0, 5, 6].includes(house.window)) {
-                for (const side of [-1, 1]) {
-                  const u = x + side * (glassWidth / 2 + 0.142)
-                  m.box(
-                    house.tint.window ||
-                      ['#339784', '#985d3e', '#efdfbd'][[0, 5, 6].indexOf(house.window)],
-                    u,
-                    1.44,
-                    0.108,
-                    0.26,
-                    glassHeight,
-                    0.055,
-                  )
-                  for (let j = 0; j < 8; j++)
-                    m.box(
-                      house.window === 0 ? '#68baa0' : dark,
-                      u,
-                      0.91 + j * 0.15,
-                      0.143,
-                      0.22,
-                      0.034,
-                      0.018,
-                    )
-                }
-                if (!inside && house.window !== 5 && house.ledge == null) {
-                  m.pick = 'ledge:'
-                  m.round(wood, x, 0.54, 0.195, 1.29, 0.24, 0.31)
-                  m.ball('#66ac41', x, 0.68, 0.21, 1.32, 0.25, 0.33)
-                  flowers(m, x, 0.66, 0.21, 11, '#ff5b62', 0.176)
-                }
+              if (!inside && [0, 6].includes(house.window) && house.ledge == null) {
+                m.pick = 'ledge:'
+                m.round(wood, x, 0.54, 0.195, 1.29, 0.24, 0.31)
+                m.ball('#66ac41', x, 0.68, 0.21, 1.32, 0.25, 0.33)
+                flowers(m, x, 0.66, 0.21, 11, '#ff5b62', 0.176)
               }
               m.pick = 'wall:0'
               left = x + glassWidth / 2

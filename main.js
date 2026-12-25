@@ -4,6 +4,7 @@ import { advance, bumps } from './walk.js'
 import { fit, furnitureSolids } from './solids.js'
 import { sections, tabs } from './shelves.js'
 import { createSound } from './sound.js'
+import { clockText, createLesson, remaining } from './lesson.js'
 import { bridgeHeight, clearOfStreets, intoRiver, riverX } from './streets.js'
 import {
   stairRoute,
@@ -78,6 +79,9 @@ import {
   Ban,
   Fence,
   Map as MapIcon,
+  Mail,
+  Timer,
+  Grid2X2,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { world } from './world.js'
@@ -171,6 +175,12 @@ let names = {},
   desk = {},
   deskAsked = false,
   choosing = null,
+  // What the teacher set for the class, how far this device's clock is off, and the mail.
+  lesson = null,
+  skew = 0,
+  letters = [],
+  posted = new Map(),
+  warned = null,
   socket,
   online = false,
   seq = 0
@@ -233,6 +243,7 @@ game.setMood(mood)
 game.setEffects(effects)
 const lobby = createLobby({ button, modal, safe, read, store })
 const builder = createBuilder({ game, s, own, change, render, toast })
+const klass = createLesson({ button, modal, safe, nameOf: (id) => names[id] ?? '친구' })
 const buildTools = [
   ['pick', Hand, '옮기기'],
   ['room', Square, '방 그리기'],
@@ -574,7 +585,7 @@ function designDock() {
 }
 function lotDock() {
   return (
-    '<section id="dock" class="lot"><div><h2>여기가 내 땅이에요</h2><p>바닥에 방을 그리면 벽과 지붕이 저절로 생겨요</p></div>' +
+    '<section id="dock" class="lot"><div><h2>여기가 내 땅이에요</h2><p>바닥에 방을 그리면 벽이 세워져요. 지붕은 마음대로 골라요</p></div>' +
     button('design', HousePlus, '방 그려서 짓기', '방 그려서 짓기', 'primary') +
     button('templates', House, '시작 집 고르기', '시작 집 고르기', 'soft') +
     '</section>'
@@ -585,6 +596,7 @@ function installed(item) {
   if (item.room >= 0) return false
   const h = own(),
     n = item.shelf ? item.i : item.style
+  if (item.type === 'roof' && h.roofless) return false
   return h[item.type] === n || (item.type === 'facade' && h.upperFacade === n)
 }
 // The shelf where another shape for a part of the house is found.
@@ -645,14 +657,18 @@ function strip(kind) {
   if (h.off) h.off = h.off.filter((at) => !at.startsWith(kind + ':'))
   change(h)
 }
+// Ready-made houses have no plan of their own until a part of them is changed.
+function asPlan(house) {
+  const h = structuredClone(house)
+  if (h.plans) return h
+  return { ...h, plans: convert(h), walls: [] }
+}
 // Takes away what was tapped: one window and its trim, or the same trim on every window.
 function dropFixture(all) {
   const { kind, level, at } = fixture
   let { id } = fixture
-  if (kind === 'roof' || kind === 'wall')
-    return toast(
-      kind === 'roof' ? '지붕은 지울 수 없어요. 모양은 바꿀 수 있어요' : '벽은 방 고치기에서 지워요',
-    )
+  if (kind === 'wall') return toast('벽은 방 고치기에서 지워요')
+  if (kind === 'roof') return change({ ...asPlan(own()), roofless: true })
   if (kind === 'rail') return change({ ...own(), rail: 2 })
   if (kind === 'deck') return change({ ...own(), plain: true })
   if (kind === 'planter') return change({ ...own(), rail: 1 })
@@ -660,11 +676,7 @@ function dropFixture(all) {
     return strip(kind)
   if (kind === 'ledge' || kind === 'awning')
     return change({ ...own(), off: [...(own().off ?? []), kind + ':' + level + ':' + id] })
-  const h = structuredClone(own())
-  if (!h.plans) {
-    h.plans = convert(h)
-    h.walls = []
-  }
+  const h = asPlan(own())
   if (kind === 'stair') delete h.plans[0].stair
   else {
     const floor = h.plans[level || 0]
@@ -680,6 +692,12 @@ function dropFixture(all) {
   }
   change(h)
 }
+// The card for the shape a part has now.
+const current = (kind) => {
+  const type = { windows: 'window', doors: 'door' }[kind] ?? kind
+  if (type === 'wall' && s.cut) return
+  return Object.values(lookup).find((item) => item.room < 0 && item.type === type && installed(item))
+}
 function fixtureBar() {
   const { kind, id } = fixture
   const drop = (label, arg = '') => button('drop' + arg, Trash2, label)
@@ -692,7 +710,7 @@ function fixtureBar() {
     '</b>' +
     (each
       ? drop('이것만 지우기') + drop('모두 지우기', ':all')
-      : ['roof', 'wall'].includes(kind)
+      : kind === 'wall'
         ? ''
         : drop('지우기')) +
     (['windows', 'doors', 'stair'].includes(kind)
@@ -700,6 +718,7 @@ function fixtureBar() {
       : kind === 'wall' && s.cut
         ? button('design', HousePlus, '방 고치기')
         : '') +
+    (current(kind) ? button('repaint', Palette, '색 바꾸기') : '') +
     (homeOf(kind)
       ? button('reshape', Blocks, kind === 'wall' && s.cut ? '벽지 바꾸기' : '모양 바꾸기')
       : '') +
@@ -711,6 +730,8 @@ function fixtureBar() {
 function specials() {
   if (variant || query || !tab) return []
   const h = own(),
+    // Ready-made houses come with their beams.
+    framed = h.framed || !h.plans,
     name = sections[tab][shelf[tab] ?? 0][0]
   const card = (action, icon, label, on = false) =>
     '<button class="card plainCard' +
@@ -728,8 +749,9 @@ function specials() {
   }
   return (
     {
-      지붕: () =>
-        h.plans && h.roof === 1
+      지붕: () => [
+        card('roofless', Ban, '지붕 없음', !!h.roofless),
+        ...(h.plans && h.roof === 1 && !h.roofless
           ? [
               card(
                 'plain:' + (h.plain ? 0 : 1),
@@ -737,8 +759,23 @@ function specials() {
                 h.plain ? '옥상 정자 놓기' : '정자 없이 평평하게',
               ),
             ]
-          : [],
-      창문: () => [card('design:windows', Plus, '창문 달기·떼기')],
+          : []),
+      ],
+      벽: () => [
+        card(
+          'frame:' + (framed ? 0 : 1),
+          framed ? Ban : Square,
+          framed ? '테두리 없애기' : '테두리 넣기',
+        ),
+      ],
+      창문: () => [
+        card('design:windows', Plus, '창문 달기·떼기'),
+        card(
+          'panes:' + (h.bare ? 0 : 1),
+          h.bare ? Grid2X2 : Square,
+          h.bare ? '창살 넣기' : '창살 없애기',
+        ),
+      ],
       현관문: () => [card('design:doors', Plus, '문 달기·떼기')],
       벽지: () => none('paper', '벽지 없음'),
       바닥: () => none('floor', '기본 마루'),
@@ -913,6 +950,7 @@ function actions() {
     (item.room >= 0 && !item.shelf
       ? button('variants', Blocks, '디자인', '디자인 8종 보기', variant ? 'on' : '')
       : '') +
+    (item.type === 'window' ? paintable() : '') +
     '<div class="swatches">' +
     swatches +
     '</div>' +
@@ -924,14 +962,45 @@ function actions() {
     '</div>'
   )
 }
+// The parts of a window that take a colour of their own.
+function paintable() {
+  const h = own()
+  const parts = [['window', '창틀']]
+  if (!h.bare) parts.push(['bars', '창살'])
+  if ([0, 5, 6].includes(h.window)) parts.push(['shutters', '덧창'])
+  if (parts.length < 2) return ''
+  return parts
+    .map(([key, label]) =>
+      button(
+        'tintOf:' + key,
+        null,
+        label,
+        label + ' 색',
+        (selection.part ?? 'window') === key ? 'on' : '',
+      ),
+    )
+    .join('')
+}
 function stack(...buttons) {
   return '<div class="float stack">' + buttons.join('') + '</div>'
 }
 function markup() {
   if (front) return lobby.front()
+  const time = remaining(lesson, skew)
+  const busy = (code || choosing) && lesson && (lesson.n || time !== null)
   const brand =
-    '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>우리 반 마을</h1><span class="group"><i class="dot"></i>' +
-    (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기') +
+    '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>우리 반 마을</h1><span class="group' +
+    (busy ? ' busy' : '') +
+    '">' +
+    (busy && !teacher
+      ? ''
+      : '<i class="dot"></i>' +
+        (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기')) +
+    (busy
+      ? (lesson.n ? '<b>' + lesson.n + '차시</b>' : '') +
+        (lesson.goal && !teacher ? '<em>' + safe(lesson.goal) + '</em>' : '') +
+        (time === null ? '' : '<time data-clock>' + clockText(time) + '</time>')
+      : '') +
     '</span></button>'
   if (choosing)
     return (
@@ -942,7 +1011,9 @@ function markup() {
   const mode =
     '<div class="float modes">' +
     (teacher
-      ? button('members', School, '우리 반 관리', '우리 반 관리', 'on')
+      ? button('members', School, '우리 반') +
+        button('lessonPlan', Timer, '수업 진행') +
+        button('mail', Mail, '편지' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
       : button('build', Hammer, '집 짓기', '집 짓기', s.walk ? '' : 'on') +
         button('walk', Footprints, '마을 산책', '마을 산책', s.walk ? 'on' : '')) +
     '</div>'
@@ -962,6 +1033,9 @@ function markup() {
       : code && !teacher
         ? button('praised', Heart, String(praisesOf(s.mine).size), '받은 칭찬', 'float hearts')
         : '') +
+    (code && !teacher && (lesson?.quota || letters.length)
+      ? button('mail', Mail, unread() ? '<i>' + unread() + '</i>' : '', '내 우체통', 'float mail')
+      : '') +
     button('sound', sound ? Volume2 : VolumeX, '', sound ? '소리 끄기' : '소리 켜기', 'float') +
     button('settings', Settings, '', '설정과 도움말', 'float') +
     '</div>'
@@ -987,7 +1061,7 @@ function markup() {
       )
     : [button('level:0', null, '집 안', '집 안 보기', s.cut ? 'on' : '')]
   const label =
-    lot || (s.walk && !floorHouse?.plans)
+    lot || (s.walk && !floorHouse?.plans?.[1].edges.length)
       ? '<div class="hero">' + svg(MapPin) + safe(titleFor(s.walk ? near : s.mine)) + '</div>'
       : '<div class="levels float">' +
         (!s.walk && !s.design
@@ -1047,6 +1121,7 @@ function markup() {
             ? ''
             : button('visit', House, '내 집')) +
         praiseButton() +
+        letterButton() +
         '</div>' +
         '<div class="pad">' +
         [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
@@ -1069,6 +1144,10 @@ function markup() {
         (guide === 0 || guide === 1 ? '' : s.design ? designDock() : dock()) +
         '</div>')
   )
+}
+function letterButton() {
+  const i = s.inside ?? near
+  return canWrite(i) ? button('letter:' + i, Mail, '편지', '이 집 우체통에 글 남기기') : ''
 }
 function praiseButton() {
   const i = s.inside ?? near
@@ -1317,11 +1396,13 @@ function draft() {
     }
     if (h.off) h.off = h.off.filter((at) => !at.startsWith(item.type + ':'))
     h[key] = item.shelf ? item.i : item.style
+    if (item.type === 'roof') delete h.roofless
     if (item.type === 'wall') {
       delete h.facade
       delete h.upperFacade
     }
-    h.tint[key] = c
+    if (item.type === 'window' && !selection.kept) delete h.bare
+    h.tint[selection.part ?? key] = c
     return h
   }
   const p = part(item.id, x, z, r, c)
@@ -1371,7 +1452,9 @@ function choose(item, index) {
   s.cut = ['paper', 'floor'].includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
   if (item.room < 0) {
-    selection = { item, base: own(), c: installed(item) ? (own().tint[item.type] ?? null) : null }
+    // Pressing what is there already is for its colours, so the rest stays as it is.
+    const kept = installed(item)
+    selection = { item, base: own(), kept, c: kept ? (own().tint[item.type] ?? null) : null }
     return install()
   }
   const p = own().parts[index] ?? (variant ? was : null)
@@ -1708,6 +1791,55 @@ function action(id, arg) {
       )
       break
     }
+    case 'lessonPlan':
+      klass.plan(lesson, remaining(lesson, skew))
+      break
+    case 'lessonNo': {
+      const next = (lesson.n ?? 0) + n
+      send({ type: 'lesson', n: next < 1 ? null : Math.min(99, next) })
+      break
+    }
+    case 'timer':
+      send({ type: 'lesson', clock: Number.isNaN(n) ? arg : n })
+      break
+    case 'quota':
+      send({ type: 'lesson', quota: n })
+      break
+    case 'mail':
+      openMail()
+      render()
+      break
+    case 'unpost':
+      send({ type: 'unpost', id: n })
+      break
+    case 'letter': {
+      const left = lesson.quota - written()
+      if (left < 1) toast('정해진 수만큼 다 썼어요')
+      else klass.paper(n, 0, left)
+      break
+    }
+    case 'kind': {
+      const form = $('#letterForm')
+      klass.paper(Number(form.dataset.house), n, lesson.quota - written(), form.text.value)
+      break
+    }
+    case 'starter': {
+      const { text } = $('#letterForm')
+      text.value =
+        (text.value ? text.value.trimEnd() + ' ' : '') +
+        klass.starter(Number($('#letterForm').dataset.kind), n)
+      text.focus()
+      break
+    }
+    case 'findBox': {
+      const to = emptiest()
+      if (to === undefined) toast('아직 완성된 친구 집이 없어요')
+      else {
+        dialog.close()
+        visit(to)
+      }
+      break
+    }
     case 'lesson':
       if (arg === 'off') {
         guide = null
@@ -1726,7 +1858,11 @@ function action(id, arg) {
       s.cut = id === 'empty'
       change(
         id === 'base'
-          ? { ...(n === 1 ? modern() : starter(n)), open: own().open }
+          ? {
+              ...asPlan(n === 1 ? modern() : { ...starter(n), ledge: [0, 6].includes(n) ? 8 : -1 }),
+              framed: true,
+              open: own().open,
+            }
           : { ...own(), parts: [], walls: [] },
       )
       break
@@ -1927,12 +2063,38 @@ function action(id, arg) {
       page = 0
       render()
       break
+    case 'repaint': {
+      const item = current(fixture.kind)
+      reset()
+      choose(item)
+      break
+    }
+    case 'tintOf': {
+      // Colours go to the frame, the bars or the shutters. What was chosen so far stays.
+      const part = arg === 'window' ? undefined : arg
+      selection = { ...selection, base: own(), kept: true, part, c: own().tint[arg] ?? null }
+      render()
+      break
+    }
     case 'clad':
       selection.area = arg === 'all' ? undefined : n
       install()
       break
     case 'bare':
       strip(arg)
+      break
+    case 'roofless': {
+      const h = asPlan(own())
+      change({ ...h, roofless: h.roofless ? undefined : true })
+      break
+    }
+    case 'frame': {
+      change({ ...asPlan(own()), framed: n ? true : undefined })
+      break
+    }
+    case 'panes':
+      reset()
+      change({ ...own(), bare: n ? true : undefined })
       break
     case 'plain':
       change({ ...own(), plain: n ? true : undefined })
@@ -2002,7 +2164,19 @@ document.addEventListener('click', (e) => {
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
   const data = new FormData(e.target)
+  if (e.target.id === 'goalForm') return send({ type: 'lesson', goal: data.get('goal') })
+  if (e.target.id === 'timeForm') return send({ type: 'lesson', clock: Number(data.get('minutes')) })
   dialog.close()
+  if (e.target.id === 'letterForm') {
+    if (!online) return toast('다시 연결된 뒤에 보내 주세요')
+    send({
+      type: 'letter',
+      house: Number(e.target.dataset.house),
+      kind: Number(e.target.dataset.kind),
+      text: data.get('text'),
+    })
+    return toast('우체통에 넣었어요!')
+  }
   if (e.target.id === 'searchForm') {
     browse(tab)
     query = data.get('term').trim()
@@ -2070,7 +2244,7 @@ function tap(e) {
       }
     })
     const hit = game.pickObject(e.clientX, e.clientY, s.mine)
-    if (typeof hit === 'string' && !/^(wall|roof)/.test(hit)) {
+    if (typeof hit === 'string' && !hit.startsWith('wall')) {
       if (tool === 'move') return toast('이건 끌어서 못 옮겨요. 창문과 문은 방 고치기에서 옮겨요')
       const rubbing = tool
       touch(hit)
@@ -2248,6 +2422,7 @@ function underfoot() {
 let last = 0,
   strode = 0,
   listenAt = 0,
+  tickAt = 0,
   refreshAt = { x: 0, z: 0 }
 function step(now) {
   requestAnimationFrame(step)
@@ -2272,6 +2447,10 @@ function step(now) {
   game.draw(s)
   follow()
   point(now)
+  if (now > tickAt) {
+    tickAt = now + 250
+    tick()
+  }
   if (choosing) placePins()
   const distance = Math.min(0.14, (now - last) * 0.004)
   last = now
@@ -2447,6 +2626,9 @@ function manage(roomCode) {
   else lobby.keyForm(roomCode)
 }
 function disconnect() {
+  lesson = null
+  letters = []
+  posted = new Map()
   const old = socket
   socket = null
   online = false
@@ -2474,6 +2656,9 @@ function showFront() {
 }
 // Fill the village with what the room sent. A plot without an owner is an empty lot.
 function settle(data) {
+  if (data.lesson) takeLesson(data.lesson)
+  letters = data.letters ?? []
+  posted = new Map(data.posted)
   names = {}
   s.houses = plots.map(() => null)
   s.gifts = {}
@@ -2484,6 +2669,54 @@ function settle(data) {
     s.houses[p.id] = p.house ?? null
     s.gifts[p.id] = p.gift
   }
+}
+function takeLesson(next) {
+  const before = lesson
+  skew = next.now - Date.now()
+  lesson = next
+  const left = remaining(lesson, skew)
+  // Opening a page late must not ring for time that ran out before.
+  if (!before || before.ends !== lesson.ends) warned = left > 60000 ? null : left > 0 ? 1 : 0
+  return before
+}
+// Counts down on the screen, with a word when a minute is left and when time is up.
+function tick() {
+  const left = remaining(lesson, skew)
+  if (left === null) return
+  for (const el of document.querySelectorAll('[data-clock]')) {
+    const text = clockText(left)
+    if (el.textContent !== text) el.textContent = text
+    el.classList.toggle('late', left <= 60000)
+  }
+  if (lesson.ends === null) return
+  if (left <= 60000 && warned === null) {
+    warned = 1
+    noises.play('praise')
+    toast('1분 남았어요!')
+  }
+  if (left <= 0 && warned === 1) {
+    warned = 0
+    noises.play('unwrap')
+    toast('시간이 다 됐어요! 선생님을 봐 주세요')
+  }
+}
+const unread = () => {
+  const seen = read(seat('mail', code, nickname), 0)
+  return letters.filter((l) => l.house === s.mine && l.id > seen).length
+}
+const written = () => letters.filter((l) => l.writer === s.mine).length
+const canWrite = (i) =>
+  !!code && !teacher && !!lesson?.quota && i !== s.mine && !!names[i] && !s.gifts[i]
+// The finished house with the emptiest mailbox, so that nobody is left without a letter.
+const emptiest = () =>
+  plots
+    .map((_, i) => i)
+    .filter(canWrite)
+    .sort((a, b) => (posted.get(a) ?? 0) - (posted.get(b) ?? 0))[0]
+function openMail() {
+  if (teacher) return klass.allLetters(letters, Object.keys(names).map(Number), lesson?.quota ?? 0)
+  klass.mailbox(letters, s.mine, lesson?.quota ?? 0)
+  store(seat('mail', code, nickname), Math.max(0, ...letters.map((l) => l.id)))
 }
 let deskTimer
 // Joins and saves both arrive as updates, so gather them before asking for the list again.
@@ -2575,12 +2808,46 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       if (started) render()
       else overview(true)
     } else if (type === 'members') {
+      // Drawing the same list again would swallow a press that is under way.
+      const same =
+        JSON.stringify([members, desk]) ===
+        JSON.stringify([data.list, { mode: data.mode, locked: data.locked }])
       members = data.list
       desk = { mode: data.mode, locked: data.locked }
+      if (same && $('.invite')) return
       if (!deskAsked && !$('.invite')) return
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
       else lobby.classroom({ ...desk, code, link: location.origin + '/?room=' + code, list: members })
+    } else if (type === 'lesson') {
+      const before = takeLesson(data.lesson)
+      if (!teacher && !front) {
+        if (lesson.ends && !before?.ends && before?.left === null)
+          toast('시작! ' + (lesson.goal ? lesson.goal + ' · ' : '') + clockText(remaining(lesson, skew)))
+        else if (lesson.quota > (before?.quota ?? 0))
+          toast('친구들 집에 후기와 편지를 ' + lesson.quota + '통 남겨 보세요')
+      }
+      if ($('.plan')) klass.plan(lesson, remaining(lesson, skew))
+      if (!s.design && !drag) render()
+      else if ($('#brand')) $('#brand').outerHTML = markup().match(/<button id="brand".*?<\/button>/s)[0]
+    } else if (type === 'letters') {
+      posted = new Map(data.posted)
+      const had = unread()
+      if (data.letters) letters = data.letters
+      if (!teacher && unread() > had) {
+        noises.play('praise')
+        toast('우체통에 새 글이 왔어요!')
+      }
+      if (dialog.open && $('.letters')) openMail()
+      if (data.letters && !drag && !s.preview) render()
+    } else if (type === 'unsent') {
+      toast(
+        {
+          quota: '정해진 수만큼 다 썼어요',
+          gift: '아직 짓고 있는 집이에요. 완성되면 남길 수 있어요',
+          gone: '주인이 없는 집이에요',
+        }[data.why] ?? '내용을 써 주세요',
+      )
     } else if (type === 'praise') {
       stick(id, data.by, data.kind)
       if (data.kind !== null) game.cheer(id)
@@ -2718,8 +2985,8 @@ if (import.meta.env.DEV)
     s,
     spot: (x, y, z) => game.project(s.mine, x, y, z),
     selected: () => selection,
-    quiet(on) {
-      game.refresh = on ? () => {} : game.refresh
-      game.draw = on ? () => {} : game.draw
+    quiet(on, was = (window.__was ??= { refresh: game.refresh, draw: game.draw })) {
+      Object.assign(game, on ? { refresh() {}, draw() {} } : was)
+      if (!on) game.refresh(s)
     },
   }

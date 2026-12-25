@@ -16,12 +16,22 @@ const geometries = {
 }
 Object.assign(geometries, foliage, {
   glass: geometries.box,
+  pane: new T.CylinderGeometry(0.5, 0.5, 1, 32).rotateX(Math.PI / 2),
   lamp: geometries.round,
   water: geometries.disk,
   pool: geometries.box,
 })
 const material = painted(new T.MeshStandardMaterial({ roughness: 1, flatShading: true }))
-const special = { glass: glazing, lamp: lampGlass, water: pond, pool, crown: grove, grove, fir: grove }
+const special = {
+  glass: glazing,
+  pane: glazing,
+  lamp: lampGlass,
+  water: pond,
+  pool,
+  crown: grove,
+  grove,
+  fir: grove,
+}
 const shadeCanvas = document.createElement('canvas')
 shadeCanvas.width = shadeCanvas.height = 64
 const ctx = shadeCanvas.getContext('2d')
@@ -55,6 +65,7 @@ export class Model {
   constructor(seed = 78) {
     this.parts = {}
     this.finishes = {}
+    this.faces = {}
     this.simple = false
     this.frame = new T.Matrix4()
     this.rand = random(seed)
@@ -99,9 +110,52 @@ export class Model {
     this.frame = frame
   }
   finish(type, i, tint, ...args) {
-    const key = type + i
-    this.finishes[key] = surface(type, i)
+    const key = type + i + (tint ? 'tinted' : '')
+    this.finishes[key] = surface(type, i, !!tint)
     this.shape(key, tint || 0xffffff, ...args)
+  }
+  // A floor whose pattern keeps its size however big the room is.
+  ground(type, i, tint, x, y, z, w, d) {
+    const [a, b, c, e] = [x - w / 2, x + w / 2, z - d / 2, z + d / 2]
+    const corners = [
+      [a, e],
+      [b, e],
+      [b, c],
+      [a, c],
+    ]
+    this.face(
+      type,
+      i,
+      tint,
+      corners.map(([u, v]) => [u, y, v]),
+      corners.map(([u, v]) => [u / 2.94, -v / 2.94]),
+    )
+  }
+  // One flat piece of a wall, given by its corners. Pieces of one kind are kept together.
+  // `both` shows it from either side.
+  face(type, i, tint, points, uvs, both = false) {
+    const key = [type, i, tint, this.pick, both].join('|')
+    const bucket = (this.faces[key] ??= {
+      type,
+      i,
+      tint,
+      pick: this.pick,
+      both,
+      at: [],
+      normal: [],
+      uv: [],
+    })
+    const [a, b, c, d] = points.map((p) => new T.Vector3(...p).applyMatrix4(this.frame))
+    const n = b.clone().sub(a).cross(d.clone().sub(a)).normalize()
+    const add = (corners, sign) => {
+      for (const k of corners) {
+        bucket.at.push(...[a, b, c, d][k].toArray())
+        bucket.normal.push(n.x * sign, n.y * sign, n.z * sign)
+        bucket.uv.push(...(uvs?.[k] ?? [0, 0]))
+      }
+    }
+    add([0, 1, 2, 0, 2, 3], 1)
+    if (both) add([2, 1, 0, 3, 2, 0], -1)
   }
   box(...args) {
     this.shape('box', ...args)
@@ -120,6 +174,24 @@ export class Model {
   }
   group(parts = this.parts) {
     const g = new T.Group()
+    for (const { type, i, tint, pick, at, normal, uv } of parts === this.parts
+      ? Object.values(this.faces)
+      : []) {
+      const geometry = new T.BufferGeometry()
+      for (const [name, list, size] of [
+        ['position', at, 3],
+        ['normal', normal, 3],
+        ['uv', uv, 2],
+      ])
+        geometry.setAttribute(name, new T.Float32BufferAttribute(list, size))
+      const m = new T.InstancedMesh(geometry, type ? surface(type, i, !!tint) : material, 1)
+      m.userData.picks = [pick]
+      m.userData.own = true
+      m.setMatrixAt(0, new T.Matrix4())
+      m.setColorAt(0, new T.Color(tint || 0xffffff))
+      m.castShadow = m.receiveShadow = true
+      g.add(m)
+    }
     for (const [type, list] of Object.entries(parts)) {
       const m = new T.InstancedMesh(
         geometries[type] ?? geometries.box,
@@ -141,6 +213,7 @@ export function dispose(g) {
   g.removeFromParent()
   g.traverse((o) => {
     if (o.isInstancedMesh) o.dispose()
+    if (o.userData.own) o.geometry.dispose()
   })
 }
 export function flowers(m, x, y, z, count = 8, color = 0xff837c, size = 0.25) {

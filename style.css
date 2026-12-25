@@ -2673,3 +2673,237 @@ dialog[open] {
 #bench .cards .card {
   max-width: 172px;
 }
+
+/* The lesson on the name plate, and the windows for the clock and the mail. */
+.group.busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.group em {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+  font-weight: 600;
+}
+.group time {
+  min-width: 62px;
+  padding: 4px 9px;
+  border-radius: 11px;
+  background: #22483e;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+[data-clock].late {
+  background: #d93a2b;
+  color: #fff;
+  animation: hurry 1s ease-in-out infinite;
+}
+@keyframes hurry {
+  50% {
+    opacity: 0.65;
+  }
+}
+.utilities .mail {
+  position: relative;
+}
+.utilities .mail i {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  min-width: 21px;
+  height: 21px;
+  border-radius: 11px;
+  background: #e5484d;
+  color: #fff;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 21px;
+}
+.plan {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.plan section {
+  padding: 16px;
+  border-radius: 18px;
+  background: #f1f6f2;
+}
+.plan .across {
+  grid-column: 1 / -1;
+}
+.plan h3,
+.letters h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 11px;
+  font-size: 17px;
+}
+.plan .hint {
+  margin: 10px 0 0;
+}
+.plan .segments {
+  background: #dfe9e2;
+}
+.plan .segments button {
+  flex: 1;
+  height: 42px;
+  padding: 0 4px;
+  font-weight: 700;
+}
+.plan .soft {
+  background: #fff;
+}
+.counter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.counter button {
+  width: 48px;
+  height: 48px;
+  font-size: 24px;
+}
+.counter strong,
+.plan .clock {
+  font-size: 32px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.plan .clock {
+  display: block;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  font-size: 46px;
+  line-height: 1.25;
+  text-align: center;
+}
+.plan form {
+  display: flex;
+  gap: 7px;
+  margin-top: 11px;
+}
+.plan input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  font-size: 16px;
+}
+.plan form button {
+  flex: none;
+  height: 44px;
+  white-space: nowrap;
+}
+.letters {
+  max-height: min(56vh, 480px);
+  overflow-y: auto;
+}
+.letters h3:not(:first-child) {
+  margin-top: 18px;
+}
+.letter {
+  margin-bottom: 9px;
+  padding: 13px 16px;
+  border-radius: 16px;
+  background: #fff6df;
+}
+.letter.kind1 {
+  background: #e9f3fb;
+}
+.letter header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.letter header button {
+  margin-left: auto;
+  padding: 7px;
+}
+.letter p {
+  margin: 6px 0 0;
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+#letterForm {
+  display: grid;
+  gap: 10px;
+}
+#letterForm .segments button {
+  flex: 1;
+  height: 42px;
+  font-weight: 700;
+}
+#letterForm textarea {
+  width: 100%;
+  height: 130px;
+  padding: 14px;
+  border: 2px solid #d5e0d8;
+  border-radius: 16px;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.5;
+  resize: none;
+}
+.starters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.starters button {
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 18px;
+  background: #eef2ef;
+  font-size: 15px;
+}
+@media (max-width: 1000px) {
+  .group em {
+    display: none;
+  }
+}
+@media (max-height: 560px) {
+  .group time {
+    min-width: 50px;
+    padding: 3px 7px;
+    font-size: 15px;
+  }
+  .plan section {
+    padding: 9px 12px;
+  }
+  .plan h3 {
+    margin-bottom: 6px;
+    font-size: 15px;
+  }
+  .plan .clock {
+    margin-bottom: 6px;
+    font-size: 30px;
+  }
+  #letterForm {
+    grid-template-columns: 1fr 1fr;
+  }
+  #letterForm textarea {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    height: auto;
+  }
+}
+
+/* On a phone the arrows take the left corner, so the bar keeps to the room beside them. */
+@media (max-height: 560px) and (max-width: 900px) {
+  .walkbar {
+    left: 158px;
+    right: 12px;
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    transform: none;
+  }
+}
