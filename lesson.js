@@ -7,6 +7,7 @@ const starters = [
   ['제일 멋진 곳은 ', '여기에 살면 ', '나도 따라 하고 싶은 건 '],
   ['안녕! 나는 ', '같이 놀아 줘서 ', '다음에 우리 '],
 ]
+export const lessonName = (n) => '#차시'.replace('#', n)
 export const minutes = [10, 20, 30, 40]
 // Milliseconds left on a clock, or null when none is set. `skew` is how far this device's clock is off.
 export function remaining(lesson, skew = 0, now = Date.now()) {
@@ -34,7 +35,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
       '<div class="plan"><section><h3>몇 차시인가요?</h3><div class="counter">' +
         button('lessonNo:-1', null, '−', '차시 줄이기', 'soft', !lesson.n) +
         '<strong>' +
-        (lesson.n ? lesson.n + '차시' : '없음') +
+        (lesson.n ? lessonName(lesson.n) : '없음') +
         '</strong>' +
         button('lessonNo:1', null, '+', '차시 늘리기', 'soft') +
         '</div><form id="goalForm"><input name="goal" maxlength="20" autocomplete="off" aria-label="오늘 할 일" placeholder="오늘 할 일 (예: 지붕 꾸미기)" value="' +
@@ -81,7 +82,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
     const count = (id) => letters.filter((l) => l.writer === id).length
     const late = residents.filter((id) => count(id) < quota)
     modal(
-      '우리 반 편지 ' + letters.length + '통',
+      '우리 반 편지 ' + letters.length,
       (quota
         ? '<p class="hint">' +
           (late.length

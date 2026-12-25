@@ -1,11 +1,12 @@
 import { createBuilder, hints } from './builder.js'
 import { around, ground, nearest, tilt, twoFingers } from './mapview.js'
 import { createLobby } from './lobby.js'
+import { canSignIn, signIn, signOutAt, site } from './signin.js'
 import { advance, bumps } from './walk.js'
 import { fit, furnitureSolids } from './solids.js'
 import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
-import { clockText, createLesson, remaining } from './lesson.js'
+import { clockText, createLesson, lessonName, remaining } from './lesson.js'
 import { intoRiver, riverX } from './streets.js'
 import {
   stairRoute,
@@ -125,6 +126,7 @@ function store(key, v) {
   }
 }
 const route = new URLSearchParams(location.search)
+const english = document.documentElement.lang === 'en'
 const demo = route.has('demo')
 const exteriorDemo = route.get('demo') === 'exterior'
 const planDemo = exteriorDemo || route.get('demo') === 'plan'
@@ -266,7 +268,7 @@ function toast(text) {
 const noises = createSound(() => sound)
 game.setMood(mood)
 game.setEffects(effects)
-const lobby = createLobby({ button, modal, safe, read, store })
+const lobby = createLobby({ button, modal, safe, svg, read, store })
 const builder = createBuilder({
   game,
   s,
@@ -704,7 +706,7 @@ function catalogue() {
   if (variant && selection) {
     return items.filter((a) => a.type === selection.item.type && a.kind === selection.item.kind)
   }
-  const plain = (text) => text.replaceAll(' ', '')
+  const plain = (text) => text.replaceAll(' ', '').toLowerCase()
   if (query)
     return items.filter((a) => plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)))
   if (!tab) return items.filter((a) => saved.includes(a.id))
@@ -1213,7 +1215,9 @@ function paints() {
       parts = tintParts(look),
       part = tintNow(look)
     return box(
-      (pickedHole() ? '이 ' : '모든 ') + (kind === 'doors' ? '문' : '창문'),
+      (pickedHole()
+        ? { doors: '이 문', windows: '이 창문' }
+        : { doors: '모든 문', windows: '모든 창문' })[kind],
       (parts.length > 1
         ? toggles(parts.map(([key, label]) => ['tint:' + key, label, key === part]))
         : '') +
@@ -1361,7 +1365,7 @@ function markup() {
       : '<i class="dot"></i>' +
         (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기')) +
     (busy
-      ? (lesson.n ? '<b>' + lesson.n + '차시</b>' : '') +
+      ? (lesson.n ? '<b>' + lessonName(lesson.n) + '</b>' : '') +
         (lesson.goal && !teacher ? '<em>' + safe(lesson.goal) + '</em>' : '') +
         (time === null ? '' : '<time data-clock>' + clockText(time) + '</time>')
       : '') +
@@ -1377,7 +1381,7 @@ function markup() {
     (teacher
       ? button('members', School, '우리 반') +
         button('lessonPlan', Timer, '수업 진행') +
-        button('mail', Mail, '편지' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
+        button('mail', Mail, '편지함' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
       : button('build', Hammer, '집 짓기', '집 짓기', s.walk ? '' : 'on') +
         button('walk', Footprints, '마을 산책', '마을 산책', s.walk ? 'on' : '')) +
     '</div>'
@@ -2071,7 +2075,35 @@ function action(id, arg) {
       break
     }
     case 'teacher':
-      lobby.teacherForm()
+      deskForm()
+      break
+    case 'language':
+      location.href = english ? '/' : '/en/'
+      break
+    case 'signIn':
+      enterAccount().then((ok) => ok && $('#openForm') && deskForm())
+      break
+    case 'signOut':
+      signOut()
+      break
+    case 'keep':
+      keepVillage(arg)
+      break
+    case 'drop':
+      modal(
+        '마을 지우기',
+        '<p><b>' +
+          safe(code) +
+          '</b> 마을과 학생 ' +
+          members.length +
+          '명의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.</p>' +
+          button('members', null, '아니요', '아니요', 'soft wide') +
+          '<br><br>' +
+          button('dropped', Trash2, '마을 지우기', '마을 지우기', 'wide'),
+      )
+      break
+    case 'dropped':
+      dropVillage()
       break
     case 'keyForm':
       lobby.keyForm()
@@ -2126,7 +2158,7 @@ function action(id, arg) {
       send({ name: choosing.name, token: choosing.token, plot: choosing.spot })
       break
     case 'copyLink': {
-      const link = location.origin + '/?room=' + code
+      const { link } = deskNow()
       navigator.clipboard?.writeText(link).then(
         () => ($('[data-do=copyLink]').lastChild.textContent = '복사했어요'),
         () => prompt('이 주소를 복사하세요', link),
@@ -2178,7 +2210,7 @@ function action(id, arg) {
         '<p><b>' +
           safe(m.name) +
           '</b>의 집을 지우고 자리를 비워요. 지운 집은 되돌릴 수 없어요.</p>' +
-          button('members', null, '취소', '취소', 'soft wide') +
+          button('members', null, '아니요', '아니요', 'soft wide') +
           '<br><br>' +
           button('evicted:' + n, Trash2, '집을 지우고 비우기', '집을 지우고 비우기', 'wide'),
       )
@@ -3387,6 +3419,84 @@ function enterRoom(roomCode, name) {
       ),
   )
 }
+// Who is signed in, and the villages in their account. Undefined until we have asked.
+let account
+async function whoAmI() {
+  try {
+    const res = await fetch('/me')
+    account = res.ok ? await res.json() : { user: null }
+  } catch {
+    account = { user: null }
+  }
+  return account
+}
+async function deskForm(message) {
+  lobby.teacherForm(message, account)
+  await whoAmI()
+  const picked = $('#openForm :checked')?.value
+  if (picked && dialog.open) lobby.teacherForm(message, account, picked)
+}
+async function enterAccount() {
+  if (!canSignIn()) {
+    location.href = site + location.pathname + '?desk=1'
+    return false
+  }
+  if (!(await signIn(document.documentElement.lang))) return false
+  return !!(await whoAmI()).user
+}
+// Nothing of the account stays behind on a shared computer.
+function signOut() {
+  lobby.forgetRooms((account?.rooms ?? []).map((r) => r.code))
+  if (read('room', null)?.teacher) store('room', null)
+  const form = document.createElement('form')
+  form.method = 'post'
+  form.action = signOutAt
+  form.innerHTML = '<input name="return">'
+  form.firstChild.value = location.origin + location.pathname
+  document.body.append(form)
+  form.submit()
+}
+const post = async (path, data) => {
+  const res = await fetch(path, { method: 'POST', body: JSON.stringify(data) })
+  return (await res.json()).result
+}
+async function keepVillage(roomCode) {
+  if (!account) await whoAmI()
+  if (!account.user && !(await enterAccount())) return
+  const key = roomCode === code ? teacher : lobby.myRooms().find((r) => r.code === roomCode)?.key
+  const result = await post('/keep', { code: roomCode, key }).catch(() => null)
+  toast(
+    {
+      kept: '내 계정에 저장했어요. 이제 지워지지 않아요',
+      taken: '다른 선생님 계정에 저장된 마을이에요',
+      missing: '지워진 마을이에요',
+    }[result] ?? '저장하지 못했어요. 잠시 뒤에 다시 해 주세요',
+  )
+  if (result === 'missing') lobby.forgetRooms([roomCode])
+  if (result === 'kept' && roomCode === code) {
+    holding = { owned: true, expires: false }
+    if ($('.invite')) lobby.classroom(deskNow())
+  }
+  if ($('#openForm')) deskForm()
+}
+async function dropVillage() {
+  const gone = code
+  const result = await post('/drop', { code: gone, key: teacher }).catch(() => null)
+  if (result !== 'dropped') return toast('지우지 못했어요. 잠시 뒤에 다시 해 주세요')
+  lobby.forgetRooms([gone])
+  store('room', null)
+  dialog.close()
+  showFront()
+  toast('마을을 지웠어요')
+}
+let holding = { owned: false, expires: false }
+const deskNow = () => ({
+  ...desk,
+  ...holding,
+  code,
+  link: location.origin + location.pathname + '?room=' + code,
+  list: members,
+})
 async function openVillage(mode) {
   try {
     const res = await fetch('/new?mode=' + mode, { method: 'POST' })
@@ -3395,11 +3505,11 @@ async function openVillage(mode) {
     lobby.rememberRoom(made.code, made.key)
     connect(made.code, '', { teacherKey: made.key })
   } catch {
-    lobby.teacherForm('마을을 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요')
+    deskForm('마을을 열지 못했어요. 인터넷을 확인하고 다시 눌러 주세요')
   }
 }
 function manage(roomCode) {
-  const room = lobby.myRooms().find((r) => r.code === roomCode)
+  const room = [...lobby.myRooms(), ...(account?.rooms ?? [])].find((r) => r.code === roomCode)
   if (room) connect(roomCode, '', { teacherKey: room.key })
   else lobby.keyForm(roomCode)
 }
@@ -3532,6 +3642,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       teacher = teacherKey
       online = true
       front = false
+      holding = { owned: data.owned, expires: data.expires }
       lobby.rememberRoom(code, teacher)
       store('room', { code, teacher: true })
       settle(data)
@@ -3596,7 +3707,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       if (!deskAsked && !$('.invite')) return
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
-      else lobby.classroom({ ...desk, code, link: location.origin + '/?room=' + code, list: members })
+      else lobby.classroom(deskNow())
     } else if (type === 'lesson') {
       const before = takeLesson(data.lesson)
       if (!teacher && !front) {
@@ -3700,6 +3811,7 @@ function refused(reason, roomCode, name, from, teacherKey) {
     render()
   }
   lobby.at().busy = false
+  if (reason === 4008 && teacherKey) lobby.forgetRooms([roomCode])
   const wrong =
     reason === 4007
       ? '코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요.'
@@ -3752,6 +3864,10 @@ if (!demo) {
   if (invited && (previous?.teacher || invited !== previous?.code)) {
     lobby.go('name', { code: invited })
     render()
+  }
+  if (route.has('desk')) {
+    window.history.replaceState(null, '', location.pathname)
+    deskForm()
   }
 }
 // For trying things out by script. Left out of the published site.

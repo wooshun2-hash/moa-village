@@ -86,6 +86,8 @@ function validHouse(h) {
   )
 }
 export const praiseKinds = 6
+const day = 24 * 60 * 60 * 1000
+export const unusedDays = 90
 const clean = (text, most) =>
   typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, most) : ''
 const within = (n, low, high) => Number.isInteger(n) && n >= low && n <= high
@@ -130,7 +132,65 @@ export class Room {
     const key = newCode(10)
     this.set('key', key)
     this.set('mode', modes.includes(mode) ? mode : 'pick')
+    // Villages made before accounts carry no such date and are never cleared away.
+    this.set('used', String(Date.now()))
     return key
+  }
+  // When a village nobody keeps in an account is cleared away, or null for one that stays.
+  due() {
+    const used = this.get('used')
+    return used && !this.get('owner') ? Number(used) + unusedDays * day : null
+  }
+  visited() {
+    const used = this.get('used')
+    if (used && Date.now() - Number(used) > day) this.set('used', String(Date.now()))
+  }
+  opens(key) {
+    const right = this.get('key')
+    if (!right) return 'missing'
+    const now = Date.now()
+    this.misses = this.misses.filter((t) => now - t < 60000)
+    if (this.misses.length >= 10) return 'wait'
+    if (same(key, right)) return 'open'
+    this.misses.push(now)
+    return 'code'
+  }
+  // Puts the village into a teacher's account, where it stays until they delete it or leave.
+  keep(key, id) {
+    const owner = this.get('owner')
+    if (owner === id) return 'kept'
+    const result = this.opens(key)
+    if (result !== 'open') return result
+    if (owner) return 'taken'
+    this.set('owner', id)
+    return 'kept'
+  }
+  // The teacher closes the village for good.
+  drop(key) {
+    const result = this.opens(key)
+    if (result !== 'open') return { result }
+    const owner = this.get('owner')
+    this.clear()
+    return { result: 'dropped', owner }
+  }
+  abandon(id) {
+    if (this.get('owner') !== id) return false
+    this.clear()
+    return true
+  }
+  clear() {
+    for (const table of ['plots', 'recovery', 'wrapped', 'praise', 'letters', 'meta'])
+      this.sql.exec('DELETE FROM ' + table)
+    for (const client of this.ctx.getWebSockets()) {
+      client.serializeAttachment(null)
+      client.close(4008, 'missing')
+    }
+  }
+  // What the owner sees of it in their list.
+  card(id) {
+    if (this.get('owner') !== id) return null
+    const [{ n }] = this.rows('SELECT COUNT(*) AS n FROM plots')
+    return { key: this.get('key'), people: n }
   }
   recoveryCode(id) {
     const [row] = this.rows('SELECT code FROM recovery WHERE id=?', id)
@@ -276,6 +336,8 @@ export class Room {
         lesson: this.lesson(),
         posted: this.posted(),
         letters: this.letters(),
+        owned: !!this.get('owner'),
+        expires: !!this.due(),
         ...this.settings(),
       }),
     )
@@ -344,6 +406,7 @@ export class Room {
   }
   join(socket, data) {
     if (!this.exists()) return socket.close(4008, 'missing')
+    this.visited()
     if (data.teacher !== undefined) return this.teach(socket, data.teacher)
     if (!/^[a-f0-9-]{36}$/.test(data.token) || typeof data.name !== 'string' || !data.name.trim())
       return socket.close(4000, 'name')

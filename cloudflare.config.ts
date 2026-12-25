@@ -1,4 +1,4 @@
-import { defineConfig, exports } from 'cf/config'
+import { bindings, defineConfig, exports } from 'cf/config'
 import * as entrypoint from './worker.js' with { type: 'cf-worker' }
 export default defineConfig({
   worker: {
@@ -8,6 +8,13 @@ export default defineConfig({
     domains: ['village.chubbyedu.com'],
     // Classes that began at the first address keep their houses and seats there.
     workersDev: true,
-    exports: { Village: exports.durableObject({ storage: 'sqlite' }) },
+    env: {
+      // Tells who is signed in to ChubbyEdu.
+      CHUBBY_AUTH: bindings.worker({ worker: 'chubbyedu-accounts', exportName: 'AuthService' }),
+    },
+    exports: {
+      Village: exports.durableObject({ storage: 'sqlite' }),
+      Teacher: exports.durableObject({ storage: 'sqlite' }),
+    },
   },
 })
