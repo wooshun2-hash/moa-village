@@ -23,15 +23,15 @@ const cache = new WeakMap()
 export function furnitureSolids(house, level = 0) {
   if (!cache.has(house)) cache.set(house, [])
   return (cache.get(house)[level] ??= house.parts
-    .filter((p) => (p.level ?? 0) === level)
+    .filter((p) => (p.level ?? 0) === level && !fit.rest(house, p).wall)
     .flatMap((p) => shapeOf(p.id).map((b) => place(b, p.x, p.z, (p.r * pi) / 2))))
 }
 const round = ['ball', 'soft', 'cylinder', 'cone', 'pot', 'disk', 'ring', 'crown', 'fir', 'water']
 // Every solid piece of an item with its height, for telling whether two items run into each other.
-function pieces(id) {
+function pieces(id, hung) {
   const item = lookup[id],
     m = new Model()
-  item.type === 'extra' ? extraModel(m, item) : object(m, item)
+  ;(item.type === 'extra' ? extraModel : object)(m, item, undefined, hung)
   const boxes = []
   for (const [type, list] of Object.entries(m.parts)) {
     if (type === 'shade') continue

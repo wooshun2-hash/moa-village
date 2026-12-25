@@ -266,14 +266,14 @@ export function houseModel(m, house, cut, inside, quadrant = 0, level = 0, clear
     if (clear && !indoors) continue
     const item = lookup[p.id]
     if (m.simple && item.type !== 'garden' && item.room !== 5) continue
-    const raise = fit.rest(house, p).y
+    const { y: raise, k = 1, wall } = fit.rest(house, p)
     m.at(
       p.x,
       (indoors ? 0.125 : 0.025) + raise + (p.level ?? 0) * storey,
       p.z,
       (p.r * pi) / 2,
-      () => (item.type === 'extra' ? extraModel(m, item, p.c) : object(m, item, p.c)),
-      item.type === 'decor' && item.kind === 5 && raise ? 0.58 : 1,
+      () => (item.type === 'extra' ? extraModel : object)(m, item, p.c, wall),
+      k,
     )
   }
 }

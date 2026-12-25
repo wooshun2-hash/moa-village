@@ -27,7 +27,9 @@ import {
   mates,
   paintRoom,
   roomsOf,
+  farWalls,
 } from './plan.js'
+import { hanger, isSmall } from './fit.js'
 import { demoHouses, modern, vacant } from './demo.js'
 import './style.css'
 import {
@@ -265,17 +267,17 @@ function spot() {
   held = null
   if (on) {
     const { item, x, z, r, index } = selection
-    const size = fit.size(item.id, r)
     const house = s.preview ?? own()
     const p = house.parts[index]
+    const { y: lift, wall } = fit.rest(house, p)
+    const size = fit.size(item.id, r, wall)
     const floor = fit.indoors(own(), p) ? 0.13 + (p.level ?? 0) * storey : 0.05
-    const lift = fit.rest(house, p).y
     held = {
       x: x + (size.x0 + size.x1) / 2,
       z: z + (size.z0 + size.z1) / 2,
       w: size.x1 - size.x0,
       d: size.z1 - size.z0,
-      y: floor + (lift < 1.5 ? lift : 0),
+      y: floor + (lift < 1.5 && !wall ? lift : 0),
       top: floor + lift + size.y1,
     }
   }
@@ -1584,16 +1586,27 @@ function draft() {
 const upstairs = () => !!own().plans && s.cut && s.level === 1
 const riders = (index) =>
   own().parts.flatMap((q, i) => (fit.rest(own(), q).on === own().parts[index] ? [i] : []))
-// Puts the chosen thing on the free spot nearest to where it is wanted.
-function park(x, z, limit) {
+// Puts the chosen thing on the free spot nearest to where it is wanted: on a wall, a table or the floor.
+function park(x, z, how = {}) {
   const { item, r, index } = selection
   const along = index === undefined ? [] : [index, ...riders(index)]
   const others = own().parts.filter((_, i) => !along.includes(i))
   const p = part(item.id, x, z, r)
   if (upstairs()) p.level = 1
-  const spot = fit.nearest(own(), p, others, limit)
-  if (spot) Object.assign(selection, { x: spot.x, z: spot.z })
+  const spot = fit.seat(own(), p, others, how)
+  if (spot) Object.assign(selection, { x: spot.x, z: spot.z, r: spot.r })
   return !!spot
+}
+// A quarter turn. What hangs on a wall goes to the next wall round.
+function turnRound() {
+  const { r, x, z, index } = selection,
+    onWall = fit.rest(own(), own().parts[index]).wall
+  for (let i = 1; i <= 4; i++) {
+    selection.r = (r + i) % 4
+    if (park(x, z, { turn: selection.r, onWall })) return putDown()
+  }
+  selection.r = r
+  toast('돌릴 자리가 없어요')
 }
 // Writes the chosen thing where it stands now. It stays chosen.
 function putDown() {
@@ -1683,10 +1696,28 @@ function choose(item, index) {
   }
   let at = s.cut ? { x: 0, z: 0.45 } : { x: -3.5, z: 3.5 }
   if (s.cut && own().plans) at = middleOf(own().plans[s.level], at)
-  if (at && park(at.x, at.z)) return putDown()
+  // Walls that stand tall in this view come first.
+  const first =
+    s.cut && own().plans && farWalls(own().plans[s.level], s.facing ?? Math.floor(s.yaw / (Math.PI / 2)))
+  if (at && park(at.x, at.z, { auto: true, first })) {
+    const { on, wall } = fit.rest(own(), {
+      ...part(item.id, selection.x, selection.z, selection.r),
+      level: s.level,
+    })
+    putDown()
+    if (s.cut && isSmall(item) && !on && !wall) toast('책상이나 식탁 위로 끌어 올릴 수 있어요')
+    return
+  }
+  const hook = hanger(item)
   reset()
   render()
-  toast(at ? '놓을 자리가 없어요. 방을 넓히거나 다른 물건을 치워 주세요' : '방을 먼저 만들어요')
+  toast(
+    hook && at
+      ? '걸 자리가 없어요. 창문 없는 벽을 비워 주세요'
+      : at
+        ? '놓을 자리가 없어요. 방을 넓히거나 다른 물건을 치워 주세요'
+        : '방을 먼저 만들어요',
+  )
 }
 // The floor tile nearest to a point, for houses that are not under their own middle.
 function middleOf(plan, at) {
@@ -2308,9 +2339,7 @@ function action(id, arg) {
       selection.item.room < 0 ? install() : putDown()
       break
     case 'turn':
-      selection.r = (selection.r + 1) % 4
-      if (!park(selection.x, selection.z)) toast('돌릴 자리가 없어요')
-      putDown()
+      turnRound()
       break
     case 'cancel':
       reset()
@@ -2517,7 +2546,7 @@ function tap(e) {
     if (other && !(lookup[other.id].type === 'decor' && lookup[other.id].kind === 2))
       return choose(lookup[other.id], hit)
     if (Math.abs(x) > reach.x || Math.abs(z) > reach.z) return toast('내 집과 마당 안에 놓아 주세요')
-    if (!park(x, z, 1.6)) return toast('여기엔 놓을 자리가 없어요')
+    if (!park(x, z, { limit: 1.6 })) return toast('여기엔 놓을 자리가 없어요')
     selection.moved = true
     putDown()
   } else if (!tool && selection?.room != null) {
@@ -2634,7 +2663,7 @@ canvas.onpointermove = (e) => {
     const x = Math.max(-reach.x, Math.min(reach.x, at.x - drag.item.x)),
       z = Math.max(-reach.z, Math.min(reach.z, at.z - drag.item.z)),
       was = selection.x + ',' + selection.z
-    if (park(x, z, 2.5) && was !== selection.x + ',' + selection.z) {
+    if (park(x, z, { limit: 2.5 }) && was !== selection.x + ',' + selection.z) {
       s.preview = draft()
       update()
     }

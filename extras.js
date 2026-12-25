@@ -7,7 +7,8 @@ const black = '#29333e',
   pink = '#ff9bb8',
   light = '#ffef99',
   oak = '#e6ac69'
-export function extraModel(m, item, tint) {
+// `hung` leaves out the legs of what hangs on a wall.
+export function extraModel(m, item, tint, hung = false) {
   const c = tint || [mint, oak, red, pink, glass, gold, white, red, mint, leaf, pink][item.group]
   const k = item.i
   const box = (...args) => m.round(...args)
@@ -474,7 +475,7 @@ export function extraModel(m, item, tint) {
             break
           case 4:
           case 5:
-            row(2, 141, (x) => box(wood, x, 76, 0, 7, 153, 10))
+            if (!hung) row(2, 141, (x) => box(wood, x, 76, 0, 7, 153, 10))
             box(wood, 0, 123, 0, 164, 108, 12)
             box(k === 4 ? '#30705c' : oak, 0, 123, 7, 152, 97, 5)
             if (k === 4) row(3, 15, (y) => box(white, -25, 120 + y, 11, 68, 3, 1))
@@ -774,7 +775,7 @@ export function extraModel(m, item, tint) {
             }
             break
           case 11:
-            post(145, 6)
+            if (!hung) post(145, 6)
             ;[black, white, mint, red].forEach((col, i) => disk(col, 0, 138, i * 3, 81 - i * 22))
             break
           case 12:

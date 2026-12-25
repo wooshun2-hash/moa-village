@@ -2,7 +2,7 @@ import { pi, wood, white, blue, dark, gold, leaf, flowers, tree, bush } from './
 
 const palette = ['#ffae42', '#649ba5', '#ec735c', '#7b9b7a', '#e5c282', '#a7673d', '#4fbdad', '#f493ac']
 const timbers = ['#ae6238', '#353f50', '#815641', '#663e29', '#bf8745', '#71381e', '#c68e52', '#bd726c']
-export function object(m, item, tint) {
+export function object(m, item, tint, hung = false) {
   const { type, style: s, kind: k } = item
   const c = tint || palette[s],
     frame = timbers[s]
@@ -435,8 +435,8 @@ export function object(m, item, tint) {
       m.ball(white, 0, 0.84, 0.27, 0.36, 0.24, 0.21)
     }
     if (k === 8) {
-      box(c, 0, 0.13, 0, 0.8, 0.26, 0.37)
-      m.cyl(frame, 0, 0.57, 0, 0.84, 0.23, 0.84, 0, pi / 2)
+      if (!hung) box(c, 0, 0.13, 0, 0.8, 0.26, 0.37)
+      m.cyl(hung ? c : frame, 0, 0.57, 0, 0.84, 0.23, 0.84, 0, pi / 2)
       m.cyl(white, 0, 0.57, 0.13, 0.72, 0.07, 0.72, 0, pi / 2)
       for (let j = 0; j < 12; j++)
         m.box(
