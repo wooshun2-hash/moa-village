@@ -62,8 +62,8 @@ const pictures = {
 }
 
 // Each language is called by its own name, so this one is not to be translated.
-const otherLanguage = () =>
-  document.documentElement.lang === 'en' ? String.fromCharCode(0xd55c, 0xad6d, 0xc5b4) : 'English'
+const english = globalThis.document?.documentElement.lang === 'en'
+const otherLanguage = () => (english ? String.fromCharCode(0xd55c, 0xad6d, 0xc5b4) : 'English')
 
 export const modeNames = {
   pick: ['선착순으로 고르기', '학생이 지도에서 빈 땅을 직접 골라요'],
@@ -86,6 +86,13 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
   // Where the child is between the title and the village, and what they have typed so far.
   let at = { step: 'title', code: '', name: '' }
   const go = (step, more) => (at = { ...at, message: '', busy: false, ...more, step })
+  const paper = (page, name) =>
+    '<a href="https://chubbyedu.com/' +
+    (english ? 'en/' : '') +
+    page +
+    '/" target="_blank" rel="noopener">' +
+    name +
+    '</a>'
   const title = () => {
     const last = read('room', null)
     return (
@@ -117,7 +124,10 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
       button('demo', null, '샘플 마을', '샘플 마을 구경') +
       button('demoPlan', null, '2층 집', '2층 집 샘플') +
       button('language', Languages, otherLanguage(), otherLanguage()) +
-      '</nav>'
+      '</nav><p class="legal">' +
+      paper('terms', '이용약관') +
+      paper('privacy', '개인정보 처리방침') +
+      '</p>'
     )
   }
   // One big box per letter over a real input, so a keyboard, a paste and the pad all work.

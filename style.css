@@ -920,6 +920,22 @@ main:has(.front)::before {
   right: clamp(12px, 2vw, 28px);
   min-height: 44px;
 }
+.at-title .legal {
+  position: absolute;
+  bottom: clamp(8px, 3vh, 26px);
+  left: clamp(12px, 2vw, 28px);
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: #ffffffd9;
+  font-size: 12.5px;
+  line-height: 30px;
+}
+.legal a {
+  color: #3f5148;
+}
 .petals {
   position: absolute;
   inset: 0;
@@ -993,6 +1009,10 @@ main:has(.front)::before {
   .start button {
     flex: none;
     width: min(420px, 78vw);
+  }
+  .at-title .legal {
+    position: static;
+    margin-top: 10px;
   }
 }
 .front form {
