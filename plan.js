@@ -434,13 +434,24 @@ export function touches(w, x, z, r = 0.14) {
 export function blocked(p, x, z) {
   return layout(p).segments.some((w) => w.type !== 'door' && touches(w, x, z))
 }
+// Garage doors and wide glass ones only count as the way in when there is no other.
+export const isWide = (p, id) => (p.looks?.[id]?.i ?? 0) >= 8
+const entries = (p) =>
+  layout(p)
+    .segments.filter((w) => w.type === 'door' && w.normal)
+    .sort((a, b) => isWide(p, a.id) - isWide(p, b.id))
+// The door the garden path leads to: the foremost one towards the street.
+export const frontDoor = (p) =>
+  entries(p)
+    .filter((w) => !w.v && w.normal === 1)
+    .sort((a, b) => isWide(p, a.id) - isWide(p, b.id) || b.z - a.z)[0]
 export function landing(p, stair) {
-  const { cells, segments } = layout(p)
+  const { cells } = layout(p)
   if (stair) {
     const { x, z } = stairPoint(stair, 5.5)
     return { x, z, yaw: Math.atan2(stair.dx, stair.dz) }
   }
-  const door = segments.find((w) => w.type === 'door' && w.normal)
+  const [door] = entries(p)
   if (door) {
     const sign = door.normal
     const x = door.x - (door.v ? sign * 0.38 : 0),

@@ -32,6 +32,7 @@ import {
   roofWings,
   lookOf,
   mates,
+  frontDoor,
   wideSlots,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
@@ -281,4 +282,14 @@ test('A wide door is one door made of the places side by side', () => {
   const narrow = row.reduce((q, id) => opening(q, id, 'doors', { i: 2 }), p)
   assert.deepEqual(mates(narrow, row[1]), [row[1]])
   assert(validPlans([wide, convert(starter())[1]]))
+})
+test('The garden path leads to the ordinary door, also beside a garage', () => {
+  const p = { ...convert({ ...starter(), width: 9 })[0], doors: [], windows: [] }
+  const south = Math.max(...p.edges.filter((id) => !coords(id).v).map((id) => coords(id).z))
+  const row = wideSlots(p, 'doors', 3).find((all) => coords(all[0]).z === south && !coords(all[0]).v)
+  const garage = row.reduce((q, id) => opening(q, id, 'doors', { i: 8 }), p)
+  assert(row.includes(frontDoor(garage).id))
+  const at = openingSlots(garage, 'doors').filter((id) => !coords(id).v && coords(id).z === south)
+  const both = opening(garage, at.at(-1), 'doors', { i: 0 })
+  assert.equal(frontDoor(both).id, at.at(-1))
 })

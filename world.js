@@ -1,4 +1,4 @@
-import { layout, rectangles } from './plan.js'
+import { frontDoor, layout, rectangles } from './plan.js'
 import { stairPosition, storey } from './plan.js'
 import { footprint } from './walk.js'
 import * as T from 'three'
@@ -613,11 +613,7 @@ export function world(canvas) {
       const node = current || {}
       const house = i === mine && preview ? preview : houses[i]
       const gift = !house && !!state.gifts?.[i]
-      const front =
-        house?.plans &&
-        layout(house.plans[0])
-          .segments.filter((o) => o.type === 'door' && !o.v && o.normal === 1)
-          .sort((a, b) => b.z - a.z)[0]
+      const front = house?.plans && frontDoor(house.plans[0])
       const frontX = front?.x ?? 0,
         frontZ = front?.z ?? (house?.depth ?? 4.5) / 2
       const ground = groundOf(house),

@@ -3,6 +3,7 @@ import { Vector3 } from 'three'
 import {
   finishAt,
   lookOf,
+  isWide,
   mates,
   roomsOf,
   farWalls,
@@ -261,7 +262,9 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
             const jamb = low ? height : 2.24
             if (own.door >= 8) {
               const all = mates(p, id),
-                at = all.indexOf(id)
+                at = all.indexOf(id),
+                // The porch belongs over the front door, not over the garage.
+                onlyWide = p.doors.every((d) => isWide(p, d))
               // Seen along the wall, the first piece lies to the left or to the right.
               const turned = v === normal < 0
               const ends = [at === 0, at === all.length - 1]
@@ -274,7 +277,7 @@ export function architecture(m, h, cut, inside, level, quadrant, { walls, doorPa
                 m.at(0.5, 0, 0, 0, () => wideDoor(m, own, low ? 0.6 : 2.16, ends)),
               )
               if (!low && !inside && normal && at === Math.floor(all.length / 2))
-                entrance(m, h, all.length / 2 + 0.2)
+                entrance(m, onlyWide ? h : { ...h, porch: -1 }, all.length / 2 + 0.2)
               return
             }
             for (const side of [-1, 1]) m.box(trim, side * 0.475, jamb / 2, 0, 0.089, jamb, 0.225)
