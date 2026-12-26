@@ -87,7 +87,7 @@ try {
       const pen = strip.getContext('2d')
       pen.clearRect(0, 0, strip.width, strip.height)
       pen.drawImage(renderer.domElement, 0, 0)
-      strips.push(strip.toDataURL('image/webp', 0.86))
+      strips.push(strip.toDataURL('image/webp', 0.95))
     }
     renderer.setSize(256, 256)
     renderer.clear()

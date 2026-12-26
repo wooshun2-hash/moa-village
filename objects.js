@@ -11,17 +11,28 @@ export function object(m, item, tint, hung = false) {
   const h = [1, 0.92, 1.06, 0.75, 0.91, 1.13, 0.9, 1.08][s]
   const count = (s % 4) + 2
   const box = (...a) => m.round(...a)
-  function legs(y, width, depth, thick = 0.09) {
+  // `reach` tells how far out the legs stand: under a round top they would show at the corners.
+  function legs(y, width, depth, thick = 0.09, reach = 0.43) {
     if (s === 1 || s === 6) {
       m.cyl(frame, 0, y / 2, 0, thick * 2, y, thick * 2)
       m.cyl(frame, 0, 0.045, 0, width * 0.88, 0.09, depth * 0.88)
     } else
       for (const x of [-1, 1])
         for (const z of [-1, 1])
-          m.box(frame, x * width * 0.42, y / 2, z * depth * 0.41, thick, y, thick, s % 2 ? x * 0.14 : 0)
+          m.box(
+            frame,
+            // What children have put under a table was sorted by where its legs stood at first.
+            x * (m.measured ? width * 0.42 : width * reach - thick / 2),
+            y / 2,
+            z * (m.measured ? depth * 0.41 : depth * reach - thick / 2),
+            thick,
+            y,
+            thick,
+            s % 2 ? x * 0.14 : 0,
+          )
   }
   function surface(y, width, depth) {
-    legs(y, width, depth)
+    legs(y, width, depth, 0.09, s === 7 ? 0.33 : 0.43)
     if (s === 6 || s === 7) m.cyl(c, 0, y, 0, width, 0.14, depth)
     else box(c, 0, y, 0, width, 0.14, depth)
   }
@@ -39,9 +50,9 @@ export function object(m, item, tint, hung = false) {
     m.shape('pot', c, 0, y + size * 0.45, 0, size, size * 0.9, size)
     m.cyl(frame, 0, y + size * 0.86, 0, size + 0.06, 0.09, size + 0.06)
   }
-  function books(x, y, z, n) {
+  function books(x, y, z, n, most = 1) {
     for (let j = 0; j < n; j++) {
-      const height = 0.22 + ((s + j) % 3) * 0.052
+      const height = Math.min(most, 0.22 + ((s + j) % 3) * 0.052)
       m.box(palette[(s + j) % 8], x + j * 0.13, y + height / 2, z, 0.115, height, 0.24)
     }
   }
@@ -77,8 +88,9 @@ export function object(m, item, tint, hung = false) {
           box(white, 0.26, y + 0.09, 0.12, 0.53, 0.035, 0.33)
         }
         if (k === 11) {
-          box(frame, 0, y - 0.19, 0, width, 0.26, 0.76)
-          m.ball(gold, 0, y - 0.19, 0.42, 0.12, 0.12, 0.1)
+          if (s > 5) m.cyl(frame, 0, y - 0.19, 0, width * 0.86, 0.26, 0.77)
+          else box(frame, 0, y - 0.19, 0, width * 0.94, 0.26, 0.78)
+          m.ball(gold, 0, y - 0.19, 0.41, 0.12, 0.12, 0.1)
         }
       } else if (k === 5 || k === 21 || k === 22) {
         const width = (k === 22 ? 0.8 : 1.41) * w
@@ -88,10 +100,12 @@ export function object(m, item, tint, hung = false) {
             box(frame, 0, 0.31, 0, width, 0.22, 2.08)
             box(white, 0, 0.51, 0, width, 0.24, 2)
             box(c, 0, 0.63, 0.37, width + 0.035, 0.16, 1.32)
-            for (const side of [-1, 1])
+            // The back of a sunbed is up where the pillows would be.
+            for (const side of k === 22 ? [] : [-1, 1])
               box(white, side * width * 0.215, 0.69, -0.67, width * 0.4, 0.21, 0.46, side * 0.055)
             box(white, 0, 0.726, -0.215, width + 0.02, 0.038, 0.16)
-            for (let i = 0; i < 3; i++) box(frame, 0, 0.717, 0.58 + i * 0.093, width, 0.014, 0.028)
+            for (let i = 0; i < 3; i++)
+              m.box(frame, 0, 0.713, 0.58 + i * 0.093, width * 0.74, 0.014, 0.028)
             if (k === 21 && j === 0) {
               for (const a of [-1, 1]) box(frame, width * 0.514, 0.94, a * 0.54, 0.085, 1.88, 0.078)
               for (let r = 0; r < 6; r++)
@@ -108,37 +122,46 @@ export function object(m, item, tint, hung = false) {
       } else if ([6, 7, 12, 15].includes(k)) {
         const width = (k === 12 ? 0.93 : 1.45) * w,
           y = 1.96 * h
-        box(k === 6 ? frame : c, 0, y / 2, 0, width, y, 0.59)
+        if (k === 7 || k === 12) box(c, 0, y / 2, 0, width, y, 0.59)
+        // The front of a rounded box is flat only on its middle three quarters. A line that is any
+        // longer would stick out over the edge.
+        const flat = width * 0.74
         if (k === 12)
-          for (let j = 0; j < s % 4; j++) m.box(frame, 0, 0.24 + j * 0.28, 0.3, width, 0.035, 0.04)
+          for (let j = 0; j < s % 4; j++) m.box(frame, 0, y * (0.12 + j * 0.07), 0.29, flat, 0.03, 0.03)
         if (k === 6 || k === 15) {
+          // An open case, with what it holds standing inside.
+          const body = k === 6 ? frame : c
+          for (const a of [-1, 1]) m.box(body, a * (width / 2 - 0.035), y / 2, 0, 0.07, y, 0.59)
+          m.box(dark, 0, y / 2, -0.26, width - 0.1, y - 0.04, 0.05)
+          m.box(body, 0, y - 0.035, 0, width, 0.07, 0.59)
           for (let j = 0; j < (k === 6 ? 4 : 2); j++) {
-            m.box(dark, 0, (j * y) / 4 + 0.23, 0.304, width - 0.14, y / 4 - 0.09, 0.06)
-            if (k === 6) books(-width / 2 + 0.16, (j * y) / 4 + 0.075, 0.38, count + 1)
-            else m.cyl(white, 0, (j * y) / 4 + 0.13, 0.38, 0.47, 0.19, 0.43)
-            m.box(frame, 0, (j * y) / 4 + 0.03, 0.32, width, 0.055, 0.32)
+            m.box(frame, 0, (j * y) / 4 + 0.03, 0.005, width - 0.1, 0.055, 0.56)
+            const room = y / 4 - 0.1
+            if (k === 6) books(-width / 2 + 0.16, (j * y) / 4 + 0.057, 0.1, count + 1, room)
+            else m.shape('pot', white, 0, (j * y) / 4 + 0.147, 0.05, 0.47, 0.18, 0.43)
           }
+          if (k === 15) m.box(c, 0, y * 0.745, 0.03, width - 0.1, y * 0.47, 0.5)
         }
         if (k === 7 || k === 15)
           for (let a of [-1, 1]) {
             box(
               s % 2 ? white : frame,
-              (a * width) / 4,
-              k === 15 ? y * 0.74 : y / 2,
-              0.32,
-              width * 0.46,
-              k === 15 ? y * 0.44 : y * 0.92,
+              a * width * (k === 15 ? 0.225 : 0.2),
+              k === 15 ? y * 0.745 : y / 2,
+              0.31,
+              width * (k === 15 ? 0.43 : 0.385),
+              k === 15 ? y * 0.45 : y * 0.9,
               0.08,
             )
-            m.ball(gold, a * 0.1, y * 0.58, 0.39, 0.09, 0.09, 0.09)
+            m.ball(gold, a * 0.08, y * 0.6, 0.37, 0.08, 0.08, 0.08)
           }
         if (k === 12) {
-          box('#dee2dc', -0.18, 0.41 * y, 0.31, 0.26, 0.26, 0.033)
-          box('#8bbbc5', -0.15, 0.42 * y, 0.337, 0.12, 0.037, 0.03)
+          box('#dee2dc', -0.15 * w, 0.45 * y, 0.31, 0.26, 0.26, 0.033)
+          box('#8bbbc5', -0.15 * w, 0.46 * y, 0.337, 0.12, 0.037, 0.03)
           for (let j = 0; j < 3; j++)
             box(
               palette[(j + s + 2) % 8],
-              -0.21 + 0.19 * j,
+              (-0.19 + 0.19 * j) * w,
               y * 0.78 + 0.051 * Math.sin(j * 2),
               0.316,
               0.111,
@@ -146,8 +169,9 @@ export function object(m, item, tint, hung = false) {
               0.035,
               0.3 * j,
             )
-          m.box(frame, 0, y * 0.65, 0.3, width, 0.035, 0.04)
-          box(white, 0.3, y * 0.52, 0.33, 0.07, 0.36, 0.12)
+          // The gap between the two doors goes round the sides as well.
+          if (!m.measured) m.round(frame, 0, y * 0.65, 0, width + 0.008, 0.035, 0.598)
+          box(white, 0.28 * w, y * 0.52, 0.33, 0.07, y * 0.18, 0.12)
         }
       } else if (k === 13 || k === 14) {
         box(c, 0, 0.44, 0, 1.39 * w, 0.87, 0.8)
@@ -157,14 +181,14 @@ export function object(m, item, tint, hung = false) {
           box(blue, 0, 0.999, 0, 0.86, 0.026, 0.46)
           m.cyl(dark, 0, 1.019, 0, 0.099, 0.018, 0.099)
           for (const side of [-1, 1]) {
-            box(c, side * 0.34 * w, 0.397, 0.401, 0.64 * w, 0.62, 0.04)
+            box(c, side * 0.34 * w, 0.397, 0.368, 0.64 * w, 0.62, 0.106)
             box(frame, side * 0.13, 0.58, 0.437, 0.123, 0.039, 0.06)
             m.cyl(side === 1 ? '#d36050' : '#64bcd9', side * 0.18, 1.01, -0.32, 0.087, 0.114, 0.087)
           }
           m.cyl(frame, 0, 1.09, -0.32, 0.08, 0.34, 0.08)
           m.box(frame, 0, 1.25, -0.2, 0.08, 0.08, 0.3)
         } else {
-          box('#30373e', 0, 0.361, 0.399, 1.18 * w, 0.531, 0.071)
+          box('#30373e', 0, 0.361, 0.392, 1.18 * w, 0.531, 0.085)
           box('#536771', 0, 0.339, 0.44, 1.04 * w, 0.35, 0.02)
           box('#c2c5c2', 0, 0.57, 0.471, 0.87 * w, 0.045, 0.08)
           for (const a of [-1, 1])
@@ -201,7 +225,7 @@ export function object(m, item, tint, hung = false) {
         } else if (k === 17) {
           box(c, 0, 0.42, -0.06, 0.83 * w, 0.84, 0.58)
           for (const a of [-1, 1]) {
-            box(white, a * 0.2 * w, 0.42, 0.244, 0.37 * w, 0.7, 0.043)
+            box(white, a * 0.2 * w, 0.42, 0.22, 0.37 * w, 0.7, 0.091)
             m.ball(frame, a * 0.075, 0.59, 0.282, 0.067, 0.067, 0.06)
           }
           m.shape('pot', white, 0, 0.91, 0, 0.89 * w, 0.2, 0.71)
@@ -226,7 +250,7 @@ export function object(m, item, tint, hung = false) {
         box(c, 0, 0.54, 0, w, 1.08, 0.89)
         m.cyl(dark, 0, 0.5, 0.45, 0.71, 0.09, 0.71, 0, pi / 2)
         m.cyl(blue, 0, 0.5, 0.5, 0.53, 0.05, 0.53, 0, pi / 2)
-        box(white, 0, 0.956, 0.45, w * 0.96, 0.19, 0.05)
+        box(white, 0, 0.956, 0.41, w * 0.96, 0.19, 0.13)
         m.cyl(frame, 0.298, 0.956, 0.49, 0.131, 0.049, 0.131, 0, pi / 2)
         box('#244149', -0.144, 0.956, 0.487, 0.28, 0.104, 0.037)
         box('#88e5cb', -0.14, 0.956, 0.508, 0.132, 0.022, 0.012)
@@ -236,14 +260,16 @@ export function object(m, item, tint, hung = false) {
       } else {
         surface(0.48, 1.78 * w, 0.8)
         if (k === 20) {
-          box('#242e3d', 0, 1.12, 0, 1.65 * w, 1.03 * h, 0.13)
-          box('#4f9cb2', 0, 1.12, 0.075, 1.56 * w, 0.91 * h, 0.025)
-          m.cyl('#ffe293', 0.376 * w, 1.29, 0.1, 0.221, 0.032, 0.221, 0, pi / 2)
+          // The lower edge stays at the same height above the stand, however tall the screen is.
+          const mid = 0.62 + 0.515 * h
+          box('#242e3d', 0, mid, 0, 1.65 * w, 1.03 * h, 0.13)
+          box('#4f9cb2', 0, mid, 0.075, 1.56 * w, 0.91 * h, 0.025)
+          m.cyl('#ffe293', 0.376 * w, mid + 0.17 * h, 0.1, 0.221, 0.032, 0.221, 0, pi / 2)
           for (const a of [-1, 1])
             m.ball(
               a === 1 ? '#67ac76' : '#337868',
               a * 0.284 * w,
-              1.12 - 0.29 * h,
+              mid - 0.29 * h,
               0.113,
               0.874 * w,
               0.28 * h,
@@ -251,7 +277,7 @@ export function object(m, item, tint, hung = false) {
             )
           box('#222c38', 0, 0.579, 0, 0.587, 0.079, 0.3)
           box('#222c38', 0, 0.63, 0, 0.118, 0.18, 0.084)
-          box('#b4ecab', 0.626 * w, 1.12 - 0.475 * h, 0.092, 0.046, 0.016, 0.02)
+          box('#b4ecab', 0.626 * w, mid - 0.475 * h, 0.092, 0.046, 0.016, 0.02)
         } else {
           m.cyl(frame, 0, 1.22, -0.19, 1.08, 0.15, 1.35, 0, pi / 2)
           m.cyl('#addbec', 0, 1.22, -0.1, 0.94, 0.07, 1.21, 0, pi / 2)
@@ -260,14 +286,21 @@ export function object(m, item, tint, hung = false) {
       }
     })
   } else if (type === 'garden') {
-    if (k === 0) {
-      m.at(0, 0, 0, 0, () => tree(m, s, tint), s === 2 ? 0.78 : s === 7 ? 0.85 : 1)
-      if (s === 4) m.ball('#fca42e', 0, 2.6, 0, 3.4, 2.78, 3.42)
-    }
+    if (k === 0) m.at(0, 0, 0, 0, () => tree(m, s, tint), s === 2 ? 0.78 : s === 7 ? 0.85 : 1)
     if (k === 1 || k === 2) {
       if (k === 1) bush(m, 0, 0, w, tint || leaf)
       else box(frame, 0, 0.16, 0, 1.45 * w, 0.32, 0.58)
-      flowers(m, 0, k === 1 ? 0.45 : 0.25, 0, 8 + s, c, 0.28 * h, (k === 1 ? 0.42 : 0.62) * w, 0.2)
+      flowers(
+        m,
+        0,
+        k === 1 ? 0.4 * w + 0.17 : 0.25,
+        0,
+        8 + s,
+        c,
+        0.28 * (k === 1 ? 1 : h),
+        (k === 1 ? 0.42 : 0.62) * w,
+        0.2,
+      )
     }
     // The Korean kind of these is built apart.
     if (s === 3 && k === 4) return tiledWall(m, tint)
@@ -300,7 +333,6 @@ export function object(m, item, tint, hung = false) {
         n = count + 2
       for (const side of [-1, 1]) {
         m.box(frame, side * 0.905, y / 2, 0, 0.14, y, 0.16)
-        m.ball(c, side * 0.905, y + 0.05, 0, 0.24, 0.23, 0.24)
         m.leaf(side * 0.905, side * -0.9, side * pi * 0.46, () => {
           m.box(frame, side * -0.45, y * 0.77, 0, 0.9, 0.12, 0.12)
           m.box(frame, side * -0.45, 0.2, 0, 0.9, 0.11, 0.11)
@@ -324,7 +356,8 @@ export function object(m, item, tint, hung = false) {
     if (k === 8 || k === 10) {
       m.cyl(frame, 0, 1.12, 0, 0.14, 2.24, 0.14)
       if (k === 8) {
-        m.shape('lamp', '#ffed8c', 0, 1.91, 0, 0.46 * w, 0.61 * h, 0.45)
+        // It ends just inside the hood.
+        m.shape('lamp', '#ffed8c', 0, 2.35 - 0.58 * h, 0, 0.44, 0.61 * h, 0.44)
         glow(m, 0, 1.91, 0, 1.6)
       }
       m.shape('cone', c, 0, 2.32, 0, k === 8 ? 0.85 : 2.74 * w, 0.58 * h, k === 8 ? 0.85 : 2.74 * w)
@@ -332,7 +365,7 @@ export function object(m, item, tint, hung = false) {
     }
     if (k === 9) {
       m.box(wood, 0, 0.59, 0, 0.14, 1.18, 0.15)
-      if (s % 2) m.shape('cone', frame, 0, 1.47, 0, 0.88, 0.36, 0.96)
+      if (s % 2) m.shape('cone', frame, 0, 1.54, 0, 0.88, 0.36, 0.96)
       box(tint || (s === 0 ? '#ed4e35' : c), 0, 1.14, 0, 0.6 * w, 0.48, 0.64)
       m.box(dark, 0, 1.17, 0.33, 0.37, 0.067, 0.04)
       m.box(white, 0, 1.06, 0.34, 0.27, 0.12, 0.03)
@@ -377,13 +410,15 @@ export function object(m, item, tint, hung = false) {
       if (s > 2) m.at(0, 0.15, -1, 0, () => railing(2.29, 0.8))
       box(frame, 0, 0.09, 0, 2.8, 0.18, 2.52)
       for (const a of [-1, 1])
-        for (const b of [-1, 1]) m.box(frame, a * 1.16, 1.12, b * 1.03, 0.14, 2.24, 0.14)
+        // The posts end inside the roof.
+        for (const b of [-1, 1])
+          m.box(frame, a * 1.16, 1.3 - 0.3 * h, b * 1.03, 0.14, 2.6 - 0.6 * h, 0.14)
       m.shape('cone', c, 0, 2.59, 0, 3.95 * w, 1.23 * h, 3.88 * w)
     }
   } else {
     if (k === 0 || k === 7) {
-      m.cyl(frame, 0, 0.07, 0, 0.57, 0.13, 0.57)
       if (k === 0) {
+        m.cyl(frame, 0, 0.07, 0, 0.57, 0.13, 0.57)
         m.cyl(frame, 0, 0.74 * h, 0, 0.07, 1.47 * h, 0.07)
         m.shape(
           s % 3 === 1 ? 'cylinder' : s % 3 === 2 ? 'ball' : 'pot',
@@ -401,13 +436,16 @@ export function object(m, item, tint, hung = false) {
         glow(m, 0, 1.3 * h, 0, 1.5)
       } else {
         pot(0, 0.87 * w)
-        m.cyl(frame, 0, 0.27, 0, 0.89 * w, 0.1, 0.89 * w)
-        m.cyl(dark, 0, 0.79, 0, 0.77, 0.064, 0.77)
-        for (const side of [-1, 1]) box(wood, 0, 0.836, 0, 0.72, 0.097, 0.153, 0, 0, side * 0.56)
-        for (let j = -1; j <= 1; j++) {
-          m.shape('cone', '#ef5e24', j * 0.175, 1.04, 0, 0.272, j ? 0.48 : 0.744, 0.316, -j * 0.24)
-          m.shape('cone', gold, j * 0.139, 0.974, 0.102, 0.179, j ? 0.261 : 0.462, 0.197, -j * 0.22)
-        }
+        m.cyl(frame, 0, 0.27, 0, 0.76 * w, 0.08, 0.76 * w)
+        // What burns lies on the rim, however tall the pot is.
+        m.at(0, 0.87 * w * 0.86 + 0.045 - 0.79, 0, 0, () => {
+          m.cyl(dark, 0, 0.79, 0, 0.8 * w, 0.064, 0.8 * w)
+          for (const side of [-1, 1]) box(wood, 0, 0.836, 0, 0.72, 0.097, 0.153, 0, 0, side * 0.56)
+          for (let j = -1; j <= 1; j++) {
+            m.shape('cone', '#ef5e24', j * 0.175, 1.04, 0, 0.272, j ? 0.48 : 0.744, 0.316, -j * 0.24)
+            m.shape('cone', gold, j * 0.139, 0.974, 0.102, 0.179, j ? 0.261 : 0.462, 0.197, -j * 0.22)
+          }
+        })
       }
     }
     if (k === 1 || k === 3 || k === 6) {
@@ -431,7 +469,7 @@ export function object(m, item, tint, hung = false) {
     if (k === 4) {
       box(c, 0, 0.18, 0, 0.87 * w, 0.39 * h, 0.76)
       for (let j = 0; j < count; j++)
-        m.ball(white, (j - (count - 1) / 2) * 0.13, 0.37 * h, 0, 0.07, 0.06, 0.07)
+        m.ball(white, (j - (count - 1) / 2) * 0.13, 0.187 + 0.195 * h, 0, 0.07, 0.06, 0.07)
     }
     if (k === 5) {
       m.ball(c, 0, 0.36, 0, 0.73, 0.75, 0.58)
@@ -506,7 +544,10 @@ export function object(m, item, tint, hung = false) {
         })
     if (k === 11) {
       box(c, 0, 0.62 * h, 0, 0.56, 1.24 * h, 0.52)
-      for (const y of [0.35, 0.89]) m.cyl('#2c333e', 0, y * h, 0.27, 0.39, 0.08, 0.39, 0, pi / 2)
+      for (const y of [0.35, 0.89]) {
+        const size = 0.39 * Math.min(1, h)
+        m.cyl('#2c333e', 0, y * h, 0.27, size, 0.08, size, 0, pi / 2)
+      }
     }
   }
 }

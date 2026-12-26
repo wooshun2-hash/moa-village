@@ -44,6 +44,7 @@ const round = [
 function pieces(id, hung) {
   const item = lookup[id],
     m = new Model()
+  m.measured = true
   ;(item.type === 'extra' ? extraModel : object)(m, item, undefined, hung)
   const boxes = []
   for (const [type, list] of Object.entries(m.parts)) {
