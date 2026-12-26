@@ -783,6 +783,7 @@ export const words = {
   '방 코드로 입장': 'Join with a code',
   '아직 만든 마을이 없어요': 'No villages yet',
   '로그인하면 계정에 저장한 마을이 나와요': 'Sign in to see the villages in your account',
+  '6자까지': 'Up to 6 letters',
   '학생 화면 멈추기': 'Stop student screens',
   '학생 화면 돌려주기': 'Give the screens back',
   '학생들과 함께 보기': 'Take the class along',

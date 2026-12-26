@@ -244,3 +244,17 @@ test('Children walk unseen: classmates never hear where anyone is, only the teac
     [b.ready.id, a.ready.id].sort((x, y) => x - y).map((id) => id === b.ready.id),
   )
 })
+test('Nicknames have six letters, and longer ones from before still find their house', () => {
+  const { join, db } = village()
+  assert.equal(join('가나다라마바사아').ready.name, '가나다라마바')
+  const old = join('민수')
+  db.exec("UPDATE plots SET name='우리반최고건축가민수' WHERE id=" + old.ready.id)
+  // The device that knows the house sends the whole name, any other can type six letters of it.
+  assert.equal(join('우리반최고건축가민수', old.key).ready.id, old.ready.id)
+  assert.equal(join('우리반최고건').closed, 4002)
+  const tablet = join('우리반최고건', token(), old.ready.recovery)
+  assert.equal(tablet.ready.id, old.ready.id)
+  assert.equal(tablet.ready.name, '우리반최고건축가민수')
+  // Who lives there may still take a shorter one.
+  assert.equal(join('우리반최고건', old.key).ready.name, '우리반최고건')
+})

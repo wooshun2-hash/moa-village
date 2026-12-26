@@ -40,7 +40,9 @@ export function createPrep(el, { button, safe, picture, qr }) {
               safe(code) +
               '</strong>' +
               button('copyLink', Copy, '초대 링크 복사', '초대 링크 복사', 'soft') +
-              '</div><div class="pane came"><h3>들어온 학생 <em>' +
+              '</div><div class="pane came' +
+              (pupils.length > 12 ? ' many' : '') +
+              '"><h3>들어온 학생 <em>' +
               pupils.filter((p) => p.online).length +
               '</em></h3><div>' +
               (pupils

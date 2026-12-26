@@ -14,7 +14,11 @@
 * {
   box-sizing: border-box;
 }
+/* Words stay whole, and no last word is left alone on a line of its own. */
 body {
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: break-word;
   margin: 0;
   overflow: hidden;
   background: #a6d975;
@@ -3759,6 +3763,21 @@ button.float.handed {
   background: #dff3da;
   font-size: min(3.8cqh, 1.8cqw);
 }
+#brand {
+  z-index: 1;
+}
+/* A whole class fits without scrolling. */
+.gate .many {
+  padding-inline: 1cqw;
+  gap: 1cqh;
+}
+.gate .many > div {
+  gap: 0.7cqh 0.5cqw;
+}
+.gate .many span {
+  padding: 0.35cqh 0.6cqw;
+  font-size: min(2.7cqh, 1.25cqw);
+}
 .gate .came .off {
   background: #eeeae0;
   color: #8b7f70;
@@ -4232,6 +4251,8 @@ button.float.handed {
   justify-items: center;
 }
 .slide.s-cover .words p {
+  /* One line where that stays easy to read. */
+  font-size: min(6cqmin, 3.4cqw, max(2.6cqw, 98cqw / var(--long, 1)));
   border-color: #f2a45c;
   text-align: center;
   box-shadow: 0 1cqmin 3cqmin #3b552c55;

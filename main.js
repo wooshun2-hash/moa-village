@@ -4120,6 +4120,8 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       if (!data.plots.length && !prepping()) action('members')
       else send({ type: 'members' })
     } else if (type === 'ready') {
+      const typed = name
+      name = data.name ?? name
       // After a dropped connection, carry on where the child was instead of starting over.
       const again = code === roomCode && nickname === name && s.mine === id
       code = roomCode
@@ -4131,7 +4133,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       recovery = data.recovery
       host = data.host
       store(seat('key', code, name), data.token)
-      const unsaved = read(seat('pending', code, from ?? name), null)
+      const unsaved = read(seat('pending', code, from ?? typed), null)
       if (from !== undefined) for (const kind of ['key', 'pending']) forget(seat(kind, code, from))
       from = recover = undefined
       store('room', { code, name })
