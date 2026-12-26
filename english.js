@@ -156,7 +156,7 @@ const sentences = {
   '새 방으로 들어가는 문도 달아 주세요': 'Give the new room a door too',
   이용약관: 'Terms',
   '개인정보 처리방침': 'Privacy policy',
-  '외벽 칠하기': 'Cover the outer walls',
+  '외벽 칠하기': 'Cover the walls',
   '방바닥 깔기': 'Lay floors in the rooms',
   '방마다 벽지 바르기': 'Paper every room',
   '천장 마감하기': 'Finish the ceilings',

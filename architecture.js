@@ -188,7 +188,7 @@ export function architecture(m, h, cut, level, quadrant, { walls, doorPart, peek
     // The rooms as they show through the windows and an open front door.
     const seen = !!peek
     // The deck of a roof terrace reaches down into the rooms below it.
-    const lid = deep ? 2.79 : top && !open && h.roof === 1 && !h.plain ? 2.56 : 2.88
+    const lid = deep ? 2.79 : top && !open && h.roof === 1 && !h.plain ? 2.56 : 2.84
     const holed = (at) => (cut || peek || (i && h.roofless) ? stairOpening(at, stairs) : at)
     const floors = rectangles(holed(cells))
     const far = cut && level === i && farWalls(p, quadrant)
