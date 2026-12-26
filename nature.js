@@ -57,12 +57,15 @@ export function createNature(scene) {
     vec3 lawn(vec2 p){float big=fbm(p*.11),mid=fbm(p*.55+9.);
       vec3 c=mix(vec3(.21,.46,.09),vec3(.4,.63,.14),smoothstep(.25,.75,big));
       return mix(c,vec3(.55,.68,.19),.45*smoothstep(.52,.8,mid));}`
+  // The ground is open where a stair goes down into a cellar.
+  const pit = { value: new T.Vector4() }
   const ground = new T.Mesh(
     new T.PlaneGeometry(540, 540).rotateX(-Math.PI / 2),
     patch(new T.MeshLambertMaterial(), {
-      head,
-      uniforms: maps,
-      colour: `{vec2 p=vWorld.xz;vec3 c=lawn(p);
+      head: head + 'uniform vec4 pit;',
+      uniforms: { ...maps, pit },
+      colour: `if(all(greaterThan(vWorld.xz,pit.xy))&&all(lessThan(vWorld.xz,pit.zw)))discard;
+        {vec2 p=vWorld.xz;vec3 c=lawn(p);
         c*=.9+.2*noise(p*vec2(13.,5.));c*=.93+.14*noise(p*31.);
         float near=texture2D(paths,onMap(p)).r;
         float worn=smoothstep(.3,.62,near+.32*(noise(p*3.3)-.5)+.2*(noise(p*11.)-.5));
@@ -220,6 +223,7 @@ export function createNature(scene) {
         }
       built.value.needsUpdate = true
     },
+    dig: (hole) => pit.value.set(...(hole ?? [0, 0, 0, 0])),
     show({ outside, grass: amount, view, focus, ortho }) {
       ground.visible = true
       water.visible = outside

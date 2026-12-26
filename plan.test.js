@@ -39,6 +39,16 @@ import {
   withOpenings,
   hasEntrance,
   isOuter,
+  cellar,
+  climb,
+  elevationAt,
+  heightOf,
+  keepStair,
+  over,
+  storey,
+  trimFloors,
+  withCellar,
+  withUpper,
   lot,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
@@ -345,4 +355,46 @@ test('A house fills the whole ground, over the line where it once ended', () => 
   assert.equal(wallRun(p, edge(lot.x0, 0, true)).length, 20)
   assert.equal(pushWall(p, edge(lot.x0, 0, true), 3).moved, 3)
   assert(onFloor(p, 6.9, -5.9) && !onFloor(p, 7.1, 0) && !onFloor(p, 0, 4.1))
+})
+test('Stairs lead from the cellar to the third floor and never stand in one another', () => {
+  let plans = withUpper(withCellar([withOpenings(room(2, 1, 18, 14)), blank()]))
+  assert.equal(plans.length, 4)
+  assert.equal(plans[cellar].windows.length, 0)
+  assert(!hasEntrance(plans[cellar]))
+  for (const level of [cellar, 0, 1]) {
+    const hit = nearestStair(plans, 6, 7, 0, 30, level)
+    plans = addStair(plans, hit.stair, level)
+    assert(plans, 'stair from ' + level)
+  }
+  assert(validPlans(plans))
+  for (const [level, p] of plans.entries())
+    if (p.stair) {
+      assert(stairFits(plans, p.stair, level))
+      // The same place one floor up is where this one arrives.
+      if (level !== 1) assert(!stairFits(plans, p.stair, over(level)))
+      // On foot from the bottom to the top and back.
+      let at = level
+      const walk = (from, to) => {
+        const n = 40
+        for (let i = 1; i <= n; i++) {
+          const a = stairPoint(p.stair, from + ((to - from) * (i - 1)) / n),
+            b = stairPoint(p.stair, from + ((to - from) * i) / n)
+          at = climb(plans, at, a.x, a.z, b.x, b.z)
+          assert(at !== null)
+        }
+      }
+      walk(-0.5, 5.5)
+      assert.equal(at, over(level))
+      walk(5.5, -0.5)
+      assert.equal(at, level)
+      const { x, z } = stairPoint(p.stair, 2.5)
+      assert(Math.abs(elevationAt(plans, level, x, z) - heightOf(level) - storey / 2) < 1e-9)
+    }
+  assert(!validPlans([...plans.slice(0, 2), { ...plans[2], stair: plans[0].stair }]))
+  // Without floors above or below only the first two are kept.
+  assert.equal(trimFloors([...plans.slice(0, 2), blank(), blank()]).length, 2)
+  // When the third floor goes, so does its stair.
+  const less = keepStair(plans.map((p, i) => (i === 2 ? blank() : p)))
+  assert.equal(less.stair, 'gone')
+  assert(!less.plans[1].stair && less.plans[0].stair && less.plans[cellar].stair)
 })

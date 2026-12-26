@@ -127,7 +127,7 @@ export function drawWalls(
       const outer = side === normal
       const mine = outer && own(u)
       if (mine) return ['facade', mine.i, mine.c]
-      const key = floor === 1 && h.upperFacade != null ? 'upperFacade' : 'facade'
+      const key = [1, 2].includes(floor) && h.upperFacade != null ? 'upperFacade' : 'facade'
       if (outer && h[key] >= 0) return ['facade', h[key], h.tint[key]]
       if (!outer && papered) {
         const { i, c } = paperAt(side, u)

@@ -1,6 +1,18 @@
 import { deck, decks } from './walls.js'
-import { frontDoor, layout, rectangles } from './plan.js'
-import { stairPosition, storey } from './plan.js'
+import {
+  cellar,
+  elevationAt,
+  floorHit,
+  frontDoor,
+  isLot,
+  layout,
+  onFloor,
+  planAt,
+  rectangles,
+  stairHole,
+  standOf,
+  storey,
+} from './plan.js'
 import { footprint } from './walk.js'
 import * as T from 'three'
 import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
@@ -18,7 +30,6 @@ import {
 import { houseModel } from './house.js'
 import { chartRooms } from './rooms.js'
 import { signPlate } from './sign.js'
-import { isLot, onFloor } from './plan.js'
 import { air, createVeil } from './look.js'
 import { createNature } from './nature.js'
 
@@ -813,7 +824,7 @@ export function world(canvas) {
     grid.visible = !walk && !!state.grid
     grid.position.set(
       plots[mine].x,
-      0.149 + (cut && (preview ?? houses[mine])?.plans ? state.level * storey : 0),
+      0.149 + (cut && (preview ?? houses[mine])?.plans ? standOf(state.level) : 0),
       plots[mine].z,
     )
     if (changed) invalidate()
@@ -833,7 +844,7 @@ export function world(canvas) {
       for (const leaf of node.leaves) {
         const X = plots[i].x + leaf.center.x,
           Z = plots[i].z + leaf.center.z,
-          level = Math.floor(leaf.center.y / storey + 0.01)
+          level = leaf.center.y < 0 ? cellar : Math.floor(leaf.center.y / storey + 0.01)
         const reach = leaf.front ? 2.3 : 1.5
         if (leaf.front && inside === null && !node.peek && !node.simple)
           close ||= opens(i) && Math.hypot(walker.x - X, walker.z - Z) < 3.6
@@ -1088,14 +1099,14 @@ export function world(canvas) {
     let [x0, x1, z0, z1] = [house.width ?? 6, house.depth ?? 4.5].flatMap((n) => [-n / 2, n / 2])
     let storeys = 1
     if (house.plans) {
-      const wanted = level === null ? house.plans : [house.plans[level]]
+      const wanted = level === null ? house.plans.slice(0, 3) : [planAt(house.plans, level)]
       const rects = wanted.flatMap((p) => rectangles(layout(p).cells))
       if (!rects.length) return null
       x0 = Math.min(...rects.map((r) => r.x - r.w / 2))
       x1 = Math.max(...rects.map((r) => r.x + r.w / 2))
       z0 = Math.min(...rects.map((r) => r.z - r.d / 2))
       z1 = Math.max(...rects.map((r) => r.z + r.d / 2))
-      if (layout(house.plans[1]).cells.size) storeys = 2
+      storeys = 1 + floorHit(house.plans, 99)
     }
     const h =
       level === null
@@ -1108,7 +1119,7 @@ export function world(canvas) {
       w: x1 - x0,
       d: z1 - z0,
       h,
-      y: h / 2 + (level && house.plans ? level * storey : 0),
+      y: h / 2 + (level && house.plans ? standOf(level) : 0),
     }
   }
   // Follow the hand exactly, but travel smoothly whenever the view jumps.
@@ -1139,6 +1150,22 @@ export function world(canvas) {
   }
   const fade = () =>
     canvas.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' })
+  // Where the ground opens for the stair to a cellar: in the house one is in, or else the closest.
+  function pitOf({ walk, inside, pos, mine, cut, level, houses, preview, aerial, showcase }) {
+    if (aerial || showcase || (!walk && (!cut || level === cellar))) return null
+    let i = inside ?? mine
+    if (walk && inside === null) {
+      const far = plots.map((p) => Math.hypot(p.x - pos.x, p.z - pos.z))
+      i = far.indexOf(Math.min(...far))
+      if (!nodes.get(i)?.peek) return null
+    }
+    const house = i === mine && preview ? preview : houses[i]
+    const stair = planAt(house?.plans, cellar).stair
+    if (!stair) return null
+    const { x, z } = plots[i],
+      [x0, z0, x1, z1] = stairHole(stair)
+    return [x + x0, z + z0, x + x1, z + z1]
+  }
   function draw(state) {
     // A picture covers the village until someone goes in.
     if (state.title) return invalidate()
@@ -1231,9 +1258,10 @@ export function world(canvas) {
       }
       shown = glide = null
       camera = perspective
-      const stairs = !outside && state.houses[inside].plans?.[0].stair
-      const step = stairs && stairPosition(stairs, f.x - plots[inside].x, f.z - plots[inside].z)
-      const elevation = step?.riding ? step.height : state.level * storey
+      const floors = !outside && state.houses[inside].plans
+      const elevation = floors
+        ? elevationAt(floors, state.level, f.x - plots[inside].x, f.z - plots[inside].z)
+        : 0
       const bob = tier ? 0.024 * Math.sin(eye.walked * 5.4) : 0
       camera.position.set(f.x, eye.tall + (outside ? bridgeHeight(f.x, f.z) : elevation) + bob, f.z)
       camera.rotation.order = 'YXZ'
@@ -1246,7 +1274,7 @@ export function world(canvas) {
       eye = null
       camera = ortho
       const custom = !walk && (state.preview ?? state.houses[mine])?.plans
-      const tall = !!custom && layout(custom[1]).cells.size > 0
+      const tall = custom ? floorHit(custom, 99) : 0
       let height,
         offset = 0,
         slide = 0,
@@ -1270,7 +1298,7 @@ export function world(canvas) {
           right = aside ? (turns?.left > innerWidth / 2 ? turns.left : dock.left) : innerWidth - left
         const band = Math.max(110, floor - over),
           span = Math.max(200, right - left)
-        let need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4,
+        let need = state.design ? 10 : cut ? 8.6 : 8.4 + 3 * tall,
           wide = state.design ? 14 : 13
         near = state.near ? closeUp(state.houses[mine], cut ? state.level : null) : null
         if (near) {
@@ -1293,10 +1321,8 @@ export function world(canvas) {
             : state.showcase
               ? 3.52
               : cut
-                ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
-                : tall
-                  ? 3.6
-                  : 2.2,
+                ? (state.design ? 0.2 : 0.9) + (custom ? standOf(state.level) : 0)
+                : 2.2 + 1.4 * tall,
           z: near ? f.z + near.z : f.z + 0.42,
           polar,
           yaw,
@@ -1318,6 +1344,7 @@ export function world(canvas) {
       camera.position.copy(aim).add(new T.Vector3().setFromSphericalCoords(v.radius, v.polar, v.yaw))
       camera.lookAt(aim)
     }
+    nature.dig(pitOf(state))
     nature.show({
       outside,
       grass: state.aerial ? 0 : [0, 0.4, 1][tier],

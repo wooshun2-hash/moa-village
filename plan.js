@@ -38,6 +38,19 @@ const onLot = (x, z) => x >= lot.x0 && z >= lot.z0 && x < lot.x1 && z < lot.z1
 // The square a spot on the plot lies in.
 export const squareAt = (x, z) => edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8))
 export const blank = () => ({ edges: [], doors: [], windows: [] })
+// A house has up to four floors: the ground, the second, the third and, last in the list, a cellar.
+export const cellar = 3
+export const over = (level) => [1, 2, null, 0][level]
+export const under = (level) => [cellar, 0, 1, null][level]
+const nothing = blank()
+export const planAt = (plans, level) => plans?.[level] ?? nothing
+export const allFloors = (plans) => [0, 1, 2, cellar].map((level) => planAt(plans, level))
+// Floors that were never built are not kept.
+export function trimFloors(plans) {
+  const list = [...plans]
+  while (list.length > 2 && !list.at(-1).edges.length) list.pop()
+  return list
+}
 // Ground that has not been built on yet.
 export const isLot = (h) => !!h?.plans && h.plans.every((p) => !p.edges.length)
 export function line(a, b) {
@@ -105,11 +118,12 @@ function validSkins(skins) {
 export function validPlans(plans) {
   return (
     Array.isArray(plans) &&
-    plans.length === 2 &&
+    plans.length >= 2 &&
+    plans.length <= 4 &&
     plans.every((p, level) => {
       if (
         !p ||
-        (p.stair != null && (level || !validStair(p.stair))) ||
+        (p.stair != null && (over(level) === null || !validStair(p.stair))) ||
         !Array.isArray(p.edges) ||
         p.edges.length > 400 ||
         !Array.isArray(p.doors) ||
@@ -347,13 +361,14 @@ export function paintRoom(h, level, type, cell, i, c = null) {
       r.level !== level ||
       (list.some((one) => one.has(r.cell)) && (r.type !== type || !room.has(r.cell))),
   )
-  return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-80) }
+  return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-160) }
 }
 // How much of a house begun as bare blocks is finished: outer wall in metres, the rest in rooms.
 export function covered(h) {
   const count = { wall: [0, 0], floor: [0, 0], paper: [0, 0], ceiling: [0, 0] }
   h.plans.forEach((p, level) => {
-    for (const w of layout(p).segments) {
+    // Nobody sees the outside of a cellar.
+    for (const w of level === cellar ? [] : layout(p).segments) {
       if (!w.normal) continue
       const units = unitsOf(w)
       count.wall[1] += units.length / 2
@@ -541,10 +556,10 @@ export const frontDoor = (p) =>
   entries(p)
     .filter((w) => !w.v && w.normal === 1)
     .sort((a, b) => isWide(p, a.id) - isWide(p, b.id) || b.z - a.z)[0]
-export function landing(p, stair) {
+export function landing(p, stair, step = 5.5) {
   const { cells } = layout(p)
   if (stair) {
-    const { x, z } = stairPoint(stair, 5.5)
+    const { x, z } = stairPoint(stair, step)
     return { x, z, yaw: Math.atan2(stair.dx, stair.dz) }
   }
   const [door] = entries(p)
@@ -589,6 +604,13 @@ export function vantage(p, cell) {
 }
 
 export const storey = 2.94
+// How high a floor lies, and where it is drawn while it is being furnished: a cellar is then lifted
+// out of the ground.
+export const heightOf = (level) => (level === cellar ? -1 : level) * storey
+export const standOf = (level) => (level === cellar ? 0 : level * storey)
+// The floor a spot on the outside of the house belongs to.
+export const floorHit = (plans, y) =>
+  [2, 1].find((n) => y > n * storey + 0.1 && planAt(plans, n).edges.length) ?? 0
 export const stairSteps = 5
 function validStair({ x, z, dx, dz }) {
   return (
@@ -611,16 +633,32 @@ export function stairPosition(s, x, z) {
   const riding = along >= 0 && along <= 5 && Math.abs(across) < 1
   return { along, across, riding, height: (storey * along) / 5 }
 }
-export function stairFits(plans, s) {
-  if (!validStair(s)) return false
-  for (const [i, p] of plans.entries()) {
+// The ground a stair takes up between two of its steps, in metres.
+function stairGround(s, from, to) {
+  const [a, b] = [stairPoint(s, from, -1), stairPoint(s, to, 1)]
+  return [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)]
+}
+export const stairHole = (s) => stairGround(s, 0, 5)
+const meet = (a, b) =>
+  a[0] < b[2] - 0.01 && b[0] < a[2] - 0.01 && a[1] < b[3] - 0.01 && b[1] < a[3] - 0.01
+// Whether a stair can go up from this floor: there is floor at both ends, no wall in the way, and
+// the stairs that come up to this floor or go on from the next one keep clear of it.
+export function stairFits(plans, s, level = 0) {
+  if (!validStair(s) || over(level) === null) return false
+  for (const [i, n] of [level, over(level)].entries()) {
+    const p = planAt(plans, n)
     for (let t = i ? 0.5 : -0.5; t <= (i ? 5.5 : 4.5); t += 0.5)
       for (const k of [-0.5, 0, 0.5]) {
         const { x, z } = stairPoint(s, t, k)
         if (!onFloor(p, x, z) || layout(p).segments.some((w) => touches(w, x, z, 0.1))) return false
       }
   }
-  return true
+  const below = under(level) === null ? null : planAt(plans, under(level)).stair,
+    above = planAt(plans, over(level)).stair
+  return (
+    !(below && meet(stairGround(s, -1, 5), stairGround(below, 0, 6))) &&
+    !(above && meet(stairGround(s, 0, 6), stairGround(above, -1, 5)))
+  )
 }
 export function stairRoute(s, level, x, z, u, w) {
   const from = stairPosition(s, x, z),
@@ -629,6 +667,32 @@ export function stairRoute(s, level, x, z, u, w) {
   if (!from.riding && (level ? from.along < 5 : from.along > 0)) return null
   if (!to.riding && to.along >= 0 && to.along <= 5) return null
   return Number(to.along >= 2.5)
+}
+// The floor a step leads to by the stairs of the house, or null where it is blocked.
+export function climb(plans, level, x, z, u, w) {
+  const up = planAt(plans, level).stair,
+    below = under(level),
+    down = below !== null && planAt(plans, below).stair
+  if (up) {
+    const next = stairRoute(up, 0, x, z, u, w)
+    if (next === null) return null
+    if (next) return over(level)
+  }
+  if (down) {
+    const next = stairRoute(down, 1, x, z, u, w)
+    if (next === null) return null
+    if (!next) return below
+  }
+  return level
+}
+// How high someone stands there, also halfway up a stair.
+export function elevationAt(plans, level, x, z) {
+  for (const from of [level, under(level)]) {
+    const stair = from !== null && planAt(plans, from).stair
+    const step = stair && stairPosition(stair, x, z)
+    if (step?.riding) return heightOf(from) + step.height
+  }
+  return heightOf(level)
 }
 export function stairOpening(cells, s) {
   const result = new Set(cells)
@@ -721,24 +785,40 @@ export function keepSkins(before, p) {
   const { skins: _, ...rest } = p
   return Object.keys(skins).length ? { ...rest, skins } : rest
 }
-// An empty upper floor starts as the outline of the floor below.
-export function withUpper(plans) {
-  const [lower, upper] = plans
-  if (upper.edges.length) return plans
-  const edges = layout(lower)
+const outline = (p) =>
+  layout(p)
     .segments.filter((w) => w.normal)
     .flatMap(unitsOf)
+const withFloor = (plans, level, p) =>
+  Array.from({ length: Math.max(plans.length, level + 1) }, (_, i) =>
+    i === level ? p : planAt(plans, i),
+  )
+// An empty upper floor starts as the outline of the floor below.
+export function withUpper(plans, level = 0) {
+  const lower = planAt(plans, level),
+    next = over(level)
+  if (next === null || planAt(plans, next).edges.length) return plans
+  const edges = outline(lower)
   const windows = lower.windows.filter((id) => edges.includes(id) && edges.includes(nextEdge(id)))
-  return [lower, keepLooks({ edges, doors: [], windows, ...(lower.looks && { looks: lower.looks }) })]
+  return withFloor(
+    plans,
+    next,
+    keepLooks({ edges, doors: [], windows, ...(lower.looks && { looks: lower.looks }) }),
+  )
 }
-export function addStair(plans, s) {
-  const [lower, upper] = withUpper(plans)
-  const next = [{ ...lower, stair: s }, upper]
-  return stairFits(next, s) ? next : null
+// A cellar starts as wide as the ground floor. It has no windows and no way in but the stair.
+export const withCellar = (plans) =>
+  planAt(plans, cellar).edges.length
+    ? plans
+    : withFloor(plans, cellar, { ...blank(), edges: outline(plans[0]) })
+export function addStair(plans, s, level = 0) {
+  const both = withUpper(plans, level)
+  const next = both.map((p, i) => (i === level ? { ...p, stair: s } : p))
+  return stairFits(next, s, level) ? next : null
 }
 // The valid stair whose middle is closest to a point, facing the preferred way if it can.
-export function nearestStair(plans, x, z, turn, reach = 3.5) {
-  const pair = withUpper(plans)
+export function nearestStair(plans, x, z, turn, reach = 3.5, level = 0) {
+  const pair = withUpper(plans, level)
   for (let k = 0; k < 4; k++) {
     const [dx, dz] = [
       [0, -1],
@@ -752,7 +832,7 @@ export function nearestStair(plans, x, z, turn, reach = 3.5) {
         const gap = Math.hypot(i + dx * 2.5 - x, j + dz * 2.5 - z)
         if (gap <= reach) near.push({ gap, s: { x: i, z: j, dx, dz } })
       }
-    const best = near.sort((a, b) => a.gap - b.gap).find(({ s }) => stairFits(pair, s))
+    const best = near.sort((a, b) => a.gap - b.gap).find(({ s }) => stairFits(pair, s, level))
     if (best) return { stair: best.s, turn: (turn + k) % 4 }
   }
   return null
@@ -982,24 +1062,28 @@ export function strays(p) {
     return !inside(a, b) && !inside(c, d)
   }).length
 }
-// Finds the stair a place in a changed house, or does without it.
+// Finds the stairs a place in a changed house, or does without them.
 export function keepStair(plans) {
-  const { stair, ...lower } = plans[0]
-  if (!stair || stairFits(plans, stair)) return { plans, stair: 'same' }
-  const bare = [lower, plans[1]]
-  const facing = [
-    [0, -1],
-    [1, 0],
-    [0, 1],
-    [-1, 0],
-  ].findIndex(([dx, dz]) => dx === stair.dx && dz === stair.dz)
-  const found =
-    layout(lower).cells.size &&
-    layout(plans[1]).cells.size &&
-    nearestStair(bare, stair.x + stair.dx * 2.5, stair.z + stair.dz * 2.5, facing, 12)
-  return found
-    ? { plans: [{ ...lower, stair: found.stair }, plans[1]], stair: 'moved' }
-    : { plans: bare, stair: 'gone' }
+  let said = 'same'
+  for (const level of [0, cellar, 1]) {
+    const { stair, ...lower } = planAt(plans, level)
+    if (!stair || stairFits(plans, stair, level)) continue
+    const bare = plans.map((p, i) => (i === level ? lower : p))
+    const facing = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ].findIndex(([dx, dz]) => dx === stair.dx && dz === stair.dz)
+    const found =
+      layout(lower).cells.size &&
+      layout(planAt(plans, over(level))).cells.size &&
+      nearestStair(bare, stair.x + stair.dx * 2.5, stair.z + stair.dz * 2.5, facing, 12, level)
+    plans = found ? bare.map((p, i) => (i === level ? { ...lower, stair: found.stair } : p)) : bare
+    if (!found) said = 'gone'
+    else if (said === 'same') said = 'moved'
+  }
+  return { plans, stair: said }
 }
 // A front door in the middle of the street side, windows beside it and one at the back.
 export function withOpenings(p) {
@@ -1095,9 +1179,9 @@ export function farWalls(p, quadrant) {
 export function keepSides(parts, before, after, inYard) {
   return parts.map((p) => {
     const level = p.level ?? 0
-    const was = onFloor(before[level], p.x, p.z)
-    if (was === onFloor(after[level], p.x, p.z) || (!was && !inYard(p))) return p
-    const { cells } = layout(after[level])
+    const was = onFloor(planAt(before, level), p.x, p.z)
+    if (was === onFloor(planAt(after, level), p.x, p.z) || (!was && !inYard(p))) return p
+    const { cells } = layout(planAt(after, level))
     let best = p,
       gap = Infinity
     for (let i = lot.x0; i < lot.x1; i++)
