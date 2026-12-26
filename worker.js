@@ -1,6 +1,7 @@
 import { DurableObject, WorkerEntrypoint } from 'cloudflare:workers'
 import { Room, newRoomCode } from './room.js'
 import { Keeper, answer, forget } from './keeper.js'
+import { toolLock } from './tool-lock.js'
 
 const store = (exports) => ({
   village: (code) => exports.Village.getByName(code),
@@ -24,6 +25,10 @@ export default {
       return new Response(null, { status: 403 })
     const wants = { '/new': 'POST', '/keep': 'POST', '/drop': 'POST', '/me': 'GET' }[url.pathname]
     if (wants === req.method) {
+      if (url.pathname === '/new') {
+        const lock = await toolLock(req, env, 'class-village', url.searchParams.get('lang') === 'en' ? 'en' : 'ko')
+        if (lock) return reply({ lock }, 403)
+      }
       let user = null
       try {
         user = await whoIs(req, env)

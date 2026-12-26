@@ -4040,11 +4040,19 @@ const deskNow = () => ({
   link: location.origin + location.pathname + '?room=' + code,
   list: members,
 })
+// When the admin has locked this tool, the account server draws the notice.
+function showToolLock(lock) {
+  const script = document.createElement('script')
+  script.src = 'https://auth.chubbyedu.com/lock.js'
+  script.onload = () => window.chubbyLock?.(lock)
+  document.head.append(script)
+}
 async function openVillage(mode) {
   try {
-    const res = await fetch('/new?mode=' + mode, { method: 'POST' })
+    const res = await fetch('/new?mode=' + mode + '&lang=' + (english ? 'en' : 'ko'), { method: 'POST' })
+    const made = await res.json().catch(() => ({}))
+    if (made.lock) return showToolLock(made.lock)
     if (!res.ok) throw Error()
-    const made = await res.json()
     lobby.rememberRoom(made.code, made.key)
     connect(made.code, '', { teacherKey: made.key })
   } catch {
