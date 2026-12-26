@@ -363,8 +363,8 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     const { x, z } = plots[i],
       pond = plots[12]
     const list = []
-    if (Math.abs(x - riverX(z)) < 12) list.push('강이 보여요')
-    if (i !== 12 && Math.hypot(x - pond.x - 1, z - pond.z - 8.5) < 20) list.push('연못 광장 근처')
+    if (Math.abs(x - riverX(z)) < 14) list.push('강이 보여요')
+    if (i !== 12 && Math.hypot(x - pond.x - 1, z - pond.z - 8.5) < 24) list.push('연못 광장 근처')
     if (i % 5 === 0 || i % 5 === 4) list.push('숲이 가까워요')
     if (i === 12) list.push('광장 바로 앞')
     return (list.length ? list : ['조용한 골목']).map((v) => '<i>' + v + '</i>').join('')

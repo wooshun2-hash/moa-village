@@ -19,7 +19,7 @@ function reply(house) {
 }
 test('The room reports a refused save, and an out-of-range house can be repaired', () => {
   const h = starter()
-  h.parts.push(extra('선인장', 6.75, 3.5))
+  h.parts.push(extra('선인장', 8.75, 3.5))
   assert.deepEqual(reply(h), [{ type: 'rejected', seq: 7 }])
   assert.deepEqual(reply(keepInYard(h)), [{ type: 'saved', seq: 7 }])
 })

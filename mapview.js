@@ -17,7 +17,7 @@ export function ground({ pos, yaw, pitch, zoom }, screen, x, y) {
     z: pos.z + south - Math.sin(yaw) * right - Math.cos(yaw) * ahead,
   }
 }
-export const within = ({ x, z }) => ({ x: clamp(x, -42, 42), z: clamp(z, -3, 101) })
+export const within = ({ x, z }) => ({ x: clamp(x, -54, 54), z: clamp(z, -5, 120) })
 // The view after a change, with the ground at one point of the screen kept where it was. `held` is
 // the spot to keep there when it is not the one there now.
 export function around(view, change, screen, x, y, held = ground(view, screen, x, y)) {

@@ -15,7 +15,7 @@ test('A dragged spot follows the hand, and the map ends at the edge of the villa
   const held = ground(view, screen, 600, 350)
   same(ground(around(view, {}, screen, 700, 300, held), screen, 700, 300), held)
   const far = around(view, {}, screen, 90000, 350, held)
-  assert.ok(Math.abs(far.pos.x) <= 42)
+  assert.ok(Math.abs(far.pos.x) <= 54)
   assert.equal(around(view, { pitch: 9 }, screen, 0, 0).pitch, tilt[1])
 })
 test('Two fingers turn, spread and tilt', () => {

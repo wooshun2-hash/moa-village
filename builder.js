@@ -4,7 +4,7 @@ import {
   addStair,
   convert,
   coords,
-  cols,
+  along,
   drawWall,
   farWalls,
   isOuter,
@@ -27,7 +27,7 @@ import {
   strays,
   shutRooms,
   hasEntrance,
-  rows,
+  lot,
   spacedSlots,
   stairPosition,
   storey,
@@ -109,8 +109,8 @@ export function createBuilder({
     return { x: (at.x - o.x) * 2 + 10, z: (at.z - o.z) * 2 + 8 }
   }
   const bound = (p) => ({
-    x: Math.max(0, Math.min(cols, Math.round(p.x))),
-    z: Math.max(0, Math.min(rows, Math.round(p.z))),
+    x: Math.max(lot.x0, Math.min(lot.x1, Math.round(p.x))),
+    z: Math.max(lot.z0, Math.min(lot.z1, Math.round(p.z))),
   })
   // Distance on screen from the pointer to an upright line, so tall and low walls feel the same.
   function reach(e, x, z, height) {
@@ -175,7 +175,7 @@ export function createBuilder({
         said.push('새 방으로 들어가는 문도 달아 주세요')
     }
     if (!validPlans(both)) {
-      toast('한 층에 벽 140칸과 문·창문 50개까지 놓을 수 있어요')
+      toast('한 층에 벽 200칸과 문·창문 80개까지 놓을 수 있어요')
       return false
     }
     const kept = keepStair(both)
@@ -302,23 +302,23 @@ export function createBuilder({
     }
     const y = lev() * storey + 0.16
     const boxes = [
-      ...[0, rows].map((z) => ({
-        x: 0,
+      ...[lot.z0, lot.z1].map((z) => ({
+        x: X((lot.x0 + lot.x1) / 2),
         y,
         z: Z(z),
-        w: cols / 2,
+        w: (lot.x1 - lot.x0) / 2,
         h: 0.03,
         d: 0.06,
         c: '#ffffff',
         solid: true,
       })),
-      ...[0, cols].map((x) => ({
+      ...[lot.x0, lot.x1].map((x) => ({
         x: X(x),
         y,
-        z: 0,
+        z: Z((lot.z0 + lot.z1) / 2),
         w: 0.06,
         h: 0.03,
-        d: rows / 2,
+        d: (lot.z1 - lot.z0) / 2,
         c: '#ffffff',
         solid: true,
       })),
@@ -458,13 +458,10 @@ export function createBuilder({
   function row(e) {
     // Windows already there are passed over and kept.
     const slots = new Set([...openingSlots(plan(), 'windows'), ...plan().windows]),
-      from = coords(drag.first),
-      pace = nextEdge(drag.first) - drag.first
+      from = coords(drag.first)
     const list = (dir) => {
       const ids = []
-      for (let id = drag.first; slots.has(id) && coords(id).v === from.v; id += 2 * pace * dir) {
-        const at = coords(id)
-        if (from.v ? at.x !== from.x : at.z !== from.z) break
+      for (let id = drag.first; slots.has(id); id = along(id, 2 * dir)) {
         ids.push(id)
       }
       return ids
@@ -486,8 +483,8 @@ export function createBuilder({
 
   // The one-metre tile under a point.
   function tile(at) {
-    const x = Math.max(0, Math.min(cols - 2, Math.floor(at.x / 2) * 2)),
-      z = Math.max(0, Math.min(rows - 2, Math.floor(at.z / 2) * 2))
+    const x = Math.max(lot.x0, Math.min(lot.x1 - 2, Math.floor(at.x / 2) * 2)),
+      z = Math.max(lot.z0, Math.min(lot.z1 - 2, Math.floor(at.z / 2) * 2))
     return { type: 'rub', a: { x, z }, b: { x: x + 2, z: z + 2 } }
   }
   function rub({ a, b }) {
@@ -598,14 +595,14 @@ export function createBuilder({
   const isFirst = () => !lev() && !plan().edges.length
   // A first room is never a thin strip: it grows to at least four by three tiles.
   function roomy(a, b) {
-    const side = (from, to, least, most) => {
+    const side = (from, to, least, start, most) => {
       const ahead = to >= from ? 1 : -1
       if (Math.abs(to - from) >= least) return [from, to]
       const end = from + ahead * least
-      return end < 0 ? [least, 0] : end > most ? [most - least, most] : [from, end]
+      return end < start ? [start + least, start] : end > most ? [most - least, most] : [from, end]
     }
-    const [ax, bx] = side(a.x, b.x, 8, cols),
-      [az, bz] = side(a.z, b.z, 6, rows)
+    const [ax, bx] = side(a.x, b.x, 8, lot.x0, lot.x1),
+      [az, bz] = side(a.z, b.z, 6, lot.z0, lot.z1)
     return { a: { x: ax, z: az }, b: { x: bx, z: bz } }
   }
   function move(e) {
@@ -663,8 +660,8 @@ export function createBuilder({
     } else if (tool === 'room') {
       let { a, b } = was.ghost?.type === 'room' ? was.ghost : {}
       if (!moved) {
-        const x = Math.max(0, Math.min(cols - 8, Math.round(was.drag.free.x) - 4)),
-          z = Math.max(0, Math.min(rows - 6, Math.round(was.drag.free.z) - 3))
+        const x = Math.max(lot.x0, Math.min(lot.x1 - 8, Math.round(was.drag.free.x) - 4)),
+          z = Math.max(lot.z0, Math.min(lot.z1 - 6, Math.round(was.drag.free.z) - 3))
         a = { x, z }
         b = { x: x + 8, z: z + 6 }
       }
@@ -701,11 +698,7 @@ export function createBuilder({
     if (tool === 'pick' || tool === 'erase') {
       const hit = find(e)
       const at = tool === 'erase' && !hit && grid(e)
-      const on =
-        at &&
-        layout(plan()).cells.has(
-          at.x < 0 || at.z < 0 ? -1 : Math.floor(at.x) + Math.floor(at.z) * (cols + 1),
-        )
+      const on = at && onFloor(plan(), X(at.x), Z(at.z))
       ghost = hit ? { type: 'hit', hit } : on ? tile(at) : null
     } else if (tool === 'room' || tool === 'wall') {
       const at = grid(e)

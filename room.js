@@ -14,7 +14,7 @@ export const newRoomCode = () =>
 export const modes = ['pick', 'random', 'order']
 const inOrder = [2, 1, 3, 0, 4, ...Array.from({ length: 25 }, (_, i) => i + 5)]
 function validHouse(h) {
-  const coord = (n) => Number.isFinite(n) && Math.abs(n) <= 6
+  const coord = (n) => Number.isFinite(n) && Math.abs(n) <= 8
   const color = (c) => c == null || (typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c))
   return (
     h &&

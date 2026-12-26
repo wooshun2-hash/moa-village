@@ -25,7 +25,7 @@ T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.re
 			return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.5, 0.4, max( off.x, off.y ) ) );`,
 )
 // The part of the village covered by `rooms`, in quarters of a metre.
-export const roomMap = { x: -48, z: -16, w: 96, d: 128, per: 4 }
+export const roomMap = { x: -58, z: -20, w: 116, d: 144, per: 4 }
 {
   const { w, d, per } = roomMap
   const map = new T.DataTexture(new Uint8Array(w * d * per * per * 4), w * per, d * per)

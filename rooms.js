@@ -42,8 +42,8 @@ export function chartRooms(i, house) {
   const plot = plots[i],
     levels = floors(house)
   const from = (at, start) => Math.floor((at - start) * roomMap.per)
-  const [u0, u1] = [from(plot.x - 6, roomMap.x), from(plot.x + 6, roomMap.x)],
-    [w0, w1] = [from(plot.z - 5, roomMap.z), from(plot.z + 5, roomMap.z)]
+  const [u0, u1] = [from(plot.x - 8, roomMap.x), from(plot.x + 8, roomMap.x)],
+    [w0, w1] = [from(plot.z - 7, roomMap.z), from(plot.z + 5, roomMap.z)]
   let changed = false
   for (let w = w0; w <= w1; w++)
     for (let u = u0; u <= u1; u++) {

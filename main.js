@@ -106,7 +106,7 @@ import {
 import { additions } from './collection.js'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { world } from './world.js'
-import { keepInYard, reach } from './yard.js'
+import { inReach, keepInYard, reach } from './yard.js'
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('#game'),
   dialog = $('dialog')
@@ -608,7 +608,7 @@ function overview(full = false) {
   s.zoom = full ? mapZoom() : 1
   s.pitch = full ? 1.04 : 0.77
   s.yaw = full ? (lying() ? -Math.PI / 2 : 0) : 0.24
-  s.pos = full ? { x: 0, z: choosing && lying() ? 31 : 47 } : { x: 0, z: 10 }
+  s.pos = full ? { x: 0, z: choosing && lying() ? 37 : 56 } : { x: 0, z: 10 }
   render()
 }
 function showcase(i) {
@@ -2863,7 +2863,7 @@ function tap(e) {
   if (s.aerial) {
     const p = game.point(e.clientX, e.clientY, 1.5)
     if (p) {
-      const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 6 && Math.abs(a.z - p.z) < 6)
+      const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 8 && Math.abs(a.z - p.z) < 7.5)
       if (i >= 0) showcase(i)
     }
     return
@@ -2910,7 +2910,8 @@ function tap(e) {
     const other = typeof hit === 'number' && hit !== selection.index && own().parts[hit]
     if (other && !(lookup[other.id].type === 'decor' && lookup[other.id].kind === 2))
       return choose(lookup[other.id], hit)
-    if (Math.abs(x) > reach.x || Math.abs(z) > reach.z) return toast('내 집과 마당 안에 놓아 주세요')
+    if (Math.abs(x) > reach.x || z < -reach.back || z > reach.front)
+      return toast('내 집과 마당 안에 놓아 주세요')
     if (!park(x, z, { limit: 1.6 })) return toast('여기엔 놓을 자리가 없어요')
     selection.moved = true
     putDown()
@@ -3126,8 +3127,7 @@ canvas.onpointermove = (e) => {
   if (drag.item) {
     const at = localPoint(e)
     if (!at) return
-    const x = Math.max(-reach.x, Math.min(reach.x, at.x - drag.item.x)),
-      z = Math.max(-reach.z, Math.min(reach.z, at.z - drag.item.z)),
+    const { x, z } = inReach(at.x - drag.item.x, at.z - drag.item.z),
       was = selection.x + ',' + selection.z
     if (park(x, z, { limit: 2.5 }) && was !== selection.x + ',' + selection.z) {
       s.preview = draft()
@@ -3389,7 +3389,7 @@ function stepTo(x, z) {
       render()
     }
   } else {
-    if (x < -46 || x > 46 || z < -6 || z > 101) return false
+    if (x < -58 || x > 58 || z < -9 || z > 121) return false
     if (intoRiver(x, z) && !intoRiver(pos.x, pos.z)) return false
     if (bumps(game.woods, pos, { x, z })) return false
     let min = Infinity,

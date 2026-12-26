@@ -39,6 +39,7 @@ import {
   withOpenings,
   hasEntrance,
   isOuter,
+  lot,
 } from './plan.js'
 test('Templates convert to editable walls. Removing an outer edge opens the room.', () => {
   for (const width of [4, 6, 7.5, 9]) {
@@ -67,7 +68,7 @@ test('L plan, windows, openings and two independent floor plates', () => {
   assert(blocked(p, -2.5, 3))
   assert(onFloor(p, landing(p).x, landing(p).z))
   assert(!validPlans([p, { ...q, doors: [q.windows[0]] }]))
-  assert(!validPlans([{ ...p, edges: [edge(20, 1)] }, q]))
+  assert(!validPlans([{ ...p, edges: [edge(lot.x1, 1)] }, q]))
 })
 test('Stairs automatically create an upstairs landing, cut the floor, and work in both directions', () => {
   const plans = samplePlans()
@@ -274,7 +275,7 @@ test('Looks sent to the server are checked', () => {
     assert(!ok(bad))
   assert(!ok({ [id]: { i: 0, c: 'red' } }))
   assert(!ok({ [id]: { i: 0, bare: 'yes' } }))
-  assert(!ok(Object.fromEntries(Array.from({ length: 61 }, (_, n) => [n, { i: 0 }]))))
+  assert(!ok(Object.fromEntries(Array.from({ length: 81 }, (_, n) => [n, { i: 0 }]))))
 })
 test('A wide door is one door made of the places side by side', () => {
   const plain = convert({ ...starter(), width: 9 })[0]
@@ -318,4 +319,30 @@ test('a room set against windows takes them out, and the house keeps a front doo
   // Away from any window nothing changes.
   const apart = settle(house, addRoom(house, { x: 0, z: 4 }, { x: 4, z: 10 }))
   assert.deepEqual([apart.plan.windows.length, apart.lost.windows], [house.windows.length, false])
+})
+test('Walls of houses from before the ground grew keep their numbers and their places', () => {
+  for (let z = 0; z <= 16; z++)
+    for (let x = 0; x <= 20; x++) {
+      assert.equal(edge(x, z), x + z * 21)
+      assert.equal(edge(x, z, true), x + z * 21 + 357)
+    }
+  const seen = new Set()
+  for (const v of [false, true])
+    for (let z = lot.z0; z <= lot.z1; z++)
+      for (let x = lot.x0; x <= lot.x1; x++) {
+        const id = edge(x, z, v)
+        assert(!seen.has(id))
+        seen.add(id)
+        assert.deepEqual(coords(id), { x, z, v, dx: x + Number(!v), dz: z + Number(v) })
+      }
+})
+test('A house fills the whole ground, over the line where it once ended', () => {
+  const p = withOpenings(addRoom(blank(), { x: lot.x0, z: lot.z0 }, { x: lot.x1, z: lot.z1 }))
+  assert(validPlans([p, blank()]))
+  assert.equal(layout(p).cells.size, 28 * 20)
+  assert.deepEqual(rectangles(layout(p).cells), [{ x: 0, z: -1, w: 14, d: 10 }])
+  assert.equal(layout(p).segments.filter((w) => w.v).length, 2)
+  assert.equal(wallRun(p, edge(lot.x0, 0, true)).length, 20)
+  assert.equal(pushWall(p, edge(lot.x0, 0, true), 3).moved, 3)
+  assert(onFloor(p, 6.9, -5.9) && !onFloor(p, 7.1, 0) && !onFloor(p, 0, 4.1))
 })

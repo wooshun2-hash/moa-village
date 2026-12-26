@@ -1,6 +1,7 @@
 // Where a thing can stand: never through a wall, a stair or another thing.
 // Boxes are { x0, x1, y0, y1, z0, z1 }, heights measured from the floor of the storey.
 import { lookup } from './catalog.js'
+import { reach } from './yard.js'
 import { layout, onFloor, stairPoint, storey } from './plan.js'
 import { place } from './walk.js'
 import { deck, decks } from './walls.js'
@@ -279,7 +280,7 @@ export function createFit(boxesOf) {
     for (const [dx, dz, far] of spiral) {
       if (far > limit) break
       const at = { ...p, x: p.x + dx, z: p.z + dz }
-      if (Math.abs(at.x) > 5.75 || Math.abs(at.z) > 5.25) continue
+      if (Math.abs(at.x) > reach.x || at.z < -reach.back || at.z > reach.front) continue
       if (indoors(house, level, at.x, at.z) !== side) continue
       if (!clash(house, at, others, walls, known)) return far ? at : p
     }

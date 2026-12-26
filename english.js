@@ -147,8 +147,8 @@ const sentences = {
   '벽을 누르면 문이 붙어요. 방 사이 문은 1층을 눌러요':
     'Press a wall to add a door. For doors between rooms, press 1F',
   '지울 것을 눌러요. 바닥은 끌어요': 'Press what you want to erase. Drag to erase floor',
-  '한 층에 벽 140칸과 문·창문 50개까지 놓을 수 있어요':
-    'Each floor holds up to 140 wall pieces and 50 doors and windows',
+  '한 층에 벽 200칸과 문·창문 80개까지 놓을 수 있어요':
+    'Each floor holds up to 200 wall pieces and 80 doors and windows',
   '여기는 계단이 지나가는 자리예요': 'The stairs pass through here',
   '벽이 닿은 창문은 뺐어요.': 'Windows the walls touched came out.',
   '현관문은 앞쪽에 새로 달았어요.': 'You have a new front door.',
