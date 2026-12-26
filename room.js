@@ -96,6 +96,8 @@ const within = (n, low, high) => Number.isInteger(n) && n >= low && n <= high
 // A lesson goes from the teacher's slides over building to visiting each other.
 export const [gather, explain, build, visit] = [0, 1, 2, 3]
 export const mostSlides = 20
+// How long a nickname may be. Some from before this limit have up to ten letters and stay as they are.
+export const longestName = 6
 const slideText = (text, most) =>
   typeof text === 'string'
     ? text
@@ -506,9 +508,21 @@ export class Room {
     if (!/^[a-f0-9-]{36}$/.test(data.token) || typeof data.name !== 'string' || !data.name.trim())
       return socket.close(4000, 'name')
     const rows = this.rows('SELECT * FROM plots ORDER BY id')
-    const name = data.name.trim().slice(0, 10)
-    const named = rows.find((r) => r.name === name)
     let existing = rows.find((r) => r.token === data.token)
+    const typed = data.name.trim().slice(0, 10)
+    const short = typed.slice(0, longestName).trim()
+    const named =
+      rows.find((r) => r.name === typed) ??
+      rows.find((r) => r.name === short) ??
+      // An older, longer nickname of which no more can be typed now.
+      rows.find(
+        (r) =>
+          r !== existing &&
+          r.name.length > longestName &&
+          r.name.startsWith(short) &&
+          short.length === longestName,
+      )
+    const name = named?.name ?? short
     if (data.recover != null) {
       if (!this.guess(socket, () => named && same(data.recover, this.recoveryCode(named.id)))) return
       existing = named
@@ -537,6 +551,7 @@ export class Room {
       JSON.stringify({
         type: 'ready',
         id,
+        name,
         plots: this.residents({ mine: id }),
         praises: this.praises(),
         lesson: this.lesson(),

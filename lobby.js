@@ -182,7 +182,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
   const nameStep = () =>
     '<form id="nameForm"><h2>별명을 알려 주세요</h2>' +
     (errorLine(at.message) || '<p>친구들에게 이 이름으로 보여요</p>') +
-    '<input name="name" aria-label="별명" required maxlength="10" autocomplete="off" placeholder="별명" value="' +
+    '<input name="name" aria-label="별명" required maxlength="6" autocomplete="off" placeholder="6자까지" value="' +
     safe(at.name) +
     '"><button class="go"' +
     (at.busy ? ' disabled>들어가는 중' : '>' + safe(at.code) + ' 마을 들어가기') +

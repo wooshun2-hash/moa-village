@@ -72,7 +72,7 @@ export function slideHtml(slide, { safe, picture }) {
       (lines.length > 1 ? ' list' : '') +
       (slide.body.length > 130 || lines.length > 4 ? ' small' : '') +
       '">' +
-      lines.map((line) => '<p>' + safe(line) + '</p>').join('') +
+      lines.map((line) => '<p style="--long:' + breadth(line) + '">' + safe(line) + '</p>').join('') +
       '</div>'
     : ''
   const show = cards
