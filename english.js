@@ -784,6 +784,11 @@ export const words = {
   '아직 만든 마을이 없어요': 'No villages yet',
   '로그인하면 계정에 저장한 마을이 나와요': 'Sign in to see the villages in your account',
   '6자까지': 'Up to 6 letters',
+  '마을과 학생들의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.':
+    'and all of its houses and letters will be deleted. This can’t be undone.',
+  '학생들이 집을 다 완성해서 제출하면 눌러 주세요.':
+    'Press this once students have finished and handed in their houses.',
+  '모두 제출했어요. 이제 구경을 열어 주세요.': 'Everyone has handed in. You can open the visits now.',
   '학생 화면 멈추기': 'Stop student screens',
   '학생 화면 돌려주기': 'Give the screens back',
   '학생들과 함께 보기': 'Take the class along',
