@@ -2985,6 +2985,11 @@ main.closed {
   }
 }
 /* An upright window has more room at the bottom. */
+@media (max-aspect-ratio: 1) and (max-width: 720px) {
+  .desk .levels {
+    top: 126px;
+  }
+}
 @media (max-aspect-ratio: 1) {
   .desk .tools.right {
     right: 18px;

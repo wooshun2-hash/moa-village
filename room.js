@@ -459,7 +459,7 @@ export class Room {
     this.show({ id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
-    if (typeof raw !== 'string' || raw.length > 60000) return socket.close(4004, 'size')
+    if (typeof raw !== 'string' || raw.length > 120000) return socket.close(4004, 'size')
     try {
       const data = JSON.parse(raw)
       const player = socket.deserializeAttachment()

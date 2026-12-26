@@ -1298,11 +1298,12 @@ export function world(canvas) {
           right = aside ? (turns?.left > innerWidth / 2 ? turns.left : dock.left) : innerWidth - left
         const band = Math.max(110, floor - over),
           span = Math.max(200, right - left)
-        let need = state.design ? 10 : cut ? 8.6 : 8.4 + 3 * tall,
-          wide = state.design ? 14 : 13
+        const [c, n] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
+        // All of the building ground shows while rooms are drawn, whichever way it is turned.
+        let need = state.design ? 1.6 + (14 * n + 10 * c) * Math.cos(polar) : cut ? 8.6 : 8.4 + 3 * tall,
+          wide = state.design ? 1 + 14 * c + 10 * n : 13
         near = state.near ? closeUp(state.houses[mine], cut ? state.level : null) : null
         if (near) {
-          const [c, n] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
           need = Math.max(
             5,
             1.06 * ((near.w * n + near.d * c) * Math.cos(polar) + near.h * Math.sin(polar)) + 0.7,
@@ -1323,7 +1324,7 @@ export function world(canvas) {
               : cut
                 ? (state.design ? 0.2 : 0.9) + (custom ? standOf(state.level) : 0)
                 : 2.2 + 1.4 * tall,
-          z: near ? f.z + near.z : f.z + 0.42,
+          z: near ? f.z + near.z : f.z + (state.design ? -0.9 : 0.42),
           polar,
           yaw,
           radius: state.aerial ? 135 : 39,
