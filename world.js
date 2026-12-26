@@ -418,6 +418,8 @@ const moods = {
 }
 export function world(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+  // Asking each shader how it went holds everything up while they are made.
+  renderer.debug.checkShaderErrors = !!import.meta.env?.DEV
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false

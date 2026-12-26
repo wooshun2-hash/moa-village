@@ -73,6 +73,8 @@ export class Village extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env)
     this.room = new Room(ctx, ctx.storage.sql)
+    // Screens ask now and then whether the line still works. This does not wake a sleeping village.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'))
   }
   async create(mode) {
     const key = this.room.create(mode)

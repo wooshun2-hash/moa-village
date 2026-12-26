@@ -1,7 +1,8 @@
 import { fittings } from './collection.js'
 import { validPlans, stairFits } from './plan.js'
-import { lookup, home } from './catalog.js'
+import { lookup, home, plots } from './catalog.js'
 import { vacant } from './demo.js'
+import { diff, patch, seal } from './wire.js'
 
 // No I, O, 0 or 1, so a child can copy a code from paper. 32 letters keep the draw even.
 const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -107,6 +108,16 @@ const slideText = (text, most) =>
         .slice(0, most)
     : ''
 const pictureId = (id) => typeof id === 'string' && /^[a-z0-9]{8,20}$/.test(id)
+// The house after a change, or undefined when the change was not made for this one.
+function changed(was, { from, v, patch: change }) {
+  if (was.v !== from) return
+  try {
+    const house = patch(was.house, change)
+    if (seal(house) === v) return house
+  } catch {
+    // The whole house is asked for instead.
+  }
+}
 // The slides as they are kept, or undefined when they are not slides at all.
 function validDeck(deck) {
   if (!Array.isArray(deck) || !within(deck.length, 1, mostSlides)) return
@@ -140,6 +151,15 @@ export class Room {
     // What the teacher put on the slides.
     sql.exec('CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
     this.misses = []
+    this.seals = new Map()
+  }
+  // The mark of a house as it is kept, worked out once for as long as the house stays the same.
+  sealOf(id, house) {
+    const had = this.seals.get(id)
+    if (had?.text === house) return had.v
+    const v = seal(JSON.parse(house))
+    this.seals.set(id, { text: house, v })
+    return v
   }
   rows(query, ...params) {
     return this.sql.exec(query, ...params).toArray()
@@ -249,35 +269,66 @@ export class Room {
     if (this.lesson().stage === visit) return this.wrapped()
     return new Set(this.rows('SELECT id FROM plots').map((r) => r.id))
   }
-  // The village as a teacher sees it, or as the child on plot `mine` does.
-  residents({ teacher = false, mine } = {}) {
+  // The village as a teacher sees it, or as the child on plot `mine` does. A `light` screen hears
+  // only the mark of each house and asks for those it has not got.
+  residents({ teacher = false, mine, light = false, own } = {}) {
     const wrapped = this.wrapped(),
       hidden = this.hidden()
     return this.rows('SELECT * FROM plots ORDER BY id').map(({ id, name, house }) => {
       if (hidden.has(id) && !teacher && id !== mine) return { id, name, gift: true }
-      return { id, name, gift: wrapped.has(id), house: JSON.parse(house) }
+      const plot = { id, name, gift: wrapped.has(id) }
+      if (light) plot.v = this.sealOf(id, house)
+      // A child's own house comes along at once, unless they still have it.
+      if (!light || (id === mine && ![true, plot.v].includes(own))) plot.house = JSON.parse(house)
+      return plot
     })
+  }
+  // The houses a light screen asks for, as far as it may see them.
+  lend(socket, viewer, ids) {
+    if (!Array.isArray(ids) || ids.length > plots.length) return
+    const hidden = this.hidden()
+    const list = ids.map((id) => {
+      const [row] =
+        Number.isInteger(id) && (viewer.teacher || id === viewer.id || !hidden.has(id))
+          ? this.rows('SELECT house FROM plots WHERE id=?', id)
+          : []
+      return row ? { id, v: this.sealOf(id, row.house), house: JSON.parse(row.house) } : { id }
+    })
+    socket.send(JSON.stringify({ type: 'houses', list }))
   }
   // Tell the others about a house. While classmates may not see it, they hear only that the box is
   // there, and hear nothing at all of ordinary saves.
-  show({ id, name, house }, except, { quiet = false, opened = false } = {}) {
+  show({ id, name, house }, except, { quiet = false, opened = false, was } = {}) {
     const gift = this.wrapped().has(id),
       secret = this.hidden().has(id)
-    const full = JSON.stringify({ type: 'update', id, name, gift, house, opened })
+    const tell = (more) => JSON.stringify({ type: 'update', id, name, gift, ...more })
     const box = JSON.stringify({ type: 'update', id, name, gift: true })
+    let full, light
     for (const client of this.ctx.getWebSockets()) {
       const viewer = client.deserializeAttachment()
       if (client === except || client.readyState !== 1 || !viewer) continue
-      if (!secret || viewer.teacher || viewer.id === id) client.send(full)
+      if (!secret || viewer.teacher || viewer.id === id)
+        client.send(
+          viewer.light
+            ? // Light screens hear what changed since the house as it was.
+              (light ??= tell({
+                v: seal(house),
+                ...(was && { from: was.v, patch: diff(was.house, house) }),
+                ...(opened && { opened }),
+              }))
+            : (full ??= tell({ house, opened })),
+        )
       else if (!quiet && !opened) client.send(box)
     }
   }
   // Every child gets the village anew when it opens for visits or closes again.
   unveil() {
     for (const client of this.ctx.getWebSockets()) {
-      const { id } = client.deserializeAttachment() ?? {}
+      const { id, light } = client.deserializeAttachment() ?? {}
       if (id !== undefined && client.readyState === 1)
-        client.send(JSON.stringify({ type: 'village', plots: this.residents({ mine: id }) }))
+        client.send(
+          JSON.stringify({ type: 'village', plots: this.residents({ mine: id, light, own: true }) }),
+        )
     }
   }
   praises() {
@@ -399,13 +450,22 @@ export class Room {
       kind,
       words,
     )
-    this.post([house, writer])
+    const [letter] = this.rows('SELECT * FROM letters ORDER BY id DESC LIMIT 1')
+    this.post([house, writer], { house, letter })
   }
-  post(people) {
+  // `news` is what became of one letter. Light screens hear only that.
+  post(people, news) {
     const posted = this.posted()
     for (const client of this.ctx.getWebSockets()) {
       const who = client.deserializeAttachment()
       if (client.readyState !== 1 || !who || who.choosing) continue
+      if (who.light && news) {
+        const { house, letter, gone } = news
+        const [, n = 0] = posted.find(([id]) => id === house) ?? []
+        const reads = who.teacher || people.includes(who.id)
+        client.send(JSON.stringify({ type: 'mail', house, n, ...(reads && { letter, gone }) }))
+        continue
+      }
       const letters = who.teacher
         ? this.letters()
         : people.includes(who.id)
@@ -414,15 +474,16 @@ export class Room {
       client.send(JSON.stringify({ type: 'letters', posted, letters }))
     }
   }
-  teach(socket, key) {
+  teach(socket, { teacher: key, light }) {
     const right = this.get('key')
     if (!this.guess(socket, () => right && same(key, right))) return
-    socket.serializeAttachment({ teacher: true })
+    socket.serializeAttachment({ teacher: true, ...(light && { light: true }) })
     socket.send(
       JSON.stringify({
         type: 'ready',
         teacher: true,
-        plots: this.residents({ teacher: true }),
+        light: !!light,
+        plots: this.residents({ teacher: true, light }),
         praises: this.praises(),
         lesson: this.lesson(),
         deck: this.deck(),
@@ -449,7 +510,7 @@ export class Room {
       const [letter] = this.rows('SELECT * FROM letters WHERE id=?', Number(data.id))
       if (!letter) return
       this.sql.exec('DELETE FROM letters WHERE id=?', letter.id)
-      this.post([letter.house, letter.writer])
+      this.post([letter.house, letter.writer], { house: letter.house, gone: letter.id })
     }
     if (data.type === 'praise' && this.get('key')) this.praise(-1, data)
     if (data.type === 'letter' && this.get('key')) this.write(socket, -1, data)
@@ -485,15 +546,22 @@ export class Room {
     if (friends.length) this.post(friends)
   }
   // The plot for a new resident, or undefined when they still have to choose.
-  assign(socket, taken, wanted) {
+  assign(socket, taken, wanted, light) {
     const free = inOrder.filter((n) => !taken.has(n))
     if (!free.length) return void socket.close(4001, 'full')
     const { mode } = this.settings()
     if (mode === 'order') return free[0]
     if (mode === 'random') return free[crypto.getRandomValues(new Uint32Array(1))[0] % free.length]
     if (free.includes(wanted)) return wanted
-    socket.serializeAttachment({ choosing: true })
-    socket.send(JSON.stringify({ type: 'choose', plots: this.residents(), lost: wanted != null }))
+    socket.serializeAttachment({ choosing: true, ...(light && { light: true }) })
+    socket.send(
+      JSON.stringify({
+        type: 'choose',
+        light,
+        plots: this.residents({ light }),
+        lost: wanted != null,
+      }),
+    )
   }
   broadcast(data, except) {
     const message = JSON.stringify(data)
@@ -504,7 +572,8 @@ export class Room {
   join(socket, data) {
     if (!this.exists()) return socket.close(4008, 'missing')
     this.visited()
-    if (data.teacher !== undefined) return this.teach(socket, data.teacher)
+    if (data.teacher !== undefined) return this.teach(socket, data)
+    const light = !!data.light
     if (!/^[a-f0-9-]{36}$/.test(data.token) || typeof data.name !== 'string' || !data.name.trim())
       return socket.close(4000, 'name')
     const rows = this.rows('SELECT * FROM plots ORDER BY id')
@@ -530,7 +599,7 @@ export class Room {
     // Checked before space is, so a returning child is asked for a code even in a full village.
     if (named && named !== existing) return socket.close(4002, 'nickname')
     if (!existing && this.settings().locked) return socket.close(4009, 'locked')
-    const id = existing?.id ?? this.assign(socket, new Set(rows.map((r) => r.id)), data.plot)
+    const id = existing?.id ?? this.assign(socket, new Set(rows.map((r) => r.id)), data.plot, light)
     if (id === undefined) return
     const house = existing ? JSON.parse(existing.house) : vacant()
     this.sql.exec(
@@ -546,13 +615,14 @@ export class Room {
       other.serializeAttachment(null)
       other.close(4003, 'replaced')
     }
-    socket.serializeAttachment({ id, name })
+    socket.serializeAttachment({ id, name, ...(light && { light }) })
     socket.send(
       JSON.stringify({
         type: 'ready',
         id,
         name,
-        plots: this.residents({ mine: id }),
+        light,
+        plots: this.residents({ mine: id, light, own: data.own }),
         praises: this.praises(),
         lesson: this.lesson(),
         deck: this.deck(),
@@ -568,12 +638,15 @@ export class Room {
     this.show({ id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
+    // How a screen finds out that its line is dead. The live site answers this without waking up.
+    if (raw === 'ping') return socket.send('pong')
     const player = socket.deserializeAttachment()
     // Only a teacher sends pictures.
     if (typeof raw !== 'string' || raw.length > (player?.teacher ? 420000 : 120000))
       return socket.close(4004, 'size')
     try {
       const data = JSON.parse(raw)
+      if (player && data.type === 'houses') return this.lend(socket, player, data.ids)
       if (!player || player.choosing) return this.join(socket, data)
       if (player.teacher) return this.manage(socket, data)
       const { id, name } = player
@@ -588,11 +661,15 @@ export class Room {
       if (data.type === 'praise') return this.praise(id, data)
       if (data.type === 'letter') return this.write(socket, id, data)
       if (data.type === 'save') {
-        if (!validHouse(data.house))
-          return socket.send(JSON.stringify({ type: 'rejected', seq: data.seq }))
-        this.sql.exec('UPDATE plots SET house=? WHERE id=?', JSON.stringify(data.house), id)
-        socket.send(JSON.stringify({ type: 'saved', seq: data.seq }))
-        this.show({ id, name, house: data.house }, socket, { quiet: true })
+        const reply = (type) => socket.send(JSON.stringify({ type, seq: data.seq }))
+        const [row] = this.rows('SELECT house FROM plots WHERE id=?', id)
+        const was = row && { house: JSON.parse(row.house), v: this.sealOf(id, row.house) }
+        const house = data.patch ? was && changed(was, data) : data.house
+        if (data.patch && !house) return reply('whole')
+        if (!validHouse(house)) return reply('rejected')
+        this.sql.exec('UPDATE plots SET house=? WHERE id=?', JSON.stringify(house), id)
+        reply('saved')
+        this.show({ id, name, house }, socket, { quiet: true, was })
       }
       if (data.type === 'wrap' && typeof data.on === 'boolean') {
         if (data.on === this.wrapped().has(id)) return

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync } from 'node:fs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { shelfAt, shelfOf, sections } from './shelves.js'
@@ -24,10 +24,6 @@ test('The sample village and the ready houses hold only things there are', () =>
   for (const house of [...demoHouses(starter()), ...Array.from({ length: 8 }, (_, i) => starter(i))])
     for (const p of house.parts) assert.ok(lookup[p.id], p.id)
 })
-test('The sheet of card pictures has a row for every addition', () => {
-  const rows = Math.ceil(additions.length / 16)
-  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8')
-  const main = readFileSync(new URL('./main.js', import.meta.url), 'utf8')
-  assert.ok(css.includes('background-size: 1600% ' + rows * 100 + '%'))
-  assert.ok(main.includes('(item.shelf ? ' + (rows - 1) + ' : 27)'))
+test('Every sixteen things on the shelves have a strip of pictures', () => {
+  assert.equal(readdirSync(new URL('./shelf', import.meta.url)).length, Math.ceil(items.length / 16))
 })

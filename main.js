@@ -3,7 +3,6 @@ import { around, ground, heightOf as mapHeight, nearest, tilt, twoFingers } from
 import { createLobby } from './lobby.js'
 import { canSignIn, signIn, signOutAt, site } from './signin.js'
 import { advance, bumps } from './walk.js'
-import { fit, furnitureSolids } from './solids.js'
 import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
 import { createControl } from './control.js'
@@ -113,14 +112,33 @@ import {
   Grid2X2,
   Shovel,
 } from 'lucide'
-import { additions } from './collection.js'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
-import { world } from './world.js'
+import { createHouses, createSaver } from './wire.js'
 import { inReach, keepInYard, reach } from './yard.js'
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('#game'),
   dialog = $('dialog')
-const game = world(canvas)
+// The village in 3D comes after the first page. Until then it does nothing when it is told something.
+let fit,
+  furnitureSolids,
+  scene = null
+const nothing = () => {}
+const game = new Proxy(
+  {},
+  {
+    get: (_, name) => (scene ? scene[name] : nothing),
+    set: (_, name, v) => Reflect.set(scene, name, v),
+  },
+)
+// Pictures of the things on the shelves, sixteen in a row each.
+const strips = import.meta.glob('./shelf/*.webp', { eager: true, query: '?url', import: 'default' })
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+const scenery = () =>
+  import('./scenery.js').then((parts) => {
+    ;({ fit, furnitureSolids } = parts)
+    return parts.world
+  })
+const world = scenery().catch(() => wait(2500).then(scenery))
 function read(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem('moa:' + key) ?? 'null') ?? fallback
@@ -141,6 +159,7 @@ const english = document.documentElement.lang === 'en'
 const demo = route.has('demo')
 const exteriorDemo = route.get('demo') === 'exterior'
 const planDemo = exteriorDemo || route.get('demo') === 'plan'
+if (demo) await world
 const saveKey = exteriorDemo
   ? 'sample-exterior'
   : planDemo
@@ -174,7 +193,7 @@ function twoStorey() {
   return h
 }
 // Houses built before things kept clear of walls and of each other are put in order when opened.
-const mend = (h) => fit.tidy(h, true).house
+const mend = (h) => (fit ? fit.tidy(h, true).house : h)
 const saves = () =>
   demoHouses(read(saveKey, planDemo ? twoStorey() : demo ? modern() : vacant())).map(mend)
 const s = {
@@ -217,7 +236,9 @@ let names = {},
   warned = null,
   socket,
   online = false,
-  seq = 0
+  seq = 0,
+  // Whether the village sends and takes only what changed. One from before a new version may not.
+  light = false
 let history = [],
   future = [],
   saved = read('favorites', []),
@@ -277,8 +298,13 @@ function toast(text) {
   toastTimer = setTimeout(() => ($('#toast').className = ''), text.length > 30 ? 4500 : 2400)
 }
 const noises = createSound(() => sound)
-game.setMood(mood)
-game.setEffects(effects)
+async function buildWorld() {
+  const create = await world
+  scene = create(canvas)
+  game.setMood(mood)
+  game.setEffects(effects)
+}
+if (demo) await buildWorld()
 const lobby = createLobby({ button, modal, safe, svg, read, store })
 const builder = createBuilder({
   game,
@@ -360,6 +386,7 @@ function update() {
     : tab !== 3 && !isLot(own())
   if (s.design) return builder.refresh()
   s.title = covered()
+  if (!scene) return
   spot()
   if (hanging()) {
     if (builder.tool !== hanging()) builder.use(hanging())
@@ -378,7 +405,36 @@ function sync() {
   }
   store(seat('pending', code, nickname), own())
   saveStatus = online ? '저장 중' : '재연결 대기'
-  if (online) send({ type: 'save', house: own(), seq: ++seq })
+  if (!online) return
+  if (!light) send({ type: 'save', house: own(), seq: ++seq })
+  else if (!saver.save(own())) allSaved()
+}
+function allSaved() {
+  forget(seat('pending', code, nickname))
+  saveStatus = '저장됨'
+}
+const saver = createSaver(send)
+// Classmates whose box opens as soon as their house has arrived.
+const unpacking = new Set()
+const houses = createHouses({
+  send,
+  // First what is nearest to where we look.
+  order: (ids) => {
+    const at = s.walk ? s.pos : plots[s.mine]
+    const far = (i) => Math.hypot(plots[i].x - at.x, plots[i].z - at.z)
+    return ids.sort((a, b) => far(a) - far(b))
+  },
+  arrived: (id, house) => {
+    s.houses[id] = house
+    if (!unpacking.delete(id)) return
+    s.gifts[id] = false
+    if (house && !front) game.unwrap(id, 10)
+  },
+})
+// The house on a plot as the village tells of it: all of it, or its mark.
+function borrow({ id, house, v }) {
+  if (house) houses.keep(id, house, v)
+  return house ?? (v ? houses.want(id, v) : null)
 }
 // Things left without a spot by a new wall go away only when `clear` is set.
 function change(made, clear = false, note = '') {
@@ -1350,8 +1406,7 @@ function specials() {
   )
 }
 function itemCard(item) {
-  // The place of its picture: the second sheet starts where the additions do.
-  const index = lookup[item.id].index - (item.shelf ? items.length - additions.length : 0)
+  const { index } = lookup[item.id]
   return (
     '<button data-do="item:' +
     item.id +
@@ -1369,12 +1424,10 @@ function itemCard(item) {
     '">' +
     svg(Heart) +
     '</i>' +
-    '<span class="art ' +
-    (item.shelf ? 'moreArt' : '') +
-    '" style="background-position:' +
+    '<span class="art" style="background-image:url(' +
+    strips['./shelf/' + Math.floor(index / 16) + '.webp'] +
+    ');background-position:' +
     ((index % 16) / 15) * 100 +
-    '% ' +
-    (Math.floor(index / 16) / (item.shelf ? 17 : 27)) * 100 +
     '%"></span><strong>' +
     (variant && item.room >= 0 ? styles[item.style] : item.name) +
     '</strong></button>'
@@ -2456,7 +2509,7 @@ function action(id, arg) {
       overview(true)
       break
     case 'settle':
-      send({ name: choosing.name, token: choosing.token, plot: choosing.spot })
+      send({ name: choosing.name, token: choosing.token, plot: choosing.spot, light: true })
       break
     case 'copyLink': {
       const { link } = deskNow()
@@ -2614,6 +2667,8 @@ function action(id, arg) {
       dialog.close()
       if (!online) toast('다시 연결된 뒤에 눌러 주세요')
       else {
+        // The house as it stands now goes first.
+        if (light) saver.flush()
         send({ type: 'wrap', on: id === 'wrap' })
         if (id === 'wrap')
           toast(
@@ -3669,12 +3724,24 @@ onresize = () => {
   render()
 }
 let last = 0,
+  // Whether houses of others have changed since the village was last drawn.
+  stirred = false,
+  stirAt = 0,
   listenAt = 0,
   tickAt = 0,
   refreshAt = { x: 0, z: 0 }
+const loading = $('#loading')
 function step(now) {
   requestAnimationFrame(step)
   s.title = covered()
+  loading.hidden = !!scene || s.title
+  if (!scene) {
+    if (now > tickAt) {
+      tickAt = now + 250
+      tick()
+    }
+    return
+  }
   if (looking() && !strolling()) document.exitPointerLock()
   if (s.walk && !s.aerial && !s.showcase) {
     const swung = game.doors(
@@ -3692,6 +3759,12 @@ function step(now) {
       night: mood === 'night',
       water: s.walk ? Math.abs(s.pos.x - riverX(s.pos.z)) : 99,
     })
+  }
+  // While thirty children build at once, the village is drawn anew a few times a second at most.
+  if (stirred && now > stirAt) {
+    stirAt = now + 200
+    stirred = false
+    update()
   }
   game.animate(Math.min(0.25, (now - last) / 1000), dialog.open)
   game.draw(seen())
@@ -4008,6 +4081,9 @@ function showFront() {
   presenting = false
   led = deck = lesson = null
   pictures.clear()
+  houses.clear()
+  saver.start(null)
+  unpacking.clear()
   s.houses = saves()
   s.gifts = {}
   leaveDesign()
@@ -4029,11 +4105,16 @@ function settle(data) {
   s.gifts = {}
   praises.clear()
   for (const p of data.praises ?? []) stick(...p)
+  light = !!data.light
+  houses.restart()
+  unpacking.clear()
   for (const p of data.plots) {
     names[p.id] = p.name
-    s.houses[p.id] = p.house ?? null
+    // What the saver has is what the village has, or the house would have come along.
+    s.houses[p.id] = p.id === data.id ? (p.house ?? saver.last.house) : borrow(p)
     s.gifts[p.id] = p.gift
   }
+  houses.ask()
 }
 function takeLesson(next) {
   const before = lesson
@@ -4113,9 +4194,18 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
     (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room/' + roomCode,
   )
   socket = ws
-  ws.onopen = () => send(teacherKey ? { teacher: teacherKey } : { name, token, recover })
+  const kept = code === roomCode && nickname === name ? saver.last?.v : undefined
+  ws.onopen = () =>
+    send({
+      ...(teacherKey ? { teacher: teacherKey } : { name, token, recover, own: kept }),
+      light: true,
+    })
+  heardAt = Date.now()
+  triedAt = 0
   ws.onmessage = (e) => {
     if (socket !== ws) return
+    heardAt = Date.now()
+    if (e.data === 'pong') return
     const data = JSON.parse(e.data)
     const { id, type } = data
     if (teacher) queueMicrotask(drawControl)
@@ -4126,6 +4216,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       code = roomCode
       teacher = teacherKey
       online = true
+      tries = 0
       front = false
       holding = { owned: data.owned, expires: data.expires }
       lobby.rememberRoom(code, teacher)
@@ -4152,6 +4243,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       nickname = name
       s.mine = id
       online = true
+      tries = 0
       front = false
       choosing = null
       recovery = data.recovery
@@ -4162,13 +4254,11 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       from = recover = undefined
       store('room', { code, name })
       settle(data)
+      saver.start(s.houses[id])
       saveStatus = '저장됨'
       if (unsaved) s.houses[id] = keepInYard(unsaved)
-      const mended = mend(s.houses[id])
-      if (unsaved || mended !== s.houses[id]) {
-        s.houses[id] = mended
-        sync()
-      }
+      if (unsaved) sync()
+      tidyUp()
       if (again) {
         if (homebound() && s.walk && !s.showcase) changeMode(false)
         else if (s.inside !== null && !canVisit(s.inside)) visit(s.inside)
@@ -4248,20 +4338,34 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       const opened = []
       for (const p of data.plots) {
         if (p.id === s.mine) continue
-        if (s.gifts[p.id] && !p.gift) opened.push(p.id)
+        const house = borrow(p)
+        // A box stays closed until the house for it is there.
+        const late = !p.gift && !house && !!p.v && s.gifts[p.id]
+        if (s.gifts[p.id] && !p.gift && !late) opened.push(p.id)
+        unpacking[late ? 'add' : 'delete'](p.id)
         names[p.id] = p.name
-        s.houses[p.id] = p.house ?? null
-        s.gifts[p.id] = p.gift
+        s.houses[p.id] = house
+        s.gifts[p.id] = p.gift || late
+        if (!p.v) houses.unwant(p.id)
       }
+      houses.ask()
       if (choosing) return render()
       if (homebound()) return s.walk ? changeMode(false) : render()
       leaveDesign()
       overview(true)
-      if (opened.length) noises.play('unwrap')
+      if (opened.length || unpacking.size) noises.play('unwrap')
       opened.forEach((i, n) => setTimeout(() => !front && game.unwrap(i, 10), 250 + n * 130))
-    } else if (type === 'letters') {
-      posted = new Map(data.posted)
+    } else if (type === 'houses') {
+      const before = markup()
+      houses.receive(data.list)
+      showChange(before)
+    } else if (type === 'letters' || type === 'mail') {
       const had = unread()
+      if (type === 'mail') {
+        posted.set(data.house, data.n)
+        if (data.letter) data.letters = [...letters, data.letter]
+        if (data.gone) data.letters = letters.filter((l) => l.id !== data.gone)
+      } else posted = new Map(data.posted)
       if (data.letters) letters = data.letters
       if (!teacher && unread() > had) {
         noises.play('praise')
@@ -4290,13 +4394,23 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       refreshDesk()
     } else if (type === 'update' || type === 'cleared') {
       const before = markup()
+      // A teacher's list says who is there and who is done, not what the houses look like.
+      const listed = type === 'cleared' || !data.patch || s.gifts[id] !== data.gift
       if (type === 'update') {
         names[id] = data.name
         s.gifts[id] = data.gift
         // Our own house comes back only to say that the box was opened or closed.
-        if (id !== s.mine || teacher || choosing) s.houses[id] = data.house ?? null
+        if (id !== s.mine || teacher || choosing) {
+          if (!data.v) houses.unwant(id)
+          s.houses[id] = data.v ? houses.change(id, data) : (data.house ?? null)
+          if (data.opened && !s.houses[id]) {
+            unpacking.add(id)
+            s.gifts[id] = true
+          }
+          houses.ask()
+        }
         if (data.opened) {
-          game.unwrap(id)
+          if (!unpacking.has(id)) game.unwrap(id)
           noises.play('unwrap')
           if (id === s.mine && !teacher && !choosing) showcase(id)
           else toast(data.name + '의 집이 완성됐어요!')
@@ -4305,6 +4419,8 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         delete names[id]
         praises.delete(id)
         for (const given of praises.values()) given.delete(id)
+        houses.drop(id)
+        unpacking.delete(id)
         s.houses[id] = null
         s.gifts[id] = false
       }
@@ -4312,20 +4428,13 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         choosing.spot = null
         toast('방금 다른 친구가 고른 필지예요')
       }
-      refreshDesk()
-      if (
-        s.inside === id &&
-        (!canVisit(id) || (s.level && !planAt(data.house.plans ?? [], s.level).edges.length))
-      )
-        visit(id)
-      // Replacing the buttons mid-press would swallow the tap, so leave them unless they changed.
-      else if (markup() !== before) render()
-      else update()
-    } else if ((type === 'saved' || type === 'rejected') && data.seq === seq) {
-      if (type === 'saved') {
-        forget(seat('pending', code, nickname))
-        saveStatus = '저장됨'
-      } else {
+      if (listed) refreshDesk()
+      showChange(before)
+    } else if (type === 'saved' || type === 'rejected' || type === 'whole') {
+      const done = light ? saver.answer(type, data.seq, own()) : data.seq === seq && type
+      if (!done) return
+      if (done === 'saved') allSaved()
+      else {
         saveStatus = '저장 안 됨'
         toast('집을 저장하지 못했어요. 방금 바꾼 것을 되돌려 보세요')
       }
@@ -4339,10 +4448,45 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
     saveStatus = '다시 연결 중'
     if (front) toast('마을에 연결하고 있어요')
     render()
-    setTimeout(() => {
-      if (socket === ws) connect(roomCode, name, { from, recover, teacherKey })
-    }, 2500)
+    // At once the first time, then less and less often, and never the whole class together.
+    const pause = Math.min(8000, 400 * 2 ** tries++) * (0.7 + 0.6 * Math.random())
+    redial = () => socket === ws && connect(roomCode, name, { from, recover, teacherKey })
+    setTimeout(redial, pause)
   }
+}
+// A line can be dead without the browser noticing, so ask when nothing was heard for a while.
+let heardAt = 0,
+  triedAt = 0,
+  tries = 0,
+  redial = null
+const patience = 15000
+setInterval(() => {
+  if (!online || !light || socket?.readyState !== 1) return
+  const now = Date.now()
+  // Something big is still on its way out.
+  if (socket.bufferedAmount > 0 && now - heardAt < 60000) return
+  if (triedAt > heardAt) {
+    if (now - triedAt > patience) {
+      const dead = socket
+      const lost = dead.onclose
+      dead.onclose = null
+      dead.close()
+      lost({ code: 1006 })
+    }
+  } else if (now - heardAt > 8000) {
+    triedAt = now
+    socket.send('ping')
+  }
+}, 2000)
+addEventListener('online', () => !online && redial?.())
+// The house of someone else changed, came or went.
+function showChange(before) {
+  const upstairs = s.houses[s.inside]?.plans ?? []
+  if (s.inside !== null && (!canVisit(s.inside) || (s.level && !planAt(upstairs, s.level).edges.length)))
+    visit(s.inside)
+  // Replacing the buttons mid-press would swallow the tap, so leave them unless they changed.
+  else if (markup() !== before) render()
+  else stirred = true
 }
 function refused(reason, roomCode, name, from, teacherKey) {
   if (code || choosing) showFront()
@@ -4398,6 +4542,24 @@ else if (demo && route.get('view') === 'visit') {
   enter()
 } else if (demo) render()
 if (planDemo && route.get('view') === 'design') action('design')
+// Puts the own house in order once the shapes of all things are known.
+function tidyUp() {
+  if (!fit || teacher || choosing || !own()) return
+  const mended = mend(own())
+  if (mended === own()) return
+  s.houses[s.mine] = mended
+  sync()
+}
+if (!demo)
+  buildWorld().then(
+    () => {
+      if (!code) s.houses = s.houses.map((h) => h && mend(h))
+      else tidyUp()
+      // What someone is typing on the first page stays as it is.
+      if (!front) render()
+    },
+    () => loading.classList.add('failed'),
+  )
 requestAnimationFrame(step)
 const previous = read('room', null)
 if (previous && !previous.teacher) claimOldSeat(previous.code, previous.name)
@@ -4422,6 +4584,16 @@ if (import.meta.env.DEV)
     s,
     spot: (x, y, z) => game.project(s.mine, x, y, z),
     selected: () => selection,
+    online: () => online,
+    act: action,
+    // Puts `n` more pots into the yard.
+    edit(n) {
+      const h = structuredClone(own())
+      for (let i = 0; i < n; i++) h.parts.push(part('garden3', -4.5 + (h.parts.length % 13) * 0.7, 4.4))
+      s.houses[s.mine] = h
+      sync()
+      render()
+    },
     quiet(on, was = (window.__was ??= { refresh: game.refresh, draw: game.draw })) {
       Object.assign(game, on ? { refresh() {}, draw() {} } : was)
       if (!on) game.refresh(seen())

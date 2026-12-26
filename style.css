@@ -289,8 +289,7 @@ h1 {
 .art {
   width: 77px;
   height: 77px;
-  background-image: url(/catalog.webp);
-  background-size: 1600% 2800%;
+  background-size: 1600% 100%;
   background-repeat: no-repeat;
   filter: drop-shadow(0px 4px 2px #633a1620);
 }
@@ -652,10 +651,6 @@ dialog .soft {
   .modes {
     top: 9px;
   }
-}
-.art.moreArt {
-  background-image: url(/collection.webp);
-  background-size: 1600% 1800%;
 }
 
 .levels {
@@ -1674,6 +1669,53 @@ button.pin:active:not(:disabled) {
   }
 }
 
+/* While the village in 3D is still on its way over a slow line. */
+#loading {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: #cfeccb;
+  font-size: 18px;
+  font-weight: 800;
+}
+#loading[hidden] {
+  display: none;
+}
+#loading i {
+  width: 46px;
+  height: 46px;
+  border: 6px solid #fff;
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: loading 0.9s linear infinite;
+}
+#loading p {
+  margin: 0;
+}
+#loading button {
+  display: none;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 14px;
+  color: #fff;
+  background: var(--green);
+  font: inherit;
+}
+#loading.failed i {
+  display: none;
+}
+#loading.failed button {
+  display: block;
+}
+@keyframes loading {
+  to {
+    rotate: 1turn;
+  }
+}
 #turn {
   display: none;
 }
