@@ -14,6 +14,10 @@ export default defineConfig(({ command, isPreview }) => ({
       build: {
         rolldownOptions: {
           input: ['index.html', 'en/index.html'],
+          // The 3D library stays the same from one version to the next, and so does its name.
+          output: {
+            codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] },
+          },
         },
       },
     },

@@ -1,0 +1,10 @@
+# The names of these change with what is in them.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+# Pictures are kept for a day, and shown at once while a newer one is looked for.
+/*.webp
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/*.svg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/*.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

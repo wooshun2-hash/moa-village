@@ -30,12 +30,15 @@ try {
     scene.add(sun)
     const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 100)
     const renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true })
+    renderer.setClearColor(0x000000, 0)
     const size = 144
-    const sheets = []
-    for (const entries of [items.slice(0, 448), items.slice(448)]) {
-      const rows = Math.ceil(entries.length / 16)
-      renderer.setSize(size * 16, size * rows)
-      if (sheets.length) renderer.clear()
+    // One picture for every sixteen things in a row, so that a shelf loads only what it shows.
+    const strips = []
+    const strip = Object.assign(document.createElement('canvas'), { width: size * 16, height: size })
+    for (let from = 0; from < items.length; from += 16) {
+      const entries = items.slice(from, from + 16)
+      renderer.setSize(size * 16, size)
+      renderer.clear()
       renderer.autoClear = false
 
       for (const [index, item] of entries.entries()) {
@@ -76,12 +79,15 @@ try {
           ).applyQuaternion(camera.quaternion),
         )
         camera.updateProjectionMatrix()
-        renderer.setViewport((index % 16) * size, (rows - 1 - Math.floor(index / 16)) * size, size, size)
+        renderer.setViewport(index * size, 0, size, size)
         renderer.render(scene, camera)
         scene.remove(group)
         group.children.forEach((o) => o.dispose())
       }
-      sheets.push(renderer.domElement.toDataURL('image/webp', 0.95))
+      const pen = strip.getContext('2d')
+      pen.clearRect(0, 0, strip.width, strip.height)
+      pen.drawImage(renderer.domElement, 0, 0)
+      strips.push(strip.toDataURL('image/webp', 0.86))
     }
     renderer.setSize(256, 256)
     renderer.clear()
@@ -93,13 +99,13 @@ try {
     camera.zoom = 0.224
     camera.updateProjectionMatrix()
     renderer.render(scene, camera)
-    return [...sheets, renderer.domElement.toDataURL()]
+    return [renderer.domElement.toDataURL(), ...strips]
   })
-  console.log('Both sheets rendered with valid model bounds')
-  mkdirSync('public', { recursive: true })
-  writeFileSync('public/catalog.webp', Buffer.from(result[0].split(',')[1], 'base64'))
-  writeFileSync('public/collection.webp', Buffer.from(result[1].split(',')[1], 'base64'))
-  writeFileSync('public/house.png', Buffer.from(result[2].split(',')[1], 'base64'))
+  const [icon, ...strips] = result.map((data) => Buffer.from(data.split(',')[1], 'base64'))
+  console.log(strips.length + ' strips rendered with valid model bounds')
+  mkdirSync('shelf', { recursive: true })
+  strips.forEach((data, i) => writeFileSync('shelf/' + i + '.webp', data))
+  writeFileSync('public/house.png', icon)
 } finally {
   await browser.close()
   await server.close()

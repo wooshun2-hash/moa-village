@@ -19,10 +19,10 @@ try {
   await page.route('**/main.js', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.goto(server.resolvedUrls.local[0])
   for (const [name, from, to, view] of [
-    ['home', [3840, 2160], [2240, 1260], {}],
+    ['home', [3840, 2160], [1600, 900], {}],
     // Phones held sideways: the house stands above a taller row of buttons.
-    ['home-wide', [3728, 1720], [1864, 860], { fov: 48, look: [0, 4.3, 0] }],
-    ['home-tall', [1800, 2400], [1200, 1600], { fov: 58, look: [0, 2.5, 0] }],
+    ['home-wide', [3728, 1720], [1400, 646], { fov: 48, look: [0, 4.3, 0] }],
+    ['home-tall', [1800, 2400], [1000, 1333], { fov: 58, look: [0, 2.5, 0] }],
   ]) {
     const data = await page.evaluate(
       async ([from, to, view]) => {
@@ -34,7 +34,7 @@ try {
         const pen = canvas.getContext('2d')
         pen.imageSmoothingQuality = 'high'
         pen.drawImage(image, 0, 0, ...to)
-        return canvas.toDataURL('image/webp', 0.82)
+        return canvas.toDataURL('image/webp', 0.8)
       },
       [from, to, view],
     )
