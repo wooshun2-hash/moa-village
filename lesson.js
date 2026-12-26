@@ -1,4 +1,4 @@
-import { Mail, MailOpen, Pause, PenLine, Play, Send, Square, Timer, Trash2 } from 'lucide'
+import { Mail, MailOpen, PenLine, Send, Trash2 } from 'lucide'
 import { createElement } from 'lucide'
 
 const svg = (icon) => createElement(icon).outerHTML
@@ -22,63 +22,6 @@ export function clockText(ms) {
 
 // The windows for running a lesson and for the mailboxes.
 export function createLesson({ button, modal, safe, nameOf }) {
-  const choice = (action, values, current, label) =>
-    '<div class="segments">' +
-    values
-      .map((v) => button(action + ':' + v, null, label(v), label(v), v === current ? 'on' : ''))
-      .join('') +
-    '</div>'
-  function plan(lesson, left, { done, all }) {
-    const running = lesson.ends !== null
-    modal(
-      '수업 진행',
-      '<div class="plan"><section><h3>몇 차시인가요?</h3><div class="counter">' +
-        button('lessonNo:-1', null, '−', '차시 줄이기', 'soft', !lesson.n) +
-        '<strong>' +
-        (lesson.n ? lessonName(lesson.n) : '없음') +
-        '</strong>' +
-        button('lessonNo:1', null, '+', '차시 늘리기', 'soft') +
-        '</div><form id="goalForm"><input name="goal" maxlength="20" autocomplete="off" aria-label="오늘 할 일" placeholder="오늘 할 일 (예: 지붕 꾸미기)" value="' +
-        safe(lesson.goal) +
-        '"><button class="soft">저장</button></form></section><section><h3>제한 시간</h3>' +
-        (left === null
-          ? choice('timer', minutes, null, (m) => m + '분') +
-            '<form id="timeForm"><input name="minutes" type="number" min="1" max="180" required aria-label="분" placeholder="직접 입력"><button class="soft">분 시작</button></form>'
-          : '<strong class="clock" data-clock>' +
-            clockText(left) +
-            '</strong><div class="row">' +
-            (left
-              ? button(
-                  running ? 'timer:pause' : 'timer:go',
-                  running ? Pause : Play,
-                  running ? '멈추기' : '이어서',
-                  '',
-                  'soft',
-                )
-              : '') +
-            button('timer:more', Timer, '5분 더', '5분 더 주기', 'soft') +
-            button('timer:stop', Square, '끝내기', '타이머 끝내기', 'soft') +
-            '</div>') +
-        '</section><section class="across stroll"><div><h3>마을 산책</h3><p class="hint">' +
-        (lesson.walk
-          ? '학생들이 마을을 돌아다니고 친구 집을 구경해요.'
-          : '지금은 자기 집만 지어요. 집이 완성되면 열어 주세요.') +
-        ' 완성한 집 <b data-done>' +
-        done +
-        '/' +
-        all +
-        '</b></p></div>' +
-        choice('stroll', ['off', 'on'], lesson.walk ? 'on' : 'off', (v) =>
-          v === 'on' ? '열기' : '닫기',
-        ) +
-        '</section><section class="across"><h3>한 사람이 쓸 후기와 편지</h3>' +
-        choice('quota', [0, 1, 2, 3, 5, 10], lesson.quota, (n) => (n ? n + '통' : '쓰지 않기')) +
-        '<p class="hint">완성된 친구 집에 남길 수 있어요. 쓴 글은 받은 친구와 선생님만 봐요.' +
-        (lesson.quota && !lesson.walk ? ' 편지를 쓰려면 마을 산책을 열어 주세요.' : '') +
-        '</p></section></div>',
-      'broad',
-    )
-  }
   const sheet = (letter, heading, extra = '') =>
     '<article class="letter kind' +
     letter.kind +
@@ -104,7 +47,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
               late.map((id) => safe(nameOf(id)) + ' ' + count(id) + '/' + quota).join(', ')
             : '모두 다 썼어요!') +
           '</p>'
-        : '<p class="hint">‘수업 진행’에서 편지 수를 정하면 학생들이 쓸 수 있어요.</p>') +
+        : '<p class="hint">왼쪽 콘솔에서 편지 수를 정하면 학생들이 쓸 수 있어요.</p>') +
         '<div class="letters">' +
         [...letters]
           .reverse()
@@ -172,5 +115,5 @@ export function createLesson({ button, modal, safe, nameOf }) {
     )
   }
   const starter = (kind, i) => starters[kind][i]
-  return { plan, allLetters, mailbox, paper, starter }
+  return { allLetters, mailbox, paper, starter }
 }

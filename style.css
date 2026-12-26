@@ -2283,20 +2283,6 @@ dialog[open] {
   font-style: normal;
   line-height: 21px;
 }
-.plan {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.plan section {
-  padding: 16px;
-  border-radius: 18px;
-  background: #f1f6f2;
-}
-.plan .across {
-  grid-column: 1 / -1;
-}
-.plan h3,
 .letters h3 {
   display: flex;
   align-items: center;
@@ -2304,82 +2290,8 @@ dialog[open] {
   margin: 0 0 11px;
   font-size: 17px;
 }
-.plan .hint {
-  margin: 10px 0 0;
-}
-.plan .segments {
-  background: #dfe9e2;
-}
-.plan .segments button {
-  flex: 1;
-  height: 42px;
-  padding: 0 4px;
-  font-weight: 700;
-}
-.plan .soft {
-  background: #fff;
-}
-.plan .stroll {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.plan .stroll > div:first-child {
-  flex: 1;
-}
-.plan .stroll h3 {
-  margin-bottom: 0;
-}
-.plan .stroll .hint {
-  margin-top: 5px;
-}
-.plan .stroll .segments {
-  flex: none;
-  width: 200px;
-}
 .modes .shut {
   color: #7d8a83;
-}
-.counter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.counter button {
-  width: 48px;
-  height: 48px;
-  font-size: 24px;
-}
-.counter strong,
-.plan .clock {
-  font-size: 32px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.plan .clock {
-  display: block;
-  margin-bottom: 12px;
-  border-radius: 14px;
-  font-size: 46px;
-  line-height: 1.25;
-  text-align: center;
-}
-.plan form {
-  display: flex;
-  gap: 7px;
-  margin-top: 11px;
-}
-.plan input {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  margin: 0;
-  font-size: 16px;
-}
-.plan form button {
-  flex: none;
-  height: 44px;
-  white-space: nowrap;
 }
 .letters {
   max-height: min(56vh, 480px);
@@ -2454,17 +2366,6 @@ dialog[open] {
     min-width: 50px;
     padding: 3px 7px;
     font-size: 15px;
-  }
-  .plan section {
-    padding: 9px 12px;
-  }
-  .plan h3 {
-    margin-bottom: 6px;
-    font-size: 15px;
-  }
-  .plan .clock {
-    margin-bottom: 6px;
-    font-size: 30px;
   }
   #letterForm {
     grid-template-columns: 1fr 1fr;
@@ -3310,5 +3211,240 @@ html:lang(en) .map button {
   html:lang(en) #dock .shelves button {
     font-size: 11px;
     letter-spacing: -0.03em;
+  }
+}
+
+/* The teacher's console: everything that steers a lesson, beside the map. */
+#control {
+  position: fixed;
+  z-index: 3;
+  left: 22px;
+  top: 96px;
+  bottom: 22px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+#control[hidden] {
+  display: none;
+}
+#control.folded {
+  bottom: auto;
+  width: auto;
+}
+#control section {
+  flex: none;
+  padding: 9px 14px;
+  border-bottom: 1px solid #e3ebe5;
+}
+#control section:last-child {
+  border: 0;
+}
+#control button {
+  min-height: 34px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+#control svg {
+  width: 17px;
+  height: 17px;
+}
+#control h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+#control p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #5d6c63;
+}
+#control .segments {
+  border-radius: 12px;
+}
+#control .segments button {
+  flex: 1;
+  padding: 0 2px;
+}
+#control form,
+#control .line {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+#control form button,
+#control .line button {
+  flex: none;
+  padding: 0 11px;
+  background: #eef2ef;
+}
+#control .line button {
+  flex: 1;
+}
+#control input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+#control [data-part='room'] {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--paper);
+}
+#control [data-part='room'] > div {
+  flex: 1;
+  line-height: 1.1;
+}
+#control small {
+  font-size: 12px;
+  color: #5d6c63;
+}
+#control [data-part='room'] strong {
+  display: block;
+  font-size: 27px;
+  letter-spacing: -0.01em;
+  user-select: text;
+}
+#control [data-part='room'] button {
+  width: 36px;
+  height: 36px;
+}
+#control .barred {
+  color: #a93a20;
+  background: #ffe3d8;
+}
+#control [data-part='stroll'] {
+  display: grid;
+  grid-template-columns: 1fr 150px;
+  align-items: center;
+}
+#control [data-part='stroll'] h3 {
+  margin: 0;
+}
+#control .time {
+  display: block;
+  font-size: 40px;
+  line-height: 1.1;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+#control .count {
+  align-items: center;
+  margin: 0;
+}
+#control .count button {
+  flex: none;
+  width: 44px;
+  font-size: 20px;
+}
+#control .count h3 {
+  flex: 1;
+  margin: 0;
+}
+#control .count b {
+  min-width: 58px;
+  text-align: center;
+  font-size: 18px;
+}
+#control [data-part='class'] {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 190px;
+  max-height: max(190px, 100%);
+}
+#control [data-part='class'] h3 {
+  margin-bottom: 4px;
+}
+#control h3 em {
+  margin-right: 6px;
+  font-style: normal;
+  color: var(--green);
+}
+#control h3 button {
+  margin-left: auto;
+  padding: 0 10px;
+  background: #eef2ef;
+}
+#control .pupils {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 -6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#control .pupils button {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 8px;
+  justify-content: flex-start;
+}
+#control .pupils b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#control .pupils small {
+  margin-left: auto;
+  font-weight: 500;
+}
+#control .pupils span {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #5d6c63;
+  background: #eef2ef;
+}
+#control .pupils .done {
+  color: #04694c;
+  background: #d6f2df;
+}
+#control .pupils .on small {
+  color: inherit;
+}
+#control .dot {
+  flex: none;
+  margin: 0 2px 0 0;
+}
+#control [data-part='fold'] {
+  padding: 5px;
+}
+#control [data-part='fold'] button {
+  min-height: 38px;
+  padding: 0 14px;
+}
+@media (min-width: 901px) {
+  .commands .walkbar,
+  .commands #toast {
+    left: calc(50% + 165px);
+  }
+  .commands .mapKeys {
+    display: none;
+  }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  #control {
+    left: 10px;
+    top: 60px;
+    bottom: 10px;
+    width: 286px;
   }
 }

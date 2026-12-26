@@ -199,9 +199,18 @@ const sentences = {
   '같이 놀아 줘서': 'Thank you for playing',
   '다음에 우리': 'Next time, let’s',
   '#차시': 'Lesson #',
-  '수업 진행': 'Lesson',
-  '몇 차시인가요?': 'Which lesson is it?',
   '차시 줄이기': 'Previous lesson',
+  '수업 콘솔': 'Console',
+  '수업 콘솔 펼치기': 'Open the lesson console',
+  '수업 콘솔 접기': 'Fold the lesson console',
+  'QR 코드와 학생 관리': 'QR code and students',
+  차시: 'Lesson',
+  '한 사람이 쓸 편지': 'Letters per student',
+  관리: 'Manage',
+  '왼쪽 콘솔에서 편지 수를 정하면 학생들이 쓸 수 있어요.':
+    'Set the number of letters in the console on the left so that students can write.',
+  '초대 링크를 복사했어요': 'Invitation link copied',
+  '학생들 화면에 보여요': 'Students can see it now',
   '차시 늘리기': 'Next lesson',
   없음: 'None',
   '오늘 할 일': 'Today’s goal',
@@ -217,14 +226,9 @@ const sentences = {
   '5분 더 주기': 'Give 5 more minutes',
   끝내기: 'Stop',
   '타이머 끝내기': 'Stop the timer',
-  '한 사람이 쓸 후기와 편지': 'Reviews and letters per student',
-  통: '',
-  '쓰지 않기': 'Off',
-  '학생들이 마을을 돌아다니고 친구 집을 구경해요.':
-    'Students can walk about and look at each other’s houses.',
-  '지금은 자기 집만 지어요. 집이 완성되면 열어 주세요.':
-    'For now students only build their own house. Open the village when the houses are done.',
-  '완성한 집': 'Finished houses:',
+  '완성한 집': 'Finished',
+  완성됨: 'Done',
+  '# 집 앞으로': 'Visit #',
   '편지를 쓰려면 마을 산책을 열어 주세요.': 'Open the village so that students can deliver letters.',
   '선생님이 마을 산책을 열면 편지를 쓰러 갈 수 있어요.':
     'You can deliver letters once your teacher opens the village.',
@@ -235,13 +239,9 @@ const sentences = {
   '마을 산책이 열렸어요! 친구들 집을 구경해 보세요':
     'The village is open! Go and see your classmates’ houses',
   '집으로 돌아가기': 'Back to my house',
-  '완성된 친구 집에 남길 수 있어요. 쓴 글은 받은 친구와 선생님만 봐요.':
-    'Students leave them at finished houses. Only the friend who lives there and the teacher can read them.',
   '우리 반 편지': 'Class letters',
   '아직 덜 쓴 학생:': 'Still writing:',
   '모두 다 썼어요!': 'Everyone is done!',
-  '‘수업 진행’에서 편지 수를 정하면 학생들이 쓸 수 있어요.':
-    'Set how many letters students may write under “Lesson”.',
   '이 글 지우기': 'Delete this',
   '내 우체통': 'My mailbox',
   '받은 글': 'Received',
@@ -633,7 +633,6 @@ const sentences = {
   '짓던 집 이어서 짓기': 'Continue my house',
   '빈 땅에서 새로 짓기': 'Start over on an empty plot',
   '새로 짓기 시작하면 짓던 집은 사라져요.': 'If you start over, your old house is gone.',
-  복사했어요: 'Copied',
   '이 주소를 복사하세요': 'Copy this address',
   '다른 기기에서 이 마을을 관리할 때 방 코드와 함께 써요. 학생에게 보이지 않게 적어 두세요.':
     'Use it with the room code to manage this village from another device. Write it down where students can’t see it.',

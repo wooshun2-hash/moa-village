@@ -1,11 +1,12 @@
 import { createBuilder, hints } from './builder.js'
-import { around, ground, nearest, tilt, twoFingers } from './mapview.js'
+import { around, ground, heightOf as mapHeight, nearest, tilt, twoFingers } from './mapview.js'
 import { createLobby } from './lobby.js'
 import { canSignIn, signIn, signOutAt, site } from './signin.js'
 import { advance, bumps } from './walk.js'
 import { fit, furnitureSolids } from './solids.js'
 import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
+import { createControl } from './control.js'
 import { clockText, createLesson, lessonName, remaining } from './lesson.js'
 import { intoRiver, riverX } from './streets.js'
 import {
@@ -107,7 +108,6 @@ import {
   Fence,
   Map as MapIcon,
   Mail,
-  Timer,
   Grid2X2,
   Shovel,
 } from 'lucide'
@@ -529,9 +529,58 @@ s.sign = (i) => {
   const name = i === s.mine && !teacher ? nickname || names[i] : names[i]
   return name ? name + '의 집' : titleFor(i)
 }
+// The teacher's console stands to the left of the map, over the village itself.
+const control = createControl($('#control'), {
+  button,
+  safe,
+  nameOf: (i) => names[i],
+  placeOf: (i) => plots[i].name,
+})
+let consoleOpen = read('console', innerHeight > 560 && innerWidth > 900)
+const consoleShown = () => !!teacher && !front && !(s.walk && !s.aerial && !s.showcase)
+function drawControl() {
+  const list = members.length ? new Set(members.filter((m) => m.online).map((m) => m.id)) : null
+  control.draw(
+    consoleShown() &&
+      lesson && {
+        code,
+        locked: desk.locked,
+        lesson: { ...lesson, now: 0 },
+        left: remaining(lesson, skew),
+        houses: Object.keys(names)
+          .map(Number)
+          .sort((a, b) => a - b)
+          .map((id) => ({ id, done: !s.gifts[id] })),
+        letters,
+        online: (id) => list?.has(id),
+        at: s.aerial && !s.fullMap ? spotted : null,
+        open: consoleOpen,
+      },
+  )
+  document.body.classList.toggle('commands', consoleShown() && consoleOpen)
+  tick()
+}
+// How much of the screen the console covers, where there is room for both.
+const besideMap = () => (consoleShown() && consoleOpen && innerWidth > 900 ? 330 : 0)
+// Puts a place in the middle of what the console leaves free.
+function inView({ x, z }) {
+  const screen = screenNow()
+  const aside = ((besideMap() / 2) * mapHeight(screen)) / s.zoom / screen.h
+  return { x: x - Math.cos(s.yaw) * aside, z: z + Math.sin(s.yaw) * aside }
+}
+let spotted = null
+function flyTo(i) {
+  if (!s.aerial) overview()
+  flight = mapped = null
+  near = spotted = i
+  Object.assign(s, { steady: false, fullMap: false, zoom: 2.1, pitch: 0.95, yaw: 0.24 })
+  s.pos = inView(plots[i])
+  render()
+}
 function mapZoom() {
-  const aspect = innerWidth / innerHeight
-  return Math.max(33, 40 / aspect) / (lying() ? Math.max(94, 124 / aspect) : Math.max(124, 108 / aspect))
+  const real = innerWidth / innerHeight,
+    aspect = (innerWidth - besideMap()) / innerHeight
+  return Math.max(33, 40 / real) / (lying() ? Math.max(94, 124 / aspect) : Math.max(124, 108 / aspect))
 }
 // The village is longer than it is wide, so on a wide screen the map lies on its side.
 const lying = () => innerWidth > innerHeight * 1.2
@@ -539,7 +588,7 @@ const screenNow = () => ({ w: innerWidth, h: innerHeight })
 // Where the map is on its way to after a turn of the wheel or a press of a button.
 let flight = null
 // Moves the map with the ground at one spot of the screen kept under the hand.
-function steer(change, x = innerWidth / 2, y = innerHeight / 2, held) {
+function steer(change, x = (innerWidth + besideMap()) / 2, y = innerHeight / 2, held) {
   const { pos, yaw, pitch, zoom } = around(s, change, screenNow(), x, y, held)
   Object.assign(s, { pos, yaw, pitch, zoom, steady: true, fullMap: false })
 }
@@ -617,7 +666,8 @@ function overview(full = false) {
   s.zoom = full ? mapZoom() : 1
   s.pitch = full ? 1.04 : 0.77
   s.yaw = full ? (lying() ? -Math.PI / 2 : 0) : 0.24
-  s.pos = full ? { x: 0, z: choosing && lying() ? 37 : 56 } : { x: 0, z: 10 }
+  s.pos = inView(full ? { x: 0, z: choosing && lying() ? 37 : 56 } : { x: 0, z: 10 })
+  spotted = null
   render()
 }
 function showcase(i) {
@@ -718,11 +768,6 @@ const homebound = () => !!code && !teacher && !choosing && lesson?.walk === fals
 const outdoors = ['walk', 'map', 'fit', 'overview', 'visit', 'square', 'plot', 'enter', 'street'].concat(
   ['findBox', 'nextHouse'],
 )
-const finishedHouses = () => {
-  const all = Object.keys(names)
-  return { done: all.filter((i) => !s.gifts[i]).length, all: all.length }
-}
-const showPlan = () => klass.plan(lesson, remaining(lesson, skew), finishedHouses())
 const canVisit = (i) =>
   !!s.houses[i] && !isLot(s.houses[i]) && (!!teacher || i === s.mine || s.houses[i].open)
 // Blocks take a covering metre by metre, so the ready-made walls are left out but for the Korean posts.
@@ -1447,7 +1492,6 @@ function markup() {
     '<div class="float modes">' +
     (teacher
       ? button('members', School, '우리 반') +
-        button('lessonPlan', Timer, '수업 진행') +
         button('mail', Mail, '편지함' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
       : button('build', Hammer, '집 짓기', '집 짓기', s.walk ? '' : 'on') +
         (homebound()
@@ -1525,6 +1569,15 @@ function markup() {
     ? '<div class="walkbar float">' +
       button('map', MapIcon, '마을 지도') +
       button('fit', Scan, '전체 보기') +
+      (teacher && spotted !== null && names[spotted]
+        ? button(
+            'plot:' + spotted,
+            Footprints,
+            '# 집 앞으로'.replace('#', () => safe(names[spotted])),
+            '집 앞으로',
+            'primary',
+          )
+        : '') +
       (teacher ? '' : button('visit', House, '내 집으로', '내 집으로', 'primary')) +
       '</div><div class="mapKeys float"><b>끌기</b>이동<b>오른쪽 끌기</b>돌리기<b>휠</b>확대<b>Q E</b>회전</div>'
     : s.showcase
@@ -1619,6 +1672,7 @@ function render() {
     if ($('.shelves')) $('.shelves').scrollTop = at[2]
   }
   $('.shelves .on')?.scrollIntoView({ block: 'nearest' })
+  drawControl()
   update()
 }
 function modal(title, content, look = '') {
@@ -2252,7 +2306,7 @@ function action(id, arg) {
     case 'copyLink': {
       const { link } = deskNow()
       navigator.clipboard?.writeText(link).then(
-        () => ($('[data-do=copyLink]').lastChild.textContent = '복사했어요'),
+        () => toast('초대 링크를 복사했어요'),
         () => prompt('이 주소를 복사하세요', link),
       ) ?? prompt('이 주소를 복사하세요', link)
       break
@@ -2428,8 +2482,14 @@ function action(id, arg) {
       )
       break
     }
-    case 'lessonPlan':
-      showPlan()
+    case 'console':
+      consoleOpen = !consoleOpen
+      store('console', consoleOpen)
+      drawControl()
+      if (s.fullMap) overview(true)
+      break
+    case 'spot':
+      flyTo(n)
       break
     case 'lessonNo': {
       const next = (lesson.n ?? 0) + n
@@ -2852,11 +2912,18 @@ document.addEventListener('click', (e) => {
   action(...key.split(':'))
   if (!/^(step|undo|redo)/.test(key)) noises.play('click')
 })
+$('#control').addEventListener('submit', (e) => {
+  e.preventDefault()
+  const data = new FormData(e.target)
+  document.activeElement.blur()
+  if (e.target.id === 'goalForm') {
+    send({ type: 'lesson', goal: data.get('goal') })
+    toast('학생들 화면에 보여요')
+  } else send({ type: 'lesson', clock: Number(data.get('minutes')) })
+})
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
   const data = new FormData(e.target)
-  if (e.target.id === 'goalForm') return send({ type: 'lesson', goal: data.get('goal') })
-  if (e.target.id === 'timeForm') return send({ type: 'lesson', clock: Number(data.get('minutes')) })
   dialog.close()
   if (e.target.id === 'letterForm') {
     if (!online) return toast('다시 연결된 뒤에 보내 주세요')
@@ -3269,7 +3336,7 @@ onblur = () => activeKeys.clear()
 // The key by its place, so that WASD also work while the keyboard is set to Hangul.
 const keyOf = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key).toLowerCase()
 onkeydown = (e) => {
-  if (dialog.open || front || choosing) return
+  if (dialog.open || front || choosing || e.target.closest?.('#control input')) return
   const key = keyOf(e)
   if ((s.design || hanging()) && (key === 'delete' || key === 'backspace')) action('dropPicked')
   if (s.design && key === 'r') action('spin')
@@ -3722,10 +3789,13 @@ let deskTimer
 // Joins and saves both arrive as updates, so gather them before asking for the list again.
 function refreshDesk() {
   if (!teacher || deskTimer) return
-  deskTimer = setTimeout(() => {
-    deskTimer = null
-    if ($('.invite')) send({ type: 'members' })
-  }, 800)
+  deskTimer = setTimeout(
+    () => {
+      deskTimer = null
+      if (teacher) send({ type: 'members' })
+    },
+    $('.invite') ? 800 : 2500,
+  )
 }
 // from: take over the seat this device holds under another nickname. recover: a code typed by the child.
 function connect(roomCode, name, { from, recover, teacherKey } = {}) {
@@ -3748,6 +3818,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
     if (socket !== ws) return
     const data = JSON.parse(e.data)
     const { id, type } = data
+    if (teacher) queueMicrotask(drawControl)
     if (type === 'ready' && data.teacher) {
       const again = teacher && code === roomCode
       code = roomCode
@@ -3764,7 +3835,10 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         return
       }
       overview(true)
-      action('members')
+      // The code is needed as long as nobody is there. Later the map and its console come first.
+      members = []
+      if (!data.plots.length) action('members')
+      else send({ type: 'members' })
     } else if (type === 'ready') {
       // After a dropped connection, carry on where the child was instead of starting over.
       const again = code === roomCode && nickname === name && s.mine === id
@@ -3835,7 +3909,6 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         else if (lesson.quota > (before?.quota ?? 0))
           toast('친구들 집에 후기와 편지를 ' + lesson.quota + '통 남겨 보세요')
       }
-      if ($('.plan')) showPlan()
       if (!s.design && !drag) render()
       else if ($('#brand')) {
         const fresh = document.createElement('template')
@@ -3897,8 +3970,6 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         toast('방금 다른 친구가 고른 필지예요')
       }
       refreshDesk()
-      const count = $('[data-done]')
-      if (count) count.textContent = Object.values(finishedHouses()).join('/')
       if (
         s.inside === id &&
         (!canVisit(id) || (s.level && !planAt(data.house.plans ?? [], s.level).edges.length))
