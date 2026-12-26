@@ -1584,7 +1584,7 @@ function stack(...buttons) {
   return '<div class="float stack">' + buttons.join('') + '</div>'
 }
 function markup() {
-  if (front) return lobby.front()
+  if (front) return lobby.front(account)
   const time = remaining(lesson, skew)
   const busy = (code || choosing) && lesson && (lesson.n || time !== null)
   const brand =
@@ -2364,11 +2364,14 @@ function action(id, arg) {
     case 'teacher':
       deskForm()
       break
+    case 'rooms':
+      roomsForm()
+      break
     case 'language':
       location.href = english ? '/' : '/en/'
       break
     case 'signIn':
-      enterAccount().then((ok) => ok && $('#openForm') && deskForm())
+      enterAccount().then((ok) => ok && refreshForms())
       break
     case 'signOut':
       signOut()
@@ -3865,6 +3868,20 @@ async function deskForm(message) {
   const picked = $('#openForm :checked')?.value
   if (picked && dialog.open) lobby.teacherForm(message, account, picked)
 }
+async function roomsForm() {
+  lobby.roomsForm(account)
+  await whoAmI()
+  if (dialog.open && $('#rooms')) lobby.roomsForm(account)
+}
+// Wherever the account shows, after it or its villages changed.
+function refreshForms() {
+  if (dialog.open && $('#openForm')) deskForm()
+  if (dialog.open && $('#rooms')) roomsForm()
+  if ($('.start')) {
+    $('.start').innerHTML = lobby.doors(account)
+    $('.who').innerHTML = lobby.who(account)
+  }
+}
 async function enterAccount() {
   if (!canSignIn()) {
     location.href = site + location.pathname + '?desk=1'
@@ -3906,7 +3923,7 @@ async function keepVillage(roomCode) {
     holding = { owned: true, expires: false }
     if (inviting()) lobby.classroom(deskNow())
   }
-  if ($('#openForm')) deskForm()
+  refreshForms()
 }
 async function dropVillage() {
   const gone = code
@@ -3973,6 +3990,8 @@ function showFront() {
   front = true
   lobby.go('title')
   overview()
+  // Whoever comes in by a QR code goes past this page at once and is not asked about an account.
+  queueMicrotask(() => $('.start') && whoAmI().then(() => $('.start') && refreshForms()))
 }
 // Fill the village with what the room sent. A plot without an owner is an empty lot.
 function settle(data) {

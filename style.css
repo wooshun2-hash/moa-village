@@ -902,9 +902,7 @@ main:has(.front)::before {
   gap: 8px;
   margin-top: clamp(4px, 2vh, 16px);
 }
-.front.at-title nav button,
-.desk-door,
-.desk-door:hover:not(:disabled) {
+.front.at-title nav button {
   min-height: 40px;
   padding: 0 16px;
   gap: 7px;
@@ -914,12 +912,59 @@ main:has(.front)::before {
   font-size: 15px;
   font-weight: 700;
 }
-.desk-door,
-.desk-door:hover:not(:disabled) {
+.who {
   position: absolute;
-  top: clamp(10px, 3vh, 24px);
+  top: clamp(8px, 2.6vh, 20px);
   right: clamp(12px, 2vw, 28px);
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 15px;
+  border-radius: 24px;
+  background: #fff;
+  color: #0a5a4a;
+  font-size: 15px;
+}
+@media (max-width: 1180px) {
+  .who:has(.in) {
+    padding: 0;
+  }
+  .who span {
+    display: none;
+  }
+}
+#rooms {
+  margin-bottom: 10px;
+}
+#rooms .nobody {
+  padding: 24px;
+  gap: 8px;
+}
+#rooms .nobody p {
+  margin: 0;
+}
+.who:empty {
+  display: none;
+}
+.who svg {
+  width: 18px;
+  height: 18px;
+}
+.who span {
+  font-size: 14px;
+  color: #41544a;
+}
+.who button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  background: #e8f1ec;
+  font-weight: 700;
+}
+.who .in,
+.who .in:hover:not(:disabled) {
+  background: var(--green);
+  color: #fff;
 }
 .at-title .legal {
   position: absolute;
@@ -1000,6 +1045,14 @@ main:has(.front)::before {
   }
   .at-title h1 {
     animation: none;
+  }
+}
+/* Beside the row of small buttons there is no room for the papers. */
+@media (max-width: 1100px) and (min-aspect-ratio: 1) {
+  .at-title .legal {
+    top: 10px;
+    bottom: auto;
+    left: 10px;
   }
 }
 @media (max-aspect-ratio: 1) {

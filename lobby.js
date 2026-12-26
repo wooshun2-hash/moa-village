@@ -4,7 +4,7 @@ import {
   CloudUpload,
   LogOut,
   UserRound,
-  Check,
+  DoorOpen,
   Copy,
   Delete,
   Languages,
@@ -93,43 +93,61 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     '/" target="_blank" rel="noopener">' +
     name +
     '</a>'
-  const title = () => {
+  // Teachers open and make villages here. Children mostly come in by the QR code, past this page.
+  const doors = (me) => {
     const last = read('room', null)
+    const kept = me?.rooms?.length || myRooms().length
+    const own = button('rooms', null, '내 마을 열기', '내 마을 열기', !last && kept ? 'go' : 'plain')
+    const made = button(
+      'teacher',
+      null,
+      last || kept ? '새 마을 만들기' : '마을 만들기',
+      '마을 만들기',
+      last || kept ? 'plain' : 'go',
+    )
+    if (!last) return kept ? own + made : made + own
     return (
-      '<div class="petals">' +
-      '<i></i>'.repeat(9) +
-      '</div><h1><img src="' +
-      document.documentElement.dataset.logo +
-      '" alt="우리 반 마을"></h1>' +
-      button('teacher', School, '선생님', '선생님 · 방 만들기', 'desk-door') +
-      '<div class="start">' +
-      (last
-        ? button(
-            'resume',
-            null,
-            (last.teacher ? '우리 반 마을' : safe(last.name) + '의 집') + ' 이어하기',
-            safe(last.code) + ' 마을 이어하기',
-            'go',
-          )
-        : '') +
       button(
-        'join',
+        'resume',
         null,
-        last ? '다른 마을 입장' : '우리 반 입장',
-        '우리 반 입장',
-        last ? 'plain' : 'go',
+        last.teacher ? '이어서 열기' + ' · ' + safe(last.code) : safe(last.name) + '의 집 이어하기',
+        safe(last.code) + ' 마을 이어하기',
+        'go',
       ) +
-      button('solo', null, '혼자 짓기', '혼자 짓기', 'plain') +
-      '</div><nav>' +
-      button('demo', null, '샘플 마을', '샘플 마을 구경') +
-      button('demoPlan', null, '2층 집', '2층 집 샘플') +
-      button('language', Languages, otherLanguage(), otherLanguage()) +
-      '</nav><p class="legal">' +
-      paper('terms', '이용약관') +
-      paper('privacy', '개인정보 처리방침') +
-      '</p>'
+      made +
+      own
     )
   }
+  const who = (me) =>
+    !me
+      ? ''
+      : me.user
+        ? svg(UserRound) +
+          '<b>' +
+          safe(me.user.name) +
+          '</b>' +
+          button('signOut', LogOut, '로그아웃', '로그아웃')
+        : '<span>로그인하면 마을이 계속 저장돼요</span>' +
+          button('signIn', UserRound, '선생님 로그인', 'ChubbyEdu 로그인', 'in')
+  const title = (me) =>
+    '<div class="petals">' +
+    '<i></i>'.repeat(9) +
+    '</div><h1><img src="' +
+    document.documentElement.dataset.logo +
+    '" alt="우리 반 마을"></h1><div class="who">' +
+    who(me) +
+    '</div><div class="start">' +
+    doors(me) +
+    '</div><nav>' +
+    button('join', DoorOpen, '방 코드로 입장', '방 코드로 입장') +
+    button('solo', null, '혼자 짓기', '혼자 짓기') +
+    button('demo', null, '샘플 마을', '샘플 마을 구경') +
+    button('demoPlan', null, '2층 집', '2층 집 샘플') +
+    button('language', Languages, otherLanguage(), otherLanguage()) +
+    '</nav><p class="legal">' +
+    paper('terms', '이용약관') +
+    paper('privacy', '개인정보 처리방침') +
+    '</p>'
   // One big box per letter over a real input, so a keyboard, a paste and the pad all work.
   const slots = (name, value, extra) =>
     '<label class="slots"><input name="' +
@@ -169,7 +187,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     '"><button class="go"' +
     (at.busy ? ' disabled>들어가는 중' : '>' + safe(at.code) + ' 마을 들어가기') +
     '</button></form>'
-  function front() {
+  function front(me) {
     const { step } = at
     return (
       '<section class="front at-' +
@@ -178,7 +196,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
       (step === 'title'
         ? ''
         : button(step === 'name' ? 'toCode' : 'toTitle', ArrowLeft, '', '뒤로', 'back')) +
-      { title, code: codeStep, name: nameStep }[step]() +
+      { title, code: codeStep, name: nameStep }[step](me) +
       '</section>'
     )
   }
@@ -217,7 +235,14 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
   function villages(me) {
     const kept = me?.rooms ?? []
     const here = myRooms().filter((r) => !kept.some((k) => k.code === r.code))
-    if (!kept.length && !here.length) return ''
+    if (!kept.length && !here.length)
+      return (
+        '<div class="nobody"><b>아직 만든 마을이 없어요</b><p>' +
+        (me?.user ? '' : '로그인하면 계정에 저장한 마을이 나와요') +
+        '</p>' +
+        button('teacher', School, '마을 만들기', '마을 만들기', 'primary') +
+        '</div>'
+      )
     const row = (r, about, extra = '') =>
       '<div class="row village"><span><b>' +
       safe(r.code) +
@@ -228,7 +253,6 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
       button('manage:' + safe(r.code), School, '열기', safe(r.code) + ' 마을 관리', 'soft') +
       '</div>'
     return (
-      '<h3>내 마을</h3>' +
       kept.map((r) => row(r, '학생 ' + r.people + '명')).join('') +
       here
         .map((r) =>
@@ -245,14 +269,23 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
   }
   function teacherForm(message = '', me = undefined, mode = 'pick') {
     modal(
-      '우리 반 마을 열기',
+      '마을 만들기',
       accountBar(me) +
         errorLine(message) +
         '<p>학생이 처음 들어왔을 때 집 지을 땅을 어떻게 받을까요?</p><form id="openForm">' +
         modeChoice(mode) +
-        '<button class="go">마을 열기</button></form>' +
+        '<button class="go">마을 만들기</button></form>',
+      'broad',
+    )
+  }
+  function roomsForm(me) {
+    modal(
+      '내 마을 열기',
+      accountBar(me) +
+        '<div id="rooms">' +
         villages(me) +
-        button('keyForm', KeyRound, '다른 기기에서 연 마을 관리', '관리 코드로 열기', 'soft wide'),
+        '</div>' +
+        button('keyForm', KeyRound, '관리 코드로 열기', '관리 코드로 열기', 'soft wide'),
       'broad',
     )
   }
@@ -392,6 +425,9 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     type,
     slots,
     teacherForm,
+    roomsForm,
+    doors,
+    who,
     keyForm,
     classroom,
     qr,
