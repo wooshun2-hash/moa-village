@@ -3,19 +3,18 @@ import assert from 'node:assert/strict'
 import {
   addRoom,
   blank,
-  cols,
   coords,
   drawWall,
   hasEntrance,
   isOuter,
   layout,
   line,
+  lot,
   nextEdge,
   opening,
   openingSlots,
   pushWall,
   removeFloor,
-  rows,
   settle,
   strays,
   validPlans,
@@ -39,7 +38,10 @@ const across = (p, id) => {
 test('however rooms are drawn, pushed and rubbed out, the house stays whole', () => {
   for (let seed = 1; seed <= 400; seed++) {
     const roll = dice(seed * 7919)
-    const corner = () => ({ x: roll(cols + 1), z: roll(rows + 1) })
+    const corner = () => ({
+      x: lot.x0 + roll(lot.x1 - lot.x0 + 1),
+      z: lot.z0 + roll(lot.z1 - lot.z0 + 1),
+    })
     let p = withOpenings(addRoom(blank(), { x: 4, z: 4 }, { x: 14, z: 11 }))
     for (let turn = 0; turn < 14; turn++) {
       const kind = roll(5)

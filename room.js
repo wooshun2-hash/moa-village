@@ -14,12 +14,13 @@ export const newRoomCode = () =>
 export const modes = ['pick', 'random', 'order']
 const inOrder = [2, 1, 3, 0, 4, ...Array.from({ length: 25 }, (_, i) => i + 5)]
 function validHouse(h) {
-  const coord = (n) => Number.isFinite(n) && Math.abs(n) <= 6
+  const coord = (n) => Number.isFinite(n) && Math.abs(n) <= 8
   const color = (c) => c == null || (typeof c === 'string' && /^#[a-f0-9]{6}$/i.test(c))
   return (
     h &&
     (h.plans == null ||
-      (validPlans(h.plans) && (!h.plans[0].stair || stairFits(h.plans, h.plans[0].stair)))) &&
+      (validPlans(h.plans) &&
+        h.plans.every((p, level) => !p.stair || stairFits(h.plans, p.stair, level)))) &&
     (h.width == null || (Number.isFinite(h.width) && h.width >= 4 && h.width <= 9)) &&
     (h.depth == null || (Number.isFinite(h.depth) && h.depth >= 3 && h.depth <= 7)) &&
     ['wall', 'roof', 'door', 'window'].every(
@@ -49,16 +50,17 @@ function validHouse(h) {
     [undefined, true].includes(h.plain) &&
     [undefined, true].includes(h.bare) &&
     [undefined, true].includes(h.framed) &&
+    [undefined, true].includes(h.raw) &&
     (h.rooms == null ||
       (h.plans != null &&
         Array.isArray(h.rooms) &&
-        h.rooms.length <= 80 &&
+        h.rooms.length <= 160 &&
         h.rooms.every(
           (r) =>
             r &&
-            within(r.level, 0, 1) &&
+            within(r.level, 0, 3) &&
             ['paper', 'floor', 'ceiling'].includes(r.type) &&
-            within(r.cell, 0, 400) &&
+            within(r.cell, 0, 2200) &&
             within(r.i, -1, 15) &&
             color(r.c),
         ))) &&
@@ -66,13 +68,13 @@ function validHouse(h) {
     (h.off == null ||
       (Array.isArray(h.off) &&
         h.off.length <= 200 &&
-        h.off.every((at) => typeof at === 'string' && /^(ledge|awning):[01]:\d{1,4}$/.test(at)))) &&
+        h.off.every((at) => typeof at === 'string' && /^(ledge|awning):[0-2]:\d{1,4}$/.test(at)))) &&
     typeof h.open === 'boolean' &&
     Array.isArray(h.parts) &&
-    h.parts.length <= 200 &&
+    h.parts.length <= 400 &&
     h.parts.every(
       (p) =>
-        (p.level == null || p.level === 0 || (p.level === 1 && h.plans != null)) &&
+        (p.level == null || p.level === 0 || (within(p.level, 1, 3) && h.plans?.[p.level] != null)) &&
         Object.hasOwn(lookup, p.id) &&
         lookup[p.id].room >= 0 &&
         coord(p.x) &&
@@ -457,7 +459,7 @@ export class Room {
     this.show({ id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
-    if (typeof raw !== 'string' || raw.length > 24000) return socket.close(4004, 'size')
+    if (typeof raw !== 'string' || raw.length > 120000) return socket.close(4004, 'size')
     try {
       const data = JSON.parse(raw)
       const player = socket.deserializeAttachment()

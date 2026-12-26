@@ -1,7 +1,8 @@
 // Where a thing can stand: never through a wall, a stair or another thing.
 // Boxes are { x0, x1, y0, y1, z0, z1 }, heights measured from the floor of the storey.
 import { lookup } from './catalog.js'
-import { layout, onFloor, stairPoint, storey } from './plan.js'
+import { reach } from './yard.js'
+import { layout, onFloor, planAt, stairPoint, storey, under } from './plan.js'
 import { place } from './walk.js'
 import { deck, decks } from './walls.js'
 
@@ -62,7 +63,7 @@ const holds = (item) => !isSmall(item) && !isCeiling(item) && !inYard(item) && i
 const levelOf = (p) => p.level ?? 0
 export function indoors(house, level, x, z) {
   return house.plans
-    ? onFloor(house.plans[level], x, z)
+    ? onFloor(planAt(house.plans, level), x, z)
     : !level && Math.abs(x) < (house.width ?? 6) / 2 && Math.abs(z) < (house.depth ?? 4.5) / 2 + 0.05
 }
 const box = (x, z, w, d, y0 = 0, y1 = 2.8) => ({
@@ -92,6 +93,12 @@ const around = (boxes) =>
     }),
     { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, z0: Infinity, z1: -Infinity },
   )
+// The stair that goes up from a floor and the one that comes up to it.
+const stairsOn = ({ plans }, level) =>
+  [
+    { stair: planAt(plans, level).stair, from: -1, to: 5 },
+    { stair: under(level) !== null && planAt(plans, under(level)).stair, from: 0, to: 6 },
+  ].filter((s) => s.stair)
 // Walls and stairs of one storey.
 export function structure(house, level = 0) {
   const boxes = house.walls.map((w) =>
@@ -111,13 +118,11 @@ export function structure(house, level = 0) {
       boxes.push(box(0, s * d * 0.502, w, 0.2), box(s * w * 0.49, 0, 0.18 * (w / 6), d))
     return level ? [] : boxes
   }
-  for (const { x, z, v, len } of layout(house.plans[level]).segments)
+  for (const { x, z, v, len } of layout(planAt(house.plans, level)).segments)
     boxes.push(v ? box(x, z, 0.16, len + 0.14) : box(x, z, len + 0.14, 0.16))
   if (!level) for (const d of decks(house)) boxes.push({ ...d, y0: 0, y1: deck.top })
-  const { stair } = house.plans[0]
-  if (stair) {
+  for (const { stair, from, to } of stairsOn(house, level)) {
     // The steps, and room to get on and off them.
-    const [from, to] = level ? [0, 6] : [-1, 5]
     const { x, z } = stairPoint(stair, (from + to) / 2),
       long = (to - from) / 2
     boxes.push(stair.dx ? box(x, z, long, 1.06, 0, storey) : box(x, z, 1.06, long, 0, storey))
@@ -167,7 +172,7 @@ export function createFit(boxesOf) {
   // Straight stretches of wall. Windows count only for what stays below them.
   function stretches(house, level, low) {
     const runs = []
-    for (const w of layout(house.plans[level]).segments) {
+    for (const w of layout(planAt(house.plans, level)).segments) {
       if (w.type !== 'wall' && !(low && w.type === 'window')) continue
       const across = w.v ? w.x : w.z,
         middle = w.v ? w.z : w.x
@@ -193,7 +198,7 @@ export function createFit(boxesOf) {
     if (!house.plans || !hanger(lookup[p.id]) || !indoors(house, levelOf(p), p.x, p.z)) return false
     const { v, n, from, to, gap } = against(p.id, p.r)
     const [across, along] = v ? [p.x, p.z] : [p.z, p.x]
-    const behind = layout(house.plans[levelOf(p)]).segments.filter(
+    const behind = layout(planAt(house.plans, levelOf(p))).segments.filter(
       (w) => w.type === 'wall' && w.v === v && Math.abs((across - (v ? w.x : w.z)) * n - gap) < 0.05,
     )
     return [from + 0.04, (from + to) / 2, to - 0.04].every((d) =>
@@ -279,7 +284,7 @@ export function createFit(boxesOf) {
     for (const [dx, dz, far] of spiral) {
       if (far > limit) break
       const at = { ...p, x: p.x + dx, z: p.z + dz }
-      if (Math.abs(at.x) > 5.75 || Math.abs(at.z) > 5.25) continue
+      if (Math.abs(at.x) > reach.x || at.z < -reach.back || at.z > reach.front) continue
       if (indoors(house, level, at.x, at.z) !== side) continue
       if (!clash(house, at, others, walls, known)) return far ? at : p
     }
@@ -295,8 +300,9 @@ export function createFit(boxesOf) {
       low = !hook && against(p.id, 0).top < 1.1,
       known = new Map(),
       spots = []
-    const { stair } = house.plans[0],
-      steps = stair ? [0, 2, 4, 5.5].map((s) => stairPoint(stair, s)) : []
+    const steps = stairsOn(house, level).flatMap(({ stair }) =>
+      [0, 2, 4, 5.5].map((s) => stairPoint(stair, s)),
+    )
     for (const w of stretches(house, level, low)) {
       for (const r of w.v ? [1, 3] : [0, 2]) {
         if (turn !== undefined && turn !== r) continue
@@ -409,7 +415,7 @@ export function createFit(boxesOf) {
     for (const p of order) {
       const level = levelOf(p)
       // A storey whose walls are open for the moment has no floor to sort things on.
-      const floor = !house.plans || layout(house.plans[level]).cells.size
+      const floor = !house.plans || layout(planAt(house.plans, level)).cells.size
       const under = settled.get(base.get(p))
       const want =
         under && under !== base.get(p)

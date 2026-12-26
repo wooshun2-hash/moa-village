@@ -12,7 +12,7 @@ export function riverX(z) {
   const next = row >= 0 ? central[row + 1] : null
   const t = next ? Math.min(1, (z - current.z - 8.5) / (next.z - current.z - 8.5)) : 0
   const drift = next ? (next.x - current.x) * t * t * (3 - 2 * t) : 0
-  return current.x - 8.5 + 0.68 * Math.sin(z * 0.35) + drift
+  return current.x - 10.8 + 0.68 * Math.sin(z * 0.35) + drift
 }
 export const roads = []
 export const crossings = []
@@ -36,7 +36,7 @@ function crossing(a, b) {
 }
 function junction(row, col) {
   const start = streetNodes[row * 5 + col]
-  const offset = col === 0 ? -7.9 : 7.9
+  const offset = col === 0 ? -10.3 : 10.3
   if (col !== 2) return { x: start.x + offset, z: start.z }
   const end = streetNodes[row * 5 + col + 1]
   return { x: start.x + offset, z: lerp(start.z, end.z, offset / (end.x - start.x)) }

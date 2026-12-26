@@ -42,14 +42,14 @@ export function chartRooms(i, house) {
   const plot = plots[i],
     levels = floors(house)
   const from = (at, start) => Math.floor((at - start) * roomMap.per)
-  const [u0, u1] = [from(plot.x - 6, roomMap.x), from(plot.x + 6, roomMap.x)],
-    [w0, w1] = [from(plot.z - 5, roomMap.z), from(plot.z + 5, roomMap.z)]
+  const [u0, u1] = [from(plot.x - 8, roomMap.x), from(plot.x + 8, roomMap.x)],
+    [w0, w1] = [from(plot.z - 7, roomMap.z), from(plot.z + 5, roomMap.z)]
   let changed = false
   for (let w = w0; w <= w1; w++)
     for (let u = u0; u <= u1; u++) {
       const x = roomMap.x + (u + 0.5) / roomMap.per - plot.x,
         z = roomMap.z + (w + 0.5) / roomMap.per - plot.z
-      for (const level of [0, 1]) {
+      for (const level of [0, 1, 2, 3]) {
         const floor = levels[level]
         const on = !!floor?.covers(x, z)
         let light = 0
@@ -57,7 +57,8 @@ export function chartRooms(i, house) {
           for (const { x: a, z: b, reach, room } of floor.lamps)
             if (!room || room.has(cell(x, z)))
               light += Math.exp(-((x - a) ** 2 + (z - b) ** 2) / (reach * reach * 0.8))
-        const at = (w * width + u) * 4 + level
+        const page = level > 1 ? roomMap.d * roomMap.per : 0
+        const at = ((w + page) * width + u) * 4 + (level % 2)
         const [was, lit] = [on ? 255 : 0, Math.round(255 * Math.min(1, light))]
         if (data[at] === was && data[at + 2] === lit) continue
         changed = true

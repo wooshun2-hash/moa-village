@@ -1,6 +1,6 @@
 import { fitting, entrance, windowTrim } from './exterior.js'
 import { architecture, sash, insetDoor, wideDoor } from './architecture.js'
-import { onFloor, storey, widthOf } from './plan.js'
+import { cellar, heightOf, onFloor, planAt, standOf, storey, widthOf } from './plan.js'
 import { patterned } from './walls.js'
 import { fit } from './solids.js'
 import { extraModel } from './extras.js'
@@ -330,12 +330,12 @@ export function houseModel(m, house, cut, quadrant = 0, level = 0, clear = false
       house.plans &&
       !(peek && !cut) &&
       (p.level ?? 0) !== (cut ? level : 0) &&
-      !(cut && level && lookup[p.id].room === 5)
+      !(cut && level && level !== cellar && lookup[p.id].room === 5)
     )
       continue
     m.pick = index
     const indoors = house.plans
-      ? onFloor(house.plans[p.level ?? 0], p.x, p.z)
+      ? onFloor(planAt(house.plans, p.level ?? 0), p.x, p.z)
       : Math.abs(p.x) < width / 2 && Math.abs(p.z) < depth / 2 + 0.05
     if (indoors && !cut && !peek) continue
     // Trees and fences would cover the ground being built on.
@@ -345,7 +345,7 @@ export function houseModel(m, house, cut, quadrant = 0, level = 0, clear = false
     const { y: raise, k = 1, wall } = fit.rest(house, p)
     m.at(
       p.x,
-      (indoors ? 0.125 : 0.025) + raise + (p.level ?? 0) * storey,
+      (indoors ? 0.125 : 0.025) + raise + (cut ? standOf : heightOf)(p.level ?? 0),
       p.z,
       (p.r * pi) / 2,
       () => (item.type === 'extra' ? extraModel : object)(m, item, p.c, wall),

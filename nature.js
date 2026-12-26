@@ -5,7 +5,7 @@ import { roads, riverX, bankWidth } from './streets.js'
 import { air, heavens, noise, patch, river } from './look.js'
 
 // The part of the world whose ground is drawn from maps: metres from its corner.
-const area = { x: -60, z: -110, w: 120, d: 310 }
+const area = { x: -74, z: -110, w: 148, d: 334 }
 const place = { value: new T.Vector4(area.x, area.z, area.w, area.d) }
 
 function trodden() {
@@ -32,7 +32,7 @@ function trodden() {
     }
     g.lineWidth = bankWidth + spread
     g.beginPath()
-    for (let z = -110; z < 200; z += 0.5) g.lineTo(riverX(z), z)
+    for (let z = -110; z < 220; z += 0.5) g.lineTo(riverX(z), z)
     g.stroke()
     g.fillStyle = g.strokeStyle
     g.beginPath()
@@ -57,12 +57,15 @@ export function createNature(scene) {
     vec3 lawn(vec2 p){float big=fbm(p*.11),mid=fbm(p*.55+9.);
       vec3 c=mix(vec3(.21,.46,.09),vec3(.4,.63,.14),smoothstep(.25,.75,big));
       return mix(c,vec3(.55,.68,.19),.45*smoothstep(.52,.8,mid));}`
+  // The ground is open where a stair goes down into a cellar.
+  const pit = { value: new T.Vector4() }
   const ground = new T.Mesh(
     new T.PlaneGeometry(540, 540).rotateX(-Math.PI / 2),
     patch(new T.MeshLambertMaterial(), {
-      head,
-      uniforms: maps,
-      colour: `{vec2 p=vWorld.xz;vec3 c=lawn(p);
+      head: head + 'uniform vec4 pit;',
+      uniforms: { ...maps, pit },
+      colour: `if(all(greaterThan(vWorld.xz,pit.xy))&&all(lessThan(vWorld.xz,pit.zw)))discard;
+        {vec2 p=vWorld.xz;vec3 c=lawn(p);
         c*=.9+.2*noise(p*vec2(13.,5.));c*=.93+.14*noise(p*31.);
         float near=texture2D(paths,onMap(p)).r;
         float worn=smoothstep(.3,.62,near+.32*(noise(p*3.3)-.5)+.2*(noise(p*11.)-.5));
@@ -72,7 +75,7 @@ export function createNature(scene) {
         diffuseColor.rgb=c;}`,
     }),
   )
-  ground.position.z = 44
+  ground.position.z = 52
   ground.receiveShadow = true
 
   // One ribbon of water, so the current has no seams.
@@ -84,7 +87,7 @@ export function createNature(scene) {
     return [riverX(z) + across[k] * s, z - across[k] * lean * s]
   }
   const uv = []
-  for (let z = -110; z < 200; z += 0.5) {
+  for (let z = -110; z < 220; z += 0.5) {
     const [a, b] = [spot(z, 0), spot(z, 1)],
       [c, d] = [spot(z + 0.5, 0), spot(z + 0.5, 1)]
     for (const [[x, y], k] of [
@@ -211,8 +214,8 @@ export function createNature(scene) {
     build(i, covers) {
       const { x, z } = plots[i],
         data = built.value.image.data
-      for (let a = -13; a <= 13; a++)
-        for (let b = -11; b <= 15; b++) {
+      for (let a = -17; a <= 17; a++)
+        for (let b = -15; b <= 15; b++) {
           const u = Math.floor((x - area.x) * 2) + a,
             w = Math.floor((z - area.z) * 2) + b
           if (u < 0 || w < 0 || u >= W || w >= D) continue
@@ -220,6 +223,7 @@ export function createNature(scene) {
         }
       built.value.needsUpdate = true
     },
+    dig: (hole) => pit.value.set(...(hole ?? [0, 0, 0, 0])),
     show({ outside, grass: amount, view, focus, ortho }) {
       ground.visible = true
       water.visible = outside

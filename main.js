@@ -9,9 +9,15 @@ import { createSound } from './sound.js'
 import { clockText, createLesson, lessonName, remaining } from './lesson.js'
 import { intoRiver, riverX } from './streets.js'
 import {
-  stairRoute,
+  cellar,
+  climb,
+  floorHit,
+  heightOf,
+  over,
+  planAt,
+  standOf,
+  under,
   stairPosition,
-  storey,
   samplePlans,
   isLot,
   layout,
@@ -25,6 +31,7 @@ import {
   edge,
   vantage,
   finishAt,
+  covered,
   lookOf,
   mates,
   paintRoom,
@@ -101,11 +108,12 @@ import {
   Mail,
   Timer,
   Grid2X2,
+  Shovel,
 } from 'lucide'
 import { additions } from './collection.js'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { world } from './world.js'
-import { keepInYard, reach } from './yard.js'
+import { inReach, keepInYard, reach } from './yard.js'
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('#game'),
   dialog = $('dialog')
@@ -296,7 +304,7 @@ function spot() {
     const p = house.parts[index]
     const { y: lift, wall } = fit.rest(house, p)
     const size = fit.size(item.id, r, wall)
-    const floor = fit.indoors(own(), p) ? 0.13 + (p.level ?? 0) * storey : 0.05
+    const floor = fit.indoors(own(), p) ? 0.13 + standOf(p.level ?? 0) : 0.05
     held = {
       x: x + (size.x0 + size.x1) / 2,
       z: z + (size.z0 + size.z1) / 2,
@@ -328,11 +336,11 @@ function lookUp() {
     !tool &&
     !fixture &&
     !!own()?.plans &&
-    layout(own().plans[s.level]).cells.size > 0 &&
+    layout(planAt(own().plans, s.level)).cells.size > 0 &&
     (selection?.item.type === 'ceiling' || (!selection && !query && here() === '천장'))
   if (!on) s.gaze = null
   else if (s.gaze?.level !== s.level) {
-    const at = vantage(own().plans[s.level], roomNow())
+    const at = vantage(planAt(own().plans, s.level), roomNow())
     const { x, z } = plots[s.mine]
     s.gaze = { level: s.level, pos: { x: x + at.x, z: z + at.z }, yaw: at.yaw, pitch: 0.3, zoom: 0.85 }
   }
@@ -368,8 +376,9 @@ function sync() {
 function change(made, clear = false, note = '') {
   const { house: h, lost } = fit.tidy(made, !clear)
   if (h.plans) h.plans = h.plans.map((p, i) => keepSkins(own().plans?.[i], p))
-  if (h.parts.length > 200 || h.walls.length > 50)
-    return toast('가구와 소품은 200개, 칸막이는 50개까지 놓을 수 있어요')
+  if (h.plans && s.level && !s.design && !planAt(h.plans, s.level).edges.length) s.level = 0
+  if (h.parts.length > 400 || h.walls.length > 50)
+    return toast('가구와 소품은 400개, 칸막이는 50개까지 놓을 수 있어요')
   history.push(own())
   if (history.length > 60) history.shift()
   future = []
@@ -396,7 +405,7 @@ function feel(before, h) {
     for (const [p, i] of fresh)
       game.pop(s.mine, i, {
         x: p.x,
-        y: (p.level ?? 0) * storey,
+        y: standOf(p.level ?? 0),
         z: p.z,
         size: lookup[p.id].room === 5 ? 1.2 : 0.7,
       })
@@ -607,7 +616,7 @@ function overview(full = false) {
   s.zoom = full ? mapZoom() : 1
   s.pitch = full ? 1.04 : 0.77
   s.yaw = full ? (lying() ? -Math.PI / 2 : 0) : 0.24
-  s.pos = full ? { x: 0, z: choosing && lying() ? 31 : 47 } : { x: 0, z: 10 }
+  s.pos = full ? { x: 0, z: choosing && lying() ? 37 : 56 } : { x: 0, z: 10 }
   render()
 }
 function showcase(i) {
@@ -668,8 +677,10 @@ function cross(i, x, z) {
   render()
 }
 function goToFloor(i, level) {
-  const p = s.houses[i].plans[level]
-  const dest = landing(p, level && s.houses[i].plans[0].stair)
+  const { plans } = s.houses[i]
+  // At the end of the stair that leads there.
+  const stair = level && planAt(plans, level === cellar ? cellar : under(level)).stair
+  const dest = landing(planAt(plans, level), stair, level === cellar ? -0.5 : 5.5)
   if (!dest) return toast('벽을 닫아 바닥을 먼저 만들어요')
   s.inside = i
   s.level = level
@@ -703,17 +714,24 @@ function enter() {
 }
 const canVisit = (i) =>
   !!s.houses[i] && !isLot(s.houses[i]) && (!!teacher || i === s.mine || s.houses[i].open)
+// Blocks take a covering metre by metre, so the ready-made walls are left out but for the Korean posts.
+const suits = (a) => a.type !== 'wall' || !isRaw() || [3, 8].includes(nth(a))
 function catalogue() {
   if (variant && selection) {
     return items.filter((a) => a.type === selection.item.type && a.kind === selection.item.kind)
   }
   const plain = (text) => text.replaceAll(' ', '').toLowerCase()
   if (query)
-    return items.filter((a) => plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)))
+    return items.filter(
+      (a) => suits(a) && plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)),
+    )
   if (!tab) return items.filter((a) => saved.includes(a.id))
   const all = items
     .filter(
-      (a) => sections[tab][shelf[tab] ?? 0][1](a) && (style < 0 || a.room < 0 || a.style === style),
+      (a) =>
+        suits(a) &&
+        sections[tab][shelf[tab] ?? 0][1](a) &&
+        (style < 0 || a.room < 0 || a.style === style),
     )
     // The Korean wall, door and window come first, not behind all the plain ones.
     .sort((a, b) => [18, 19].indexOf(b.group) - [18, 19].indexOf(a.group))
@@ -860,15 +878,18 @@ function lotDock() {
 let piecewise = false
 let roomwise = false,
   lastRoom = null
-const manyRooms = () => !!own().plans && roomsOf(own().plans[s.level]).length > 1
+// A house begun as bare blocks is finished by hand, wall by wall and room by room.
+const isRaw = () => !!own().raw && !!own().plans
+const manyRooms = () => !!own().plans && roomsOf(planAt(own().plans, s.level)).length > 1
 const lining = ['paper', 'floor', 'ceiling']
 // A house whose rooms already differ goes on room by room.
 const byRoom = (type) =>
-  lining.includes(type) && manyRooms() && (roomwise || !!own().rooms?.some((r) => r.type === type))
+  lining.includes(type) &&
+  (isRaw() || (manyRooms() && (roomwise || !!own().rooms?.some((r) => r.type === type))))
 // The room last pressed on this floor, or else the biggest.
 function roomNow() {
-  const rooms = roomsOf(own().plans[s.level])
-  if (!rooms.some((r) => r.has(lastRoom))) [lastRoom] = rooms[0]
+  const rooms = roomsOf(planAt(own().plans, s.level))
+  if (!rooms.some((r) => r.has(lastRoom))) [lastRoom] = rooms[0] ?? [null]
   return lastRoom
 }
 // Whether a part of the house, such as a roof, is the one it has now.
@@ -883,7 +904,7 @@ function installed(item) {
   if (item.type === 'window' || item.type === 'door')
     return holes() ? lookNow().i === n : h[item.type] === n
   if (item.type === 'roof' && h.roofless) return false
-  if (item.type === 'wall' && h.facade >= 0) return false
+  if (item.type === 'wall' && (h.facade >= 0 || (h.raw && !n))) return false
   if (byRoom(item.type)) return finishAt(h, s.level, item.type)(roomNow()).i === n
   return h[item.type] === n || (item.type === 'facade' && h.upperFacade === n)
 }
@@ -966,7 +987,7 @@ function dropFixture(all) {
   if (kind === 'ledge' || kind === 'awning')
     return change({ ...own(), off: [...(own().off ?? []), kind + ':' + level + ':' + id] })
   const h = asPlan(own())
-  if (kind === 'stair') delete h.plans[0].stair
+  if (kind === 'stair') delete h.plans[level || 0].stair
   else {
     const floor = h.plans[level || 0]
     id ??= holeNear(floor, kind, at)
@@ -1019,7 +1040,15 @@ const plainCard = (action, icon, label, on = false) =>
   '</span><strong>' +
   label +
   '</strong></button>'
-const upperFloor = () => !!builder.plans && layout(builder.plans[1]).cells.size > 0
+const hasFloor = (level) => layout(planAt(builder.plans, level)).cells.size > 0
+const upperFloor = () => hasFloor(1)
+const floorName = (level) => ['1층', '2층', '3층', '지하'][level]
+const addFloor = (level, how = '') =>
+  [
+    'floor:' + level,
+    level === cellar ? Shovel : Copy,
+    ['', '2층 올리기', '3층 올리기', '지하실 파기'][level],
+  ].concat(how)
 // The first cards of a shelf: the tools for building by hand, or having none of something.
 function specials() {
   if (variant || query || !tab) return []
@@ -1038,12 +1067,14 @@ function specials() {
         use('room', Square, '방 그리기'),
         use('pick', Move, '벽 밀어 넓히기'),
         use('wall', BrickWall, '벽 세우기'),
-        ...(upperFloor() ? [] : [plainCard('copyFloor', Copy, '2층 올리기')]),
+        ...[over(s.level), s.level ? null : cellar]
+          .filter((level) => level && hasFloor(s.level) && !hasFloor(level))
+          .map((level) => plainCard(...addFloor(level))),
       ],
       계단: () => [
         use('stair', ArrowUpRight, '계단 놓기'),
         plainCard('spin', RotateCw, '방향 돌리기'),
-        ...(builder.plans[0].stair ? [plainCard('dropStair', Trash2, '계단 지우기')] : []),
+        ...(builder.plans[s.level]?.stair ? [plainCard('dropStair', Trash2, '계단 지우기')] : []),
       ],
       지붕: () => [
         plainCard('roofless', Ban, '지붕 없음', !!h.roofless),
@@ -1063,10 +1094,11 @@ function specials() {
           framed ? Ban : Square,
           framed ? '테두리 없애기' : '테두리 넣기',
         ),
+        ...(isRaw() && h.wall ? [plainCard('posts', Trash2, '기둥 없애기')] : []),
       ],
-      벽지: () => none('paper', '벽지 없음'),
-      바닥: () => none('floor', '기본 마루'),
-      천장: () => none('ceiling', own().roofless ? '천장 없음' : '흰 천장'),
+      벽지: () => none('paper', isRaw() ? '맨 벽' : '벽지 없음'),
+      바닥: () => none('floor', isRaw() ? '맨바닥' : '기본 마루'),
+      천장: () => none('ceiling', isRaw() ? '맨 천장' : own().roofless ? '천장 없음' : '흰 천장'),
       '현관 지붕': () => none('porch', '없음'),
       '창문 차양': () => none('awning', '없음'),
       '창가 화단': () => none('ledge', '없음'),
@@ -1141,7 +1173,7 @@ function dock() {
         ? button('filter', Palette, style >= 0 ? styles[style] : '스타일', '스타일 고르기', 'pick')
         : '')
   // The storey above has to be there before anything can be put on it.
-  const missing = s.design && s.level && !upperFloor()
+  const missing = s.design && s.level && !hasFloor(s.level)
   const cards = missing ? '' : specials().join('') + catalogue().map(itemCard).join('')
   return (
     '<section id="dock" class="panel' +
@@ -1156,8 +1188,10 @@ function dock() {
     [tab, shelf[tab] ?? 0, variant, query, style].join() +
     '">' +
     (missing
-      ? '<div class="none"><p>아직 2층이 없어요</p>' +
-        button('copyFloor', Copy, '2층 올리기', '1층과 같은 모양으로 올리기', 'primary') +
+      ? '<div class="none"><p>' +
+        ['', '아직 2층이 없어요', '아직 3층이 없어요', '아직 지하실이 없어요'][s.level] +
+        '</p>' +
+        button(...addFloor(s.level, ['아래층과 같은 모양으로 만들기', 'primary'])) +
         '</div>'
       : cards ||
         '<div class="none">' +
@@ -1233,7 +1267,7 @@ function paints() {
   }
   const item = selection?.item ?? current()
   if (!item) return ''
-  const twoFloors = own().plans && layout(own().plans[1]).cells.size > 0
+  const twoFloors = own().plans && upperFloor()
   const c = selection ? selection.c : own().tint[item.type]
   if (item.room >= 0)
     return box(
@@ -1245,17 +1279,17 @@ function paints() {
     '',
     item.type === 'facade'
       ? toggles([
-          ['clad:all', '집 전체', selection?.area === undefined],
-          ...(twoFloors
+          ...(isRaw() ? [] : [['clad:all', '집 전체', selection?.area === undefined]]),
+          ...(twoFloors && !isRaw()
             ? [
                 ['clad:0', '1층만', selection?.area === 0],
-                ['clad:1', '2층만', selection?.area === 1],
+                ['clad:1', hasFloor(2) ? '위층만' : '2층만', selection?.area === 1],
               ]
             : []),
           ['clad:each', '한 칸씩', selection?.area === 'each' && !selection.wipe],
           ...(selection?.area === 'each' ? [['clad:none', '칠 지우기', !!selection.wipe]] : []),
         ])
-      : lining.includes(item.type) && manyRooms()
+      : lining.includes(item.type) && manyRooms() && !isRaw()
         ? toggles([
             ['span:all', '집 전체', selection ? selection.room == null : !byRoom(item.type)],
             [
@@ -1276,7 +1310,7 @@ function actions() {
   if (guide !== null && s.design) return ''
   if (erasing()) return hintBar(hints.erase, button('erase', Check, '그만', '그만 지우기', 'primary'))
   if (s.design || (hanging() && !fixture)) {
-    if (s.design && (isLot(own()) || (s.level && !upperFloor()))) return ''
+    if (s.design && (isLot(own()) || (s.level && !hasFloor(s.level)))) return ''
     const { picked } = builder
     if (!picked) return hintBar(hints[hanging() ? hanging() + 'Out' : builder.tool])
     return (
@@ -1304,7 +1338,8 @@ function actions() {
       '천장을 올려다보는 중',
       manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '',
     )
-  if (roomwise && selection?.room != null && !s.gaze) return hintBar('바꾸고 싶은 방을 누르세요')
+  if ((roomwise || (isRaw() && manyRooms())) && selection?.room != null && !s.gaze)
+    return hintBar('바꾸고 싶은 방을 누르세요')
   if (selection?.area === 'each')
     return hintBar(
       selection.wipe ? '되돌릴 벽을 누르거나 쭉 끌어요' : '바꿀 벽을 누르거나 쭉 끌어요',
@@ -1327,22 +1362,42 @@ const tasks = [
   ['가구 5개 놓기', '소파·의자', (h) => h.parts.filter((p) => lookup[p.id].room !== 5).length > 4],
   ['마당 꾸미기', '나무', (h) => h.parts.filter((p) => lookup[p.id].room === 5).length > 2],
 ]
+const covering = (label, shelf, kind) => [
+  label,
+  shelf,
+  (h) => {
+    const [n, all] = covered(h)[kind]
+    return n >= all
+  },
+  (h) => ' ' + covered(h)[kind].join('/'),
+]
+// A house begun as bare blocks is done when no block and no screed shows any more.
+const rawTasks = [
+  ...tasks.slice(0, 3),
+  covering('외벽 칠하기', '외벽', 'wall'),
+  covering('방바닥 깔기', '바닥', 'floor'),
+  covering('방마다 벽지 바르기', '벽지', 'paper'),
+  covering('천장 마감하기', '천장', 'ceiling'),
+  ...tasks.slice(-2),
+]
 let coaching = read('coaching', true)
 function todo() {
   const h = own()
   if (!coaching || guide !== null || !h.plans || isLot(h)) return ''
-  const left = tasks.filter(([, , done]) => !done(h)),
-    done = tasks.length - left.length
+  const list = isRaw() ? rawTasks : tasks
+  const left = list.filter(([, , done]) => !done(h)),
+    done = list.length - left.length
   const [next] = left
   const ready = code && s.gifts[s.mine]
   return (
     '<div class="actionBar float todo"><i>' +
     done +
     '/' +
-    tasks.length +
+    list.length +
     '</i>' +
     (next
-      ? '<span>다음은</span>' + button('shelf:' + next[1], ArrowRight, next[0], next[0], 'primary')
+      ? '<span>다음은</span>' +
+        button('shelf:' + next[1], ArrowRight, next[0] + (next[3]?.(h) ?? ''), next[0], 'primary')
       : ready
         ? button('unwrap', Gift, '친구들에게 공개하기', '집 완성', 'primary')
         : button('showcase', Camera, '완성! 멀리서 보기', '멀리서 보기', 'primary')) +
@@ -1425,21 +1480,22 @@ function markup() {
   const floorHouse = s.walk ? s.houses[s.inside] : own()
   const lot = !s.walk && isLot(own())
   const plans = s.walk ? floorHouse?.plans : lot ? null : builder.plans
-  const has = (i) => layout(plans[i]).cells.size > 0
+  const has = (i) => layout(planAt(plans, i)).cells.size > 0
   const label =
-    lot || !plans || (s.walk && !floorHouse?.plans?.[1].edges.length)
+    lot || !plans || (s.walk && !floorHouse?.plans?.slice(1).some((p) => p.edges.length))
       ? ''
       : '<div class="levels float">' +
         (s.walk ? '' : button('outside', House, '집 밖', '집 밖 보기', !s.cut && !s.gaze ? 'on' : '')) +
-        [0, 1]
+        // Each floor there is, and while building the next ones that can be added.
+        [cellar, 0, 1, 2]
+          .filter((i) => has(i) || (!s.walk && (i !== 2 || has(1))))
           .map((i) =>
             button(
               'level:' + i,
-              !s.walk && i && !has(1) ? Plus : null,
-              i + 1 + '층',
-              i + 1 + '층 보기',
+              has(i) ? null : Plus,
+              floorName(i),
+              floorName(i) + ' 보기',
               (s.walk || s.cut || s.gaze) && s.level === i ? 'on' : '',
-              s.walk && !has(i),
             ),
           )
           .join('') +
@@ -1758,6 +1814,18 @@ function mapView() {
       '</div>',
   )
 }
+// A ready-made house comes as walls, windows and a roof. The rest is for the child to do.
+function stripped(h) {
+  const { plans, style, wall, roof, door, window, tint } = h
+  const { roofless: _, ...lot } = vacant()
+  const posts = [3, 4, 8].includes(wall)
+  return {
+    ...lot,
+    ...{ plans, style, roof, door, window, tint },
+    wall: posts ? wall : 0,
+    bare: posts ? undefined : true,
+  }
+}
 function filters() {
   const option = (label, i, key, value) =>
     button(key + ':' + i, null, label, label, i === value ? 'on' : '')
@@ -1783,9 +1851,9 @@ function draft() {
     // The outside of one wall after the other is painted by hand.
     if (area === 'each') return h
     const same = h[key] === nth(item) && (h.tint[key] ?? null) === (c ?? null) && !selection.whole
-    if (['facade', 'wall'].includes(item.type) && !same && h.plans)
+    if (['facade', 'wall'].includes(item.type) && !same && h.plans && !h.raw)
       h.plans = h.plans.map((p, i) => {
-        if (area !== undefined && area !== i) return p
+        if (area !== undefined && area !== Math.min(i, 1)) return p
         const { skins: _, ...rest } = p
         return rest
       })
@@ -1809,7 +1877,7 @@ function draft() {
     return h
   }
   const p = part(item.id, x, z, r, c)
-  if (upstairs()) p.level = 1
+  if (indoorsAt()) p.level = s.level
   if (index === undefined) h.parts.push(p)
   else {
     // What stands on a table goes along with it.
@@ -1822,7 +1890,7 @@ function draft() {
   }
   return h
 }
-const upstairs = () => !!own().plans && s.cut && s.level === 1
+const indoorsAt = () => !!own().plans && s.cut && s.level > 0
 const riders = (index) =>
   own().parts.flatMap((q, i) => (fit.rest(own(), q).on === own().parts[index] ? [i] : []))
 // Puts the chosen thing on the free spot nearest to where it is wanted: on a wall, a table or the floor.
@@ -1831,7 +1899,7 @@ function park(x, z, how = {}) {
   const along = index === undefined ? [] : [index, ...riders(index)]
   const others = own().parts.filter((_, i) => !along.includes(i))
   const p = part(item.id, x, z, r)
-  if (upstairs()) p.level = 1
+  if (indoorsAt()) p.level = s.level
   const spot = fit.seat(own(), p, others, how)
   if (spot) Object.assign(selection, { x: spot.x, z: spot.z, r: spot.r })
   return !!spot
@@ -1908,7 +1976,7 @@ function choose(item, index) {
   leaveDesign()
   s.cut = lining.includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
-  if (item.type === 'facade' && piecewise) {
+  if (item.type === 'facade' && (piecewise || isRaw())) {
     selection = { item, area: 'each', c: null }
     return render()
   }
@@ -1916,6 +1984,10 @@ function choose(item, index) {
     // Pressing what is there already is for its colours, so the rest stays as it is.
     const kept = installed(item)
     const room = byRoom(item.type) ? roomNow() : null
+    if (room === null && isRaw() && lining.includes(item.type)) {
+      render()
+      return toast('방을 먼저 만들어요')
+    }
     const c = room !== null ? finishAt(own(), s.level, item.type)(room).c : own().tint[item.type]
     selection = { item, base: own(), kept, room, fresh: true, c: kept ? (c ?? null) : null }
     return install()
@@ -1938,10 +2010,12 @@ function choose(item, index) {
     return toast('이 모양은 커서 놓을 자리가 없어요')
   }
   let at = s.cut ? { x: 0, z: 0.45 } : { x: -3.5, z: 3.5 }
-  if (s.cut && own().plans) at = middleOf(own().plans[s.level], at)
+  if (s.cut && own().plans) at = middleOf(planAt(own().plans, s.level), at)
   // Walls that stand tall in this view come first.
   const first =
-    s.cut && own().plans && farWalls(own().plans[s.level], s.facing ?? Math.floor(s.yaw / (Math.PI / 2)))
+    s.cut &&
+    own().plans &&
+    farWalls(planAt(own().plans, s.level), s.facing ?? Math.floor(s.yaw / (Math.PI / 2)))
   if (at && park(at.x, at.z, { auto: true, first })) {
     const { on, wall } = fit.rest(own(), {
       ...part(item.id, selection.x, selection.z, selection.r),
@@ -1979,7 +2053,7 @@ function lookWhere(plan = false) {
   if (use && (plan || !hung[name] || isLot(own()))) {
     enterDesign()
     builder.use(isLot(own()) ? 'room' : use)
-    if (use === 'stair') s.level = 0
+    if (use === 'stair' && over(s.level) === null) s.level = 1
     return
   }
   leaveDesign()
@@ -2015,7 +2089,7 @@ function historyStep(from, to) {
   s.houses[s.mine] = from.pop()
   // Whoever paints the walls by hand goes on doing so.
   const held = selection?.area === 'each' ? selection : null
-  if (!own().plans) s.level = 0
+  if (!s.design && !planAt(own().plans, s.level).edges.length) s.level = 0
   if (s.design && isLot(own())) {
     s.level = 0
     builder.use('room')
@@ -2405,8 +2479,7 @@ function action(id, arg) {
       change(
         id === 'base'
           ? {
-              ...asPlan(n === 1 ? modern() : { ...starter(n), ledge: [0, 6].includes(n) ? 8 : -1 }),
-              framed: true,
+              ...stripped(asPlan(starter(n))),
               open: own().open,
             }
           : { ...own(), parts: [], walls: [] },
@@ -2429,6 +2502,8 @@ function action(id, arg) {
     case 'level':
       if (s.walk) return goToFloor(s.inside, n)
       reset()
+      // A floor that is not there yet is built first.
+      if (!s.design && !hasFloor(n)) openShelf('방')
       // Back from outside, the shelf in view may be one for the plan.
       if (!s.design) lookWhere(true)
       builder.clear()
@@ -2456,7 +2531,7 @@ function action(id, arg) {
     case 'use':
       if (!s.design) lookWhere(true)
       builder.use(arg)
-      if (arg === 'stair') s.level = 0
+      if (arg === 'stair' && over(s.level) === null) s.level = 1
       render()
       break
     case 'unpick':
@@ -2496,8 +2571,9 @@ function action(id, arg) {
       builder.erase()
       render()
       break
-    case 'copyFloor':
-      builder.copy()
+    case 'floor':
+      builder.raise(n)
+      if (s.design) s.level = n
       render()
       break
     case 'erase': {
@@ -2645,7 +2721,7 @@ function action(id, arg) {
       render()
       break
     case 'nextRoom': {
-      const rooms = roomsOf(own().plans[s.level])
+      const rooms = roomsOf(planAt(own().plans, s.level))
       const at = rooms.findIndex((r) => r.has(roomNow()))
       ;[lastRoom] = rooms[(at + 1) % rooms.length]
       reset()
@@ -2680,6 +2756,11 @@ function action(id, arg) {
       change({ ...h, roofless: h.roofless ? undefined : true })
       break
     }
+    case 'posts': {
+      const { wall, ...tint } = own().tint
+      change({ ...own(), wall: 0, tint })
+      break
+    }
     case 'frame': {
       change({ ...asPlan(own()), framed: n ? true : undefined })
       break
@@ -2701,10 +2782,11 @@ function action(id, arg) {
       let { id } = fixture
       openShelf(homeOf[kind])
       if (kind === 'doors' || kind === 'windows')
-        id ??= holeNear(asPlan(own()).plans[level || 0], kind, at) ?? null
+        id ??= holeNear(planAt(asPlan(own()).plans, level || 0), kind, at) ?? null
       if (s.design || hanging()) {
         if (s.design) s.level = level || 0
-        if (id !== null || kind === 'stair') builder.pick({ kind, id }, level || 0)
+        if (id !== null || kind === 'stair')
+          builder.pick({ kind, id, ...(kind === 'stair' && { from: level || 0 }) }, level || 0)
         render()
       }
       break
@@ -2789,7 +2871,7 @@ function localPoint(e) {
   const point = game.point(
     e.clientX,
     e.clientY,
-    s.cut ? 0.16 + (s.level && own().plans ? storey : 0) : 0.03,
+    s.cut ? 0.16 + (own().plans ? standOf(s.level) : 0) : 0.03,
   )
   if (!point) return
   const { x, z } = plots[s.mine]
@@ -2810,13 +2892,13 @@ function tap(e) {
   if (s.aerial) {
     const p = game.point(e.clientX, e.clientY, 1.5)
     if (p) {
-      const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 6 && Math.abs(a.z - p.z) < 6)
+      const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 8 && Math.abs(a.z - p.z) < 7.5)
       if (i >= 0) showcase(i)
     }
     return
   }
   if (s.walk) {
-    const p = game.point(e.clientX, e.clientY, s.inside !== null ? s.level * storey : 0)
+    const p = game.point(e.clientX, e.clientY, s.inside !== null ? heightOf(s.level) : 0)
     if (p) walkingTo = p
     return
   }
@@ -2857,14 +2939,16 @@ function tap(e) {
     const other = typeof hit === 'number' && hit !== selection.index && own().parts[hit]
     if (other && !(lookup[other.id].type === 'decor' && lookup[other.id].kind === 2))
       return choose(lookup[other.id], hit)
-    if (Math.abs(x) > reach.x || Math.abs(z) > reach.z) return toast('내 집과 마당 안에 놓아 주세요')
+    if (Math.abs(x) > reach.x || z < -reach.back || z > reach.front)
+      return toast('내 집과 마당 안에 놓아 주세요')
     if (!park(x, z, { limit: 1.6 })) return toast('여기엔 놓을 자리가 없어요')
     selection.moved = true
     putDown()
   } else if (!tool && selection?.room != null) {
     // Painting goes on from room to room with every press.
     const cell = edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8))
-    if (!layout(own().plans[s.level]).cells.has(cell)) return toast('바꾸고 싶은 방의 바닥을 누르세요')
+    if (!layout(planAt(own().plans, s.level)).cells.has(cell))
+      return toast('바꾸고 싶은 방의 바닥을 누르세요')
     lastRoom = cell
     // The first press says which room was meant, so the one that changed at once goes back.
     selection = {
@@ -2906,7 +2990,7 @@ function cover(e, stroke) {
   const hit = game.pickObject(e.clientX, e.clientY, s.mine, true)
   if (typeof hit !== 'string' || hit === 'roof' || hit === 'deck') return false
   const { x, y, z } = game.hitAt
-  const level = y > storey + 0.1 && upperFloor() ? 1 : 0
+  const level = floorHit(stroke.h.plans, y)
   const ids = wallPiece(stroke.h.plans[level], x, z)
   if (!ids) return false
   const { item, c, wipe } = selection
@@ -3073,8 +3157,7 @@ canvas.onpointermove = (e) => {
   if (drag.item) {
     const at = localPoint(e)
     if (!at) return
-    const x = Math.max(-reach.x, Math.min(reach.x, at.x - drag.item.x)),
-      z = Math.max(-reach.z, Math.min(reach.z, at.z - drag.item.z)),
+    const { x, z } = inReach(at.x - drag.item.x, at.z - drag.item.z),
       was = selection.x + ',' + selection.z
     if (park(x, z, { limit: 2.5 }) && was !== selection.x + ',' + selection.z) {
       s.preview = draft()
@@ -3303,10 +3386,9 @@ function stepTo(x, z) {
     const { plans } = house
     let nextLevel = s.level
     if (plans) {
-      const stairs = plans[0].stair
-      if (stairs) nextLevel = stairRoute(stairs, s.level, pos.x - px, pos.z - pz, X, Z)
+      nextLevel = climb(plans, s.level, pos.x - px, pos.z - pz, X, Z)
       if (nextLevel === null) return false
-      const plan = plans[nextLevel]
+      const plan = planAt(plans, nextLevel)
       if (blocked(plan, X, Z)) return false
       if (!onFloor(plan, X, Z)) {
         const out =
@@ -3336,7 +3418,7 @@ function stepTo(x, z) {
       render()
     }
   } else {
-    if (x < -46 || x > 46 || z < -6 || z > 101) return false
+    if (x < -58 || x > 58 || z < -9 || z > 121) return false
     if (intoRiver(x, z) && !intoRiver(pos.x, pos.z)) return false
     if (bumps(game.woods, pos, { x, z })) return false
     let min = Infinity,

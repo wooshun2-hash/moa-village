@@ -2962,7 +2962,34 @@ main.closed {
     font-size: 13px;
   }
 }
+/* Up to five floors to choose from beside the tools on a small phone lying down. */
+@media (max-width: 860px) and (min-aspect-ratio: 1) {
+  .desk .levels {
+    left: calc((100% - var(--panel) + 58px) / 2);
+  }
+  .desk .levels button {
+    min-width: 36px;
+    padding-inline: 8px;
+  }
+  .desk .todo {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 740px) and (min-aspect-ratio: 1) {
+  .desk .levels button svg,
+  .desk .todo span {
+    display: none;
+  }
+  .desk .levels button {
+    padding-inline: 6px;
+  }
+}
 /* An upright window has more room at the bottom. */
+@media (max-aspect-ratio: 1) and (max-width: 720px) {
+  .desk .levels {
+    top: 126px;
+  }
+}
 @media (max-aspect-ratio: 1) {
   .desk .tools.right {
     right: 18px;

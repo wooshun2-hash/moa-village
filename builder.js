@@ -2,9 +2,18 @@ import { lookup } from './catalog.js'
 import {
   addRoom,
   addStair,
+  allFloors,
+  onFloor,
+  cellar,
+  floorHit,
+  over,
+  standOf,
+  trimFloors,
+  under,
+  withCellar,
   convert,
   coords,
-  cols,
+  along,
   drawWall,
   farWalls,
   isOuter,
@@ -27,10 +36,9 @@ import {
   strays,
   shutRooms,
   hasEntrance,
-  rows,
+  lot,
   spacedSlots,
   stairPosition,
-  storey,
   validPlans,
   wallRun,
   wideSlots,
@@ -86,8 +94,8 @@ export function createBuilder({
   // A template house is shown as editable walls, but only stored that way after the first change.
   function shell() {
     const h = own()
-    if (h.plans) return h
-    if (!shells.has(h)) shells.set(h, { ...h, plans: convert(h), walls: [] })
+    if (!shells.has(h))
+      shells.set(h, { ...h, plans: allFloors(h.plans ?? convert(h)), walls: h.plans ? h.walls : [] })
     return shells.get(h)
   }
   const plans = () => shell().plans
@@ -96,7 +104,7 @@ export function createBuilder({
   let storeyAt = 0
   const lev = () => (outside() ? storeyAt : s.level)
   const plan = () => plans()[lev()]
-  const base = () => lev() * storey + 0.12
+  const base = () => standOf(lev()) + 0.12
   const X = (x) => x / 2 - 5,
     Z = (z) => z / 2 - 4
   const quadrant = () => s.facing ?? Math.floor(s.yaw / (pi / 2))
@@ -109,8 +117,8 @@ export function createBuilder({
     return { x: (at.x - o.x) * 2 + 10, z: (at.z - o.z) * 2 + 8 }
   }
   const bound = (p) => ({
-    x: Math.max(0, Math.min(cols, Math.round(p.x))),
-    z: Math.max(0, Math.min(rows, Math.round(p.z))),
+    x: Math.max(lot.x0, Math.min(lot.x1, Math.round(p.x))),
+    z: Math.max(lot.z0, Math.min(lot.z1, Math.round(p.z))),
   })
   // Distance on screen from the pointer to an upright line, so tall and low walls feel the same.
   function reach(e, x, z, height) {
@@ -152,9 +160,12 @@ export function createBuilder({
     }
     if (hole !== null && (id === null || !beside()))
       return { kind: p.doors.includes(hole) ? 'doors' : 'windows', id: hole }
-    const at = grid(e),
-      stair = plans()[0].stair
-    if (at && stair && stairPosition(stair, X(at.x), Z(at.z)).riding) return { kind: 'stair' }
+    const at = grid(e)
+    // The stair that goes up from here, or the one that comes up to it.
+    for (const from of at ? [lev(), under(lev())] : []) {
+      const stair = from !== null && plans()[from].stair
+      if (stair && stairPosition(stair, X(at.x), Z(at.z)).riding) return { kind: 'stair', from }
+    }
     return id === null ? null : { kind: 'wall', id }
   }
 
@@ -175,7 +186,7 @@ export function createBuilder({
         said.push('새 방으로 들어가는 문도 달아 주세요')
     }
     if (!validPlans(both)) {
-      toast('한 층에 벽 140칸과 문·창문 50개까지 놓을 수 있어요')
+      toast('한 층에 벽 200칸과 문·창문 80개까지 놓을 수 있어요')
       return false
     }
     const kept = keepStair(both)
@@ -190,7 +201,12 @@ export function createBuilder({
     const before = plans()
     both = both.map(keepLooks)
     change(
-      { ...own(), plans: both, walls: [], parts: keepSides(own().parts, before, both, inYard) },
+      {
+        ...own(),
+        plans: trimFloors(both),
+        walls: [],
+        parts: keepSides(own().parts, before, both, inYard),
+      },
       true,
       said.join(' '),
     )
@@ -199,10 +215,7 @@ export function createBuilder({
   }
   function remove(hit) {
     const p = plan()
-    if (hit.kind === 'stair') {
-      const { stair, ...lower } = plans()[0]
-      return commit(null, [lower, plans()[1]])
-    }
+    if (hit.kind === 'stair') return commit(null, withoutStair(hit.from))
     const all = hit.kind === 'wall' ? [] : mates(p, hit.id)
     if (hit.kind !== 'wall') {
       return commit(all.reduce((q, id) => opening(q, id, null), p))
@@ -234,12 +247,12 @@ export function createBuilder({
       kind === 'doors' ? [tall ? 1.1 : 0.55, tall ? 2.2 : 1.1] : [tall ? 1.48 : 0.75, tall ? 1.46 : 0.8]
     return { x: X(x), y: base() + y, z: Z(z), w: v ? 0.34 : 0.98, h, d: v ? 0.98 : 0.34, c }
   }
-  function stairBox({ x, z, dx, dz }, c) {
+  function stairBox({ x, z, dx, dz }, c, level = lev()) {
     return Array.from({ length: 5 }, (_, j) => {
       const h = 0.3 * (j + 1)
       return {
         x: X(x + dx * (j + 0.5)),
-        y: 0.12 + lev() * storey + h / 2,
+        y: standOf(level) + 0.12 + h / 2,
         z: Z(z + dz * (j + 0.5)),
         w: dx ? 0.49 : 1,
         h,
@@ -249,7 +262,10 @@ export function createBuilder({
     })
   }
   function shapeOf(hit, c) {
-    if (hit.kind === 'stair') return plans()[0].stair ? stairBox(plans()[0].stair, c) : []
+    if (hit.kind === 'stair') {
+      const { stair } = plans()[hit.from]
+      return stair ? stairBox(stair, c, hit.from === under(lev()) && lev() === 0 ? lev() : hit.from) : []
+    }
     if (hit.kind === 'wall')
       return wallBox(wallRun(plan(), hit.id, tool === 'erase'), tallness(hit.id) > 1 ? 2.86 : 0.74, c)
     return mates(plan(), hit.id).map((id) => holeBox(hit.kind, id, c))
@@ -300,25 +316,25 @@ export function createBuilder({
       label.className = ''
       return game.overlay(s.mine, [])
     }
-    const y = lev() * storey + 0.16
+    const y = standOf(lev()) + 0.16
     const boxes = [
-      ...[0, rows].map((z) => ({
-        x: 0,
+      ...[lot.z0, lot.z1].map((z) => ({
+        x: X((lot.x0 + lot.x1) / 2),
         y,
         z: Z(z),
-        w: cols / 2,
+        w: (lot.x1 - lot.x0) / 2,
         h: 0.03,
         d: 0.06,
         c: '#ffffff',
         solid: true,
       })),
-      ...[0, cols].map((x) => ({
+      ...[lot.x0, lot.x1].map((x) => ({
         x: X(x),
         y,
-        z: 0,
+        z: Z((lot.z0 + lot.z1) / 2),
         w: 0.06,
         h: 0.03,
-        d: rows / 2,
+        d: (lot.z1 - lot.z0) / 2,
         c: '#ffffff',
         solid: true,
       })),
@@ -362,7 +378,7 @@ export function createBuilder({
     if (ghost?.type === 'corner')
       boxes.push({ x: X(ghost.a.x), y: y + 0.12, z: Z(ghost.a.z), w: 0.24, h: 0.24, d: 0.24, c: green })
     if (tool === 'doors' || tool === 'windows')
-      for (const id of spacedSlots(plan(), tool))
+      for (const id of places(spacedSlots(plan(), tool)))
         if (!moving && ghost?.id !== id && !ghost?.ids?.includes(id))
           boxes.push(holeBox(tool, id, '#8af0c4'))
     if (ghost?.type === 'hole')
@@ -406,7 +422,7 @@ export function createBuilder({
     ghost = null
     const pick = game.pickObject(e.clientX, e.clientY, s.mine, true)
     const at = typeof pick === 'string' && pick !== 'roof' && pick !== 'deck' ? game.hitAt : null
-    const level = at && at.y > storey + 0.1 && layout(plans()[1]).cells.size ? 1 : 0
+    const level = at ? floorHit(plans(), at.y) : 0
     if (at && !drag && !picked) storeyAt = level
     let spot = null
     if (at && (drag?.hit || level === storeyAt)) {
@@ -428,7 +444,7 @@ export function createBuilder({
     if (tool === 'doors' || tool === 'windows') {
       // On a small screen many places lie under one finger, so the nearest of all counts.
       const there = closest(e, plan()[tool], 2, 40)
-      const id = closest(e, spacedSlots(plan(), tool), 2, 90)
+      const id = closest(e, places(spacedSlots(plan(), tool)), 2, 90)
       if (there !== null && (id === null || closest(e, [there, id], 2, Infinity) === there)) {
         ghost = { type: 'hit', hit: { kind: tool, id: there } }
         return
@@ -443,13 +459,15 @@ export function createBuilder({
       const at = grid(e)
       const key = at && [Math.round(at.x), Math.round(at.z), turn].join()
       if (ghost?.key && ghost.key === key) return
-      const found = at && nearestStair(withoutStair(), at.x, at.z, turn)
+      const found = at && nearestStair(withoutStair(), at.x, at.z, turn, 3.5, lev())
       ghost = found && { type: 'stair', key, stair: found.stair }
     }
   }
   // The row of `count` places closest to the hand, holding `id` when it is given.
   function roomFor(e, p, kind, count, id) {
-    const rows = wideSlots(p, kind, count).filter((all) => id === undefined || all.includes(id))
+    const rows = wideSlots(p, kind, count).filter(
+      (all) => (id === undefined || all.includes(id)) && places(all).length === count,
+    )
     const centre = (all) => all[Math.floor(count / 2)]
     const best = closest(e, rows.map(centre), 2, id === undefined ? 160 : Infinity)
     return rows.find((all) => centre(all) === best)
@@ -457,14 +475,10 @@ export function createBuilder({
   // Windows side by side, from the one first pressed to the one under the hand.
   function row(e) {
     // Windows already there are passed over and kept.
-    const slots = new Set([...openingSlots(plan(), 'windows'), ...plan().windows]),
-      from = coords(drag.first),
-      pace = nextEdge(drag.first) - drag.first
+    const slots = new Set([...openingSlots(plan(), 'windows'), ...plan().windows])
     const list = (dir) => {
       const ids = []
-      for (let id = drag.first; slots.has(id) && coords(id).v === from.v; id += 2 * pace * dir) {
-        const at = coords(id)
-        if (from.v ? at.x !== from.x : at.z !== from.z) break
+      for (let id = drag.first; slots.has(id); id = along(id, 2 * dir)) {
         ids.push(id)
       }
       return ids
@@ -476,24 +490,33 @@ export function createBuilder({
   }
   // Kept while hovering, so the layouts of these plans stay cached.
   let bare = null
-  function withoutStair() {
-    if (bare?.of !== plans()) {
-      const { stair, ...lower } = plans()[0]
-      bare = { of: plans(), plans: withUpper([lower, plans()[1]]) }
+  function withoutStair(from = lev()) {
+    if (bare?.of !== plans() || bare.from !== from) {
+      const { stair, ...lower } = plans()[from]
+      const rest = plans().map((p, i) => (i === from ? lower : p))
+      bare = { of: plans(), from, plans: withUpper(rest, from) }
     }
     return bare.plans
   }
+  // Earth lies against the outer walls of a cellar.
+  const places = (ids) =>
+    lev() !== cellar ? ids : tool === 'windows' ? [] : ids.filter((id) => !isOuter(plan(), id))
 
   // The one-metre tile under a point.
   function tile(at) {
-    const x = Math.max(0, Math.min(cols - 2, Math.floor(at.x / 2) * 2)),
-      z = Math.max(0, Math.min(rows - 2, Math.floor(at.z / 2) * 2))
+    const x = Math.max(lot.x0, Math.min(lot.x1 - 2, Math.floor(at.x / 2) * 2)),
+      z = Math.max(lot.z0, Math.min(lot.z1 - 2, Math.floor(at.z / 2) * 2))
     return { type: 'rub', a: { x, z }, b: { x: x + 2, z: z + 2 } }
   }
   function rub({ a, b }) {
     const next = removeFloor(plan(), a, b)
-    if (next && !lev() && !layout(next).cells.size && plans()[1].edges.length)
-      toast('2층이 올라가 있어요. 2층부터 지워 주세요')
+    const gone = next && lev() !== cellar && !layout(next).cells.size
+    if (gone && lev() < 2 && plans()[over(lev())].edges.length)
+      toast(
+        lev() ? '3층이 올라가 있어요. 3층부터 지워 주세요' : '2층이 올라가 있어요. 2층부터 지워 주세요',
+      )
+    else if (gone && !lev() && plans()[cellar].edges.length)
+      toast('지하실이 있어요. 지하실부터 지워 주세요')
     else if (next) commit(next, undefined, true)
     else toast('집 가운데는 뚫을 수 없어요. 가장자리부터 지워 보세요')
   }
@@ -575,17 +598,19 @@ export function createBuilder({
       const { plan: next, id, moved } = pushWall(plan(), hit.id, amount, works)
       moving = { kind: 'wall', amount, id, plans: moved ? swap(next) : plans() }
     } else if (hit.kind === 'stair') {
-      moving ??= { kind: 'stair', plans: withoutStair() }
+      moving ??= { kind: 'stair', plans: withoutStair(hit.from) }
       const at = grid(e)
-      const stair = plans()[0].stair
+      const { stair } = plans()[hit.from]
       const facing = facingOf(stair)
       const found =
         at &&
         nearestStair(
-          withoutStair(),
+          withoutStair(hit.from),
           at.x + stair.x + stair.dx * 2.5 - drag.at.x,
           at.z + stair.z + stair.dz * 2.5 - drag.at.z,
           facing,
+          3.5,
+          hit.from,
         )
       ghost = found && { type: 'stair', stair: found.stair }
     } else {
@@ -598,14 +623,14 @@ export function createBuilder({
   const isFirst = () => !lev() && !plan().edges.length
   // A first room is never a thin strip: it grows to at least four by three tiles.
   function roomy(a, b) {
-    const side = (from, to, least, most) => {
+    const side = (from, to, least, start, most) => {
       const ahead = to >= from ? 1 : -1
       if (Math.abs(to - from) >= least) return [from, to]
       const end = from + ahead * least
-      return end < 0 ? [least, 0] : end > most ? [most - least, most] : [from, end]
+      return end < start ? [start + least, start] : end > most ? [most - least, most] : [from, end]
     }
-    const [ax, bx] = side(a.x, b.x, 8, cols),
-      [az, bz] = side(a.z, b.z, 6, rows)
+    const [ax, bx] = side(a.x, b.x, 8, lot.x0, lot.x1),
+      [az, bz] = side(a.z, b.z, 6, lot.z0, lot.z1)
     return { a: { x: ax, z: az }, b: { x: bx, z: bz } }
   }
   function move(e) {
@@ -655,7 +680,7 @@ export function createBuilder({
         const put = (p, at) => opening(p, at, kind, was.moving.look)
         if (!ids.includes(was.drag.hit.id) && commit(ids.reduce(put, was.moving.plan)))
           picked = { kind, id }
-      } else if (was.moving && was.ghost?.type === 'stair') place(was.ghost.stair)
+      } else if (was.moving && was.ghost?.type === 'stair') place(was.ghost.stair, was.drag.hit.from)
       else if (was.moving) toast('붙일 자리가 없어서 원래대로 뒀어요')
       // A press with a card in hand puts that shape in its place.
       else if (!moved && ['doors', 'windows'].includes(was.drag.hit.kind) && stamp(was.drag.hit.kind))
@@ -663,8 +688,8 @@ export function createBuilder({
     } else if (tool === 'room') {
       let { a, b } = was.ghost?.type === 'room' ? was.ghost : {}
       if (!moved) {
-        const x = Math.max(0, Math.min(cols - 8, Math.round(was.drag.free.x) - 4)),
-          z = Math.max(0, Math.min(rows - 6, Math.round(was.drag.free.z) - 3))
+        const x = Math.max(lot.x0, Math.min(lot.x1 - 8, Math.round(was.drag.free.x) - 4)),
+          z = Math.max(lot.z0, Math.min(lot.z1 - 6, Math.round(was.drag.free.z) - 3))
         a = { x, z }
         b = { x: x + 8, z: z + 6 }
       }
@@ -686,12 +711,13 @@ export function createBuilder({
       stamp(tool)
       if (ids.length) commit(ids.reduce((p, id) => opening(p, id, tool, lookFor(tool)) ?? p, plan()))
     } else if (was.ghost?.type === 'stair') place(was.ghost.stair)
+    else if (tool === 'windows' && lev() === cellar) toast('지하에는 창문을 달 수 없어요')
     else if (tool === 'stair') toast('계단은 앞뒤로 3칸쯤 빈 바닥이 필요해요')
     else if (!was.ghost) toast(outside() ? '여기에는 달 자리가 없어요' : '벽 가까이에 놓아 주세요')
     render()
   }
-  function place(stair) {
-    const both = addStair(withoutStair(), stair)
+  function place(stair, from = lev()) {
+    const both = addStair(withoutStair(from), stair, from)
     if (both) commit(null, both)
   }
   function hover(e) {
@@ -701,11 +727,7 @@ export function createBuilder({
     if (tool === 'pick' || tool === 'erase') {
       const hit = find(e)
       const at = tool === 'erase' && !hit && grid(e)
-      const on =
-        at &&
-        layout(plan()).cells.has(
-          at.x < 0 || at.z < 0 ? -1 : Math.floor(at.x) + Math.floor(at.z) * (cols + 1),
-        )
+      const on = at && onFloor(plan(), X(at.x), Z(at.z))
       ghost = hit ? { type: 'hit', hit } : on ? tile(at) : null
     } else if (tool === 'room' || tool === 'wall') {
       const at = grid(e)
@@ -743,7 +765,7 @@ export function createBuilder({
     const p = plan()
     const there =
       picked.kind === 'stair'
-        ? plans()[0].stair
+        ? plans()[picked.from].stair
         : picked.kind === 'wall'
           ? p.edges.includes(picked.id)
           : p[picked.kind].includes(picked.id) && p.edges.includes(nextEdge(picked.id))
@@ -800,10 +822,18 @@ export function createBuilder({
     },
     turn() {
       if (picked?.kind === 'stair') {
-        const stair = plans()[0].stair,
+        const { from } = picked,
+          { stair } = plans()[from],
           { x, z, dx, dz } = stair
-        const found = nearestStair(withoutStair(), x + dx * 2.5, z + dz * 2.5, (facingOf(stair) + 1) % 4)
-        if (found) place(found.stair)
+        const found = nearestStair(
+          withoutStair(from),
+          x + dx * 2.5,
+          z + dz * 2.5,
+          (facingOf(stair) + 1) % 4,
+          3.5,
+          from,
+        )
+        if (found) place(found.stair, from)
       } else {
         turn = (turn + 1) % 4
         toast(['위쪽', '오른쪽', '아래쪽', '왼쪽'][turn] + '으로 올라가는 계단')
@@ -813,8 +843,9 @@ export function createBuilder({
       if (picked) remove(picked)
       picked = null
     },
-    copy() {
-      commit(null, withUpper(plans()))
+    // Puts up the floor over the one in view, or digs a cellar.
+    raise(level) {
+      commit(null, level === cellar ? withCellar(plans()) : withUpper(plans(), under(level)))
     },
     pick(hit, level = 0) {
       picked = hit
@@ -825,7 +856,7 @@ export function createBuilder({
     },
     restyle,
     dropStair() {
-      remove({ kind: 'stair' })
+      remove({ kind: 'stair', from: lev() })
     },
     get tool() {
       return tool

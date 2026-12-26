@@ -8,6 +8,8 @@ export const vacant = () => ({
   parts: [],
   plans: [blank(), blank()],
   roofless: true,
+  // Blocks and screed, until something is put on them.
+  raw: true,
   rail: 2,
   window: 2,
   bare: true,

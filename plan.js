@@ -1,17 +1,56 @@
 // A wall unit is the edge of one half-tile. Doors and windows each span two parallel units.
-export const cols = 20,
-  rows = 16
-const stride = cols + 1,
-  offset = stride * (rows + 1)
-export const edge = (x, z, v = false) => x + z * stride + (v ? offset : 0)
-export function coords(id) {
-  const v = id >= offset,
-    x = id % stride,
-    z = Math.floor((id % offset) / stride)
-  return { x, z, v, dx: x + Number(!v), dz: z + Number(v) }
+// The corners of the building ground, in half metres. The middle of the plot is at 10, 8.
+export const lot = { x0: -4, x1: 24, z0: -4, z1: 16 }
+// Numbers for edges and for squares. Those within 0..20 by 0..16, where all houses stood once, keep
+// the numbers they always had, so that old houses stay as they are. The ones around them follow.
+const old = 21,
+  half = old * 17,
+  first = { x: lot.x0 - 1, z: lot.z0 - 1 },
+  wide = lot.x1 - first.x + 2,
+  deep = lot.z1 - first.z + 2
+const spots = []
+export const edge = (x, z, v = false) =>
+  x >= 0 && x < old && z >= 0 && z < 17
+    ? x + z * old + (v ? half : 0)
+    : 2 * half + x - first.x + (z - first.z) * wide + (v ? wide * deep : 0)
+for (const v of [false, true])
+  for (let z = first.z; z < first.z + deep; z++)
+    for (let x = first.x; x < first.x + wide; x++)
+      spots[edge(x, z, v)] = { x, z, v, dx: x + Number(!v), dz: z + Number(v) }
+export const coords = (id) => spots[id]
+// The edge `n` further along the same line, and the one `n` lines over.
+export const along = (id, n = 1) => {
+  const { x, z, v } = spots[id]
+  return v ? edge(x, z + n, true) : edge(x + n, z)
 }
-export const nextEdge = (id) => id + (id >= offset ? stride : 1)
+const beyond = (id, n) => {
+  const { x, z, v } = spots[id]
+  return v ? edge(x + n, z, true) : edge(x, z + n)
+}
+export const nextEdge = (id) => along(id)
+// The order edges lie in, line by line.
+const rank = (id) => {
+  const { x, z, v } = spots[id]
+  return (v ? wide * deep : 0) + (z - first.z) * wide + x
+}
+const inOrder = (a, b) => rank(a) - rank(b)
+const onLot = (x, z) => x >= lot.x0 && z >= lot.z0 && x < lot.x1 && z < lot.z1
+// The square a spot on the plot lies in.
+export const squareAt = (x, z) => edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8))
 export const blank = () => ({ edges: [], doors: [], windows: [] })
+// A house has up to four floors: the ground, the second, the third and, last in the list, a cellar.
+export const cellar = 3
+export const over = (level) => [1, 2, null, 0][level]
+export const under = (level) => [cellar, 0, 1, null][level]
+const nothing = blank()
+export const planAt = (plans, level) => plans?.[level] ?? nothing
+export const allFloors = (plans) => [0, 1, 2, cellar].map((level) => planAt(plans, level))
+// Floors that were never built are not kept.
+export function trimFloors(plans) {
+  const list = [...plans]
+  while (list.length > 2 && !list.at(-1).edges.length) list.pop()
+  return list
+}
 // Ground that has not been built on yet.
 export const isLot = (h) => !!h?.plans && h.plans.every((p) => !p.edges.length)
 export function line(a, b) {
@@ -29,7 +68,7 @@ function validLooks({ looks, windows }) {
     looks == null ||
     (typeof looks === 'object' &&
       !Array.isArray(looks) &&
-      Object.keys(looks).length <= 60 &&
+      Object.keys(looks).length <= 80 &&
       Object.entries(looks).every(
         ([id, l]) =>
           /^\d{1,4}$/.test(id) &&
@@ -64,7 +103,7 @@ function validSkins(skins) {
     skins == null ||
     (typeof skins === 'object' &&
       !Array.isArray(skins) &&
-      Object.keys(skins).length <= 280 &&
+      Object.keys(skins).length <= 400 &&
       Object.entries(skins).every(
         ([id, l]) =>
           /^\d{1,4}$/.test(id) &&
@@ -79,23 +118,24 @@ function validSkins(skins) {
 export function validPlans(plans) {
   return (
     Array.isArray(plans) &&
-    plans.length === 2 &&
+    plans.length >= 2 &&
+    plans.length <= 4 &&
     plans.every((p, level) => {
       if (
         !p ||
-        (p.stair != null && (level || !validStair(p.stair))) ||
+        (p.stair != null && (over(level) === null || !validStair(p.stair))) ||
         !Array.isArray(p.edges) ||
-        p.edges.length > 280 ||
+        p.edges.length > 400 ||
         !Array.isArray(p.doors) ||
         !Array.isArray(p.windows)
       )
         return false
       const walls = new Set(p.edges)
-      if (walls.size !== p.edges.length || p.doors.length + p.windows.length > 50) return false
+      if (walls.size !== p.edges.length || p.doors.length + p.windows.length > 80) return false
       for (const id of walls) {
-        if (!Number.isInteger(id) || id < 0 || id >= 2 * offset) return false
-        const { dx, dz } = coords(id)
-        if (dx > cols || dz > rows) return false
+        if (!Number.isInteger(id) || !spots[id]) return false
+        const { x, z, dx, dz } = coords(id)
+        if (x < lot.x0 || z < lot.z0 || dx > lot.x1 || dz > lot.z1) return false
       }
       return (
         validLooks(p) &&
@@ -192,22 +232,42 @@ const cache = new WeakMap()
 export function layout(p) {
   if (cache.has(p)) return cache.get(p)
   const walls = new Set(p.edges),
-    cells = new Set(),
-    queue = [[-1, -1]],
-    seen = new Set()
-  for (let z = 0; z < rows; z++) for (let x = 0; x < cols; x++) cells.add(edge(x, z))
-  for (let i = 0; i < queue.length; i++) {
-    const [x, z] = queue[i],
-      key = x + ',' + z
-    if (seen.has(key) || x < -1 || z < -1 || x > cols || z > rows) continue
-    seen.add(key)
-    if (x >= 0 && z >= 0 && x < cols && z < rows) cells.delete(edge(x, z))
-    const across = (u, w, v) =>
-      u < 0 || w < 0 || u >= cols + Number(v) || w >= rows + Number(!v) || !walls.has(edge(u, w, v))
-    if (across(x, z, true)) queue.push([x - 1, z])
-    if (across(x + 1, z, true)) queue.push([x + 1, z])
-    if (across(x, z, false)) queue.push([x, z - 1])
-    if (across(x, z + 1, false)) queue.push([x, z + 1])
+    cells = new Set()
+  // Only the part of the ground that has walls is looked at, with a free line around it.
+  let [x0, z0, x1, z1] = [lot.x1, lot.z1, lot.x0, lot.z0]
+  const wall = new Uint8Array(spots.length)
+  for (const id of walls) {
+    const { x, z, dx, dz } = spots[id]
+    wall[id] = 1
+    x0 = Math.min(x0, x)
+    z0 = Math.min(z0, z)
+    x1 = Math.max(x1, dx)
+    z1 = Math.max(z1, dz)
+  }
+  if (walls.size) {
+    const w = x1 - x0 + 2,
+      d = z1 - z0 + 2,
+      out = new Uint8Array(w * d),
+      queue = [0]
+    out[0] = 1
+    const go = (at, id) => {
+      if (out[at] || wall[id]) return
+      out[at] = 1
+      queue.push(at)
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const at = queue[i],
+        u = at % w,
+        k = (at - u) / w,
+        x = u + x0 - 1,
+        z = k + z0 - 1
+      if (u) go(at - 1, edge(x, z, true))
+      if (u < w - 1) go(at + 1, edge(x + 1, z, true))
+      if (k) go(at - w, edge(x, z))
+      if (k < d - 1) go(at + w, edge(x, z + 1))
+    }
+    for (let k = 1; k < d; k++)
+      for (let u = 1; u < w; u++) if (!out[k * w + u]) cells.add(edge(u + x0 - 1, k + z0 - 1))
   }
   const segments = [],
     covered = new Set()
@@ -218,7 +278,7 @@ export function layout(p) {
       f = cells.has(edge(x, z))
     return n === f ? 0 : n ? 1 : -1
   }
-  for (const id of [...walls].sort((a, b) => a - b)) {
+  for (const id of [...walls].sort(inOrder)) {
     if (covered.has(id)) continue
     const { x, z, v } = coords(id),
       type = kind(id),
@@ -268,7 +328,7 @@ export function roomsOf(p) {
         [x, z + 1, edge(x, z + 1)],
       ]) {
         const next = edge(u, w)
-        if (u < 0 || u >= cols || walls.has(wall) || !left.has(next)) continue
+        if (walls.has(wall) || !left.has(next)) continue
         left.delete(next)
         room.add(next)
       }
@@ -286,14 +346,14 @@ export function finishAt(h, level, type) {
   const own = (h.rooms ?? []).filter((r) => r.level === level && r.type === type)
   if (!own.length) return () => whole
   const at = new Map()
-  for (const room of roomsOf(h.plans[level])) {
+  for (const room of roomsOf(planAt(h.plans, level))) {
     const mine = own.findLast((r) => room.has(r.cell))
     if (mine) for (const id of room) at.set(id, mine)
   }
   return (cell) => at.get(cell) ?? whole
 }
 export function paintRoom(h, level, type, cell, i, c = null) {
-  const list = roomsOf(h.plans[level])
+  const list = roomsOf(planAt(h.plans, level))
   const room = list.find((r) => r.has(cell))
   if (!room) return h
   const others = (h.rooms ?? []).filter(
@@ -301,7 +361,28 @@ export function paintRoom(h, level, type, cell, i, c = null) {
       r.level !== level ||
       (list.some((one) => one.has(r.cell)) && (r.type !== type || !room.has(r.cell))),
   )
-  return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-80) }
+  return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-160) }
+}
+// How much of a house begun as bare blocks is finished: outer wall in metres, the rest in rooms.
+export function covered(h) {
+  const count = { wall: [0, 0], floor: [0, 0], paper: [0, 0], ceiling: [0, 0] }
+  h.plans.forEach((p, level) => {
+    // Nobody sees the outside of a cellar.
+    for (const w of level === cellar ? [] : layout(p).segments) {
+      if (!w.normal) continue
+      const units = unitsOf(w)
+      count.wall[1] += units.length / 2
+      count.wall[0] += units.filter((id) => p.skins?.[id]).length / 2
+    }
+    const rooms = roomsOf(p)
+    for (const type of ['floor', 'paper', 'ceiling']) {
+      const at = finishAt(h, level, type)
+      count[type][1] += rooms.length
+      count[type][0] += rooms.filter((room) => at([...room][0]).i >= 0).length
+    }
+  })
+  for (const key in count) count[key] = count[key].map((n) => Math.floor(n))
+  return count
 }
 export function rectangles(cells) {
   const pending = new Set(cells),
@@ -311,7 +392,7 @@ export function rectangles(cells) {
     let w = 1,
       d = 1
     while (pending.has(edge(x + w, z))) w++
-    outer: while (z + d < rows) {
+    outer: while (z + d < lot.z1) {
       for (let i = 0; i < w; i++) if (!pending.has(edge(x + i, z + d))) break outer
       d++
     }
@@ -325,12 +406,15 @@ export function rectangles(cells) {
 const wingCache = new WeakMap()
 export function roofWings(cells) {
   if (wingCache.has(cells)) return wingCache.get(cells)
+  const cols = lot.x1 - lot.x0,
+    rows = lot.z1 - lot.z0
   const sum = Array.from({ length: cols + 1 }, () => new Int16Array(rows + 1))
   const count = (grid, a, b, c, d) => grid[c][d] - grid[a][d] - grid[c][b] + grid[a][b]
   const tally = (grid, has) => {
     for (let x = 0; x < cols; x++)
       for (let z = 0; z < rows; z++)
-        grid[x + 1][z + 1] = grid[x][z + 1] + grid[x + 1][z] - grid[x][z] + Number(has(edge(x, z)))
+        grid[x + 1][z + 1] =
+          grid[x][z + 1] + grid[x + 1][z] - grid[x][z] + Number(has(edge(x + lot.x0, z + lot.z0)))
   }
   tally(sum, (id) => cells.has(id))
   const full = []
@@ -360,7 +444,9 @@ export function roofWings(cells) {
     // What is new about this wing tells which way it grows out of the ones before it.
     let [x0, z0, x1, z1] = [cols, rows, 0, 0]
     for (const id of left) {
-      const { x, z } = coords(id)
+      const at = coords(id),
+        x = at.x - lot.x0,
+        z = at.z - lot.z0
       if (x < best[0] || x >= best[2] || z < best[1] || z >= best[3]) continue
       left.delete(id)
       x0 = Math.min(x0, x)
@@ -418,8 +504,9 @@ export function roofWings(cells) {
     wings.push({ turned, from, to, near, far, joined, parent, beside, busy: [] })
   }
   const result = wings.map(({ turned, from, to, near, far, joined, parent, beside, busy }) => {
-    const along = (from + to) / 4 - (turned ? 4 : 5),
-      across = (near + far) / 4 - (turned ? 5 : 4)
+    const [midX, midZ] = [5 - lot.x0 / 2, 4 - lot.z0 / 2]
+    const along = (from + to) / 4 - (turned ? midZ : midX),
+      across = (near + far) / 4 - (turned ? midX : midZ)
     return {
       x: turned ? across : along,
       z: turned ? along : across,
@@ -438,11 +525,11 @@ export function roofWings(cells) {
 }
 export function onFloor(p, x, z) {
   return (
-    x >= -5 &&
-    x < 5 &&
-    z >= -4 &&
-    z < 4 &&
-    layout(p).cells.has(edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8)))
+    x >= lot.x0 / 2 - 5 &&
+    x < lot.x1 / 2 - 5 &&
+    z >= lot.z0 / 2 - 4 &&
+    z < lot.z1 / 2 - 4 &&
+    layout(p).cells.has(squareAt(x, z))
   )
 }
 export function touches(w, x, z, r = 0.14) {
@@ -469,10 +556,10 @@ export const frontDoor = (p) =>
   entries(p)
     .filter((w) => !w.v && w.normal === 1)
     .sort((a, b) => isWide(p, a.id) - isWide(p, b.id) || b.z - a.z)[0]
-export function landing(p, stair) {
+export function landing(p, stair, step = 5.5) {
   const { cells } = layout(p)
   if (stair) {
-    const { x, z } = stairPoint(stair, 5.5)
+    const { x, z } = stairPoint(stair, step)
     return { x, z, yaw: Math.atan2(stair.dx, stair.dz) }
   }
   const [door] = entries(p)
@@ -517,19 +604,21 @@ export function vantage(p, cell) {
 }
 
 export const storey = 2.94
+// How high a floor lies, and where it is drawn while it is being furnished: a cellar is then lifted
+// out of the ground.
+export const heightOf = (level) => (level === cellar ? -1 : level) * storey
+export const standOf = (level) => (level === cellar ? 0 : level * storey)
+// The floor a spot on the outside of the house belongs to.
+export const floorHit = (plans, y) =>
+  [2, 1].find((n) => y > n * storey + 0.1 && planAt(plans, n).edges.length) ?? 0
 export const stairSteps = 5
 function validStair({ x, z, dx, dz }) {
   return (
     [x, z, dx, dz].every(Number.isInteger) &&
     Math.abs(dx) + Math.abs(dz) === 1 &&
-    x >= 1 &&
-    x < cols &&
-    z >= 1 &&
-    z < rows &&
-    x + dx * 5 >= 1 &&
-    x + dx * 5 < cols &&
-    z + dz * 5 >= 1 &&
-    z + dz * 5 < rows
+    [0, 5].every(
+      (n) => x + dx * n > lot.x0 && x + dx * n < lot.x1 && z + dz * n > lot.z0 && z + dz * n < lot.z1,
+    )
   )
 }
 export function stairPoint(s, t, side = 0) {
@@ -544,16 +633,32 @@ export function stairPosition(s, x, z) {
   const riding = along >= 0 && along <= 5 && Math.abs(across) < 1
   return { along, across, riding, height: (storey * along) / 5 }
 }
-export function stairFits(plans, s) {
-  if (!validStair(s)) return false
-  for (const [i, p] of plans.entries()) {
+// The ground a stair takes up between two of its steps, in metres.
+function stairGround(s, from, to) {
+  const [a, b] = [stairPoint(s, from, -1), stairPoint(s, to, 1)]
+  return [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)]
+}
+export const stairHole = (s) => stairGround(s, 0, 5)
+const meet = (a, b) =>
+  a[0] < b[2] - 0.01 && b[0] < a[2] - 0.01 && a[1] < b[3] - 0.01 && b[1] < a[3] - 0.01
+// Whether a stair can go up from this floor: there is floor at both ends, no wall in the way, and
+// the stairs that come up to this floor or go on from the next one keep clear of it.
+export function stairFits(plans, s, level = 0) {
+  if (!validStair(s) || over(level) === null) return false
+  for (const [i, n] of [level, over(level)].entries()) {
+    const p = planAt(plans, n)
     for (let t = i ? 0.5 : -0.5; t <= (i ? 5.5 : 4.5); t += 0.5)
       for (const k of [-0.5, 0, 0.5]) {
         const { x, z } = stairPoint(s, t, k)
         if (!onFloor(p, x, z) || layout(p).segments.some((w) => touches(w, x, z, 0.1))) return false
       }
   }
-  return true
+  const below = under(level) === null ? null : planAt(plans, under(level)).stair,
+    above = planAt(plans, over(level)).stair
+  return (
+    !(below && meet(stairGround(s, -1, 5), stairGround(below, 0, 6))) &&
+    !(above && meet(stairGround(s, 0, 6), stairGround(above, -1, 5)))
+  )
 }
 export function stairRoute(s, level, x, z, u, w) {
   const from = stairPosition(s, x, z),
@@ -563,17 +668,43 @@ export function stairRoute(s, level, x, z, u, w) {
   if (!to.riding && to.along >= 0 && to.along <= 5) return null
   return Number(to.along >= 2.5)
 }
+// The floor a step leads to by the stairs of the house, or null where it is blocked.
+export function climb(plans, level, x, z, u, w) {
+  const up = planAt(plans, level).stair,
+    below = under(level),
+    down = below !== null && planAt(plans, below).stair
+  if (up) {
+    const next = stairRoute(up, 0, x, z, u, w)
+    if (next === null) return null
+    if (next) return over(level)
+  }
+  if (down) {
+    const next = stairRoute(down, 1, x, z, u, w)
+    if (next === null) return null
+    if (!next) return below
+  }
+  return level
+}
+// How high someone stands there, also halfway up a stair.
+export function elevationAt(plans, level, x, z) {
+  for (const from of [level, under(level)]) {
+    const stair = from !== null && planAt(plans, from).stair
+    const step = stair && stairPosition(stair, x, z)
+    if (step?.riding) return heightOf(from) + step.height
+  }
+  return heightOf(level)
+}
 export function stairOpening(cells, s) {
   const result = new Set(cells)
   if (s)
     for (let t = 0.5; t < 5; t++)
       for (const k of [-0.5, 0.5]) {
         const { x, z } = stairPoint(s, t, k)
-        result.delete(edge(Math.floor(x * 2 + 10), Math.floor(z * 2 + 8)))
+        result.delete(squareAt(x, z))
       }
   return result
 }
-const unitsOf = (w) => Array.from({ length: w.len * 2 }, (_, j) => w.id + j * (w.v ? stride : 1))
+const unitsOf = (w) => Array.from({ length: w.len * 2 }, (_, j) => along(w.id, j))
 // The outer wall at a spot on the ground, and how far along it that is.
 function outerWall(p, x, z) {
   let best = null,
@@ -654,24 +785,40 @@ export function keepSkins(before, p) {
   const { skins: _, ...rest } = p
   return Object.keys(skins).length ? { ...rest, skins } : rest
 }
-// An empty upper floor starts as the outline of the floor below.
-export function withUpper(plans) {
-  const [lower, upper] = plans
-  if (upper.edges.length) return plans
-  const edges = layout(lower)
+const outline = (p) =>
+  layout(p)
     .segments.filter((w) => w.normal)
     .flatMap(unitsOf)
+const withFloor = (plans, level, p) =>
+  Array.from({ length: Math.max(plans.length, level + 1) }, (_, i) =>
+    i === level ? p : planAt(plans, i),
+  )
+// An empty upper floor starts as the outline of the floor below.
+export function withUpper(plans, level = 0) {
+  const lower = planAt(plans, level),
+    next = over(level)
+  if (next === null || planAt(plans, next).edges.length) return plans
+  const edges = outline(lower)
   const windows = lower.windows.filter((id) => edges.includes(id) && edges.includes(nextEdge(id)))
-  return [lower, keepLooks({ edges, doors: [], windows, ...(lower.looks && { looks: lower.looks }) })]
+  return withFloor(
+    plans,
+    next,
+    keepLooks({ edges, doors: [], windows, ...(lower.looks && { looks: lower.looks }) }),
+  )
 }
-export function addStair(plans, s) {
-  const [lower, upper] = withUpper(plans)
-  const next = [{ ...lower, stair: s }, upper]
-  return stairFits(next, s) ? next : null
+// A cellar starts as wide as the ground floor. It has no windows and no way in but the stair.
+export const withCellar = (plans) =>
+  planAt(plans, cellar).edges.length
+    ? plans
+    : withFloor(plans, cellar, { ...blank(), edges: outline(plans[0]) })
+export function addStair(plans, s, level = 0) {
+  const both = withUpper(plans, level)
+  const next = both.map((p, i) => (i === level ? { ...p, stair: s } : p))
+  return stairFits(next, s, level) ? next : null
 }
 // The valid stair whose middle is closest to a point, facing the preferred way if it can.
-export function nearestStair(plans, x, z, turn, reach = 3.5) {
-  const pair = withUpper(plans)
+export function nearestStair(plans, x, z, turn, reach = 3.5, level = 0) {
+  const pair = withUpper(plans, level)
   for (let k = 0; k < 4; k++) {
     const [dx, dz] = [
       [0, -1],
@@ -685,19 +832,16 @@ export function nearestStair(plans, x, z, turn, reach = 3.5) {
         const gap = Math.hypot(i + dx * 2.5 - x, j + dz * 2.5 - z)
         if (gap <= reach) near.push({ gap, s: { x: i, z: j, dx, dz } })
       }
-    const best = near.sort((a, b) => a.gap - b.gap).find(({ s }) => stairFits(pair, s))
+    const best = near.sort((a, b) => a.gap - b.gap).find(({ s }) => stairFits(pair, s, level))
     if (best) return { stair: best.s, turn: (turn + k) % 4 }
   }
   return null
 }
 
 function wallsAt(walls, x, z) {
-  return [
-    x > 0 && edge(x - 1, z),
-    x < cols && edge(x, z),
-    z > 0 && edge(x, z - 1, true),
-    z < rows && edge(x, z, true),
-  ].filter((id) => id !== false && walls.has(id))
+  return [edge(x - 1, z), edge(x, z), edge(x, z - 1, true), edge(x, z, true)].filter((id) =>
+    walls.has(id),
+  )
 }
 const ends = (id) => {
   const { x, z, dx, dz } = coords(id)
@@ -706,22 +850,21 @@ const ends = (id) => {
     [dx, dz],
   ]
 }
-const isV = (id) => id >= offset
+const isV = (id) => spots[id].v
 // The straight stretch of wall through an edge. It can stop where another wall meets it.
 export function wallRun(p, id, stopAtCorners = false) {
   const walls = new Set(p.edges),
-    run = [id],
-    pace = isV(id) ? stride : 1
+    run = [id]
   for (const dir of [-1, 1])
     for (let at = id; ;) {
       const [x, z] = ends(at)[dir === 1 ? 1 : 0]
       const met = wallsAt(walls, x, z)
-      const next = at + dir * pace
+      const next = along(at, dir)
       if (!met.includes(next) || (stopAtCorners && met.some((e) => isV(e) !== isV(id)))) break
       run.push(next)
       at = next
     }
-  return run.sort((a, b) => a - b)
+  return run.sort(inOrder)
 }
 export function roomWalls(a, b) {
   const x = Math.min(a.x, b.x),
@@ -758,7 +901,7 @@ const beside = (id) => {
 }
 // Redraws the outer walls around a set of floor tiles. Inner walls stay, except those in `open`.
 export function reshape(p, cells, open = () => false) {
-  const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  const inside = (x, z) => cells.has(edge(x, z))
   const edges = new Set(
     p.edges.filter((id) => {
       const [a, b, c, d] = beside(id)
@@ -781,8 +924,8 @@ export function reshape(p, cells, open = () => false) {
 }
 function tilesIn(a, b) {
   const tiles = new Set()
-  for (let x = Math.max(0, Math.min(a.x, b.x)); x < Math.min(cols, Math.max(a.x, b.x)); x++)
-    for (let z = Math.max(0, Math.min(a.z, b.z)); z < Math.min(rows, Math.max(a.z, b.z)); z++)
+  for (let x = Math.max(lot.x0, Math.min(a.x, b.x)); x < Math.min(lot.x1, Math.max(a.x, b.x)); x++)
+    for (let z = Math.max(lot.z0, Math.min(a.z, b.z)); z < Math.min(lot.z1, Math.max(a.z, b.z)); z++)
       tiles.add(edge(x, z))
   return tiles
 }
@@ -790,31 +933,26 @@ function tilesIn(a, b) {
 export function mates(p, id) {
   const kind = p.doors.includes(id) ? 'doors' : 'windows'
   const shape = (at) => (p[kind].includes(at) ? (p.looks?.[at]?.i ?? 0) : 0)
-  const all = [id],
-    pace = 2 * (nextEdge(id) - id)
+  const all = [id]
   if (widthOf(kind, shape(id)) === 1) return all
-  for (const step of [-pace, pace])
-    for (let at = id + step; shape(at) === shape(id) && inLine(id, at); at += step) all.push(at)
-  return all.sort((a, b) => a - b)
-}
-const inLine = (a, b) => {
-  const [m, n] = [coords(a), coords(b)]
-  return m.v === n.v && (m.v ? m.x === n.x : m.z === n.z)
+  for (const step of [-2, 2])
+    for (let at = along(id, step); shape(at) === shape(id); at = along(at, step)) all.push(at)
+  return all.sort(inOrder)
 }
 // The places for something `count` openings wide, each as the list of its openings.
 export function wideSlots(p, kind, count) {
   const free = new Set(openingSlots(p, kind))
   return [...free].flatMap((id) => {
-    const pace = 2 * (nextEdge(id) - id)
-    const all = Array.from({ length: count }, (_, n) => id + n * pace)
-    return all.every((at) => free.has(at) && inLine(id, at)) ? [all] : []
+    const all = [id]
+    while (all.length < count && free.has(along(all.at(-1), 2))) all.push(along(all.at(-1), 2))
+    return all.length === count ? [all] : []
   })
 }
 // Places for doors or windows that do not overlap, so each can be shown and pressed on its own.
 export function spacedSlots(p, kind) {
   const taken = new Set([...p.doors, ...p.windows].flatMap((id) => [id, nextEdge(id)]))
   return openingSlots(p, kind)
-    .sort((a, b) => a - b)
+    .sort(inOrder)
     .filter((id) => {
       if (taken.has(id) || taken.has(nextEdge(id))) return false
       taken.add(id)
@@ -842,7 +980,7 @@ export function removeFloor(p, a, b) {
 export const isOuter = (p, id) => {
   const { cells } = layout(p),
     [a, b, c, d] = beside(id)
-  const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  const inside = (x, z) => cells.has(edge(x, z))
   return inside(a, b) !== inside(c, d)
 }
 // Where a house without an outer door gets one: towards the street and near the middle if it can,
@@ -858,8 +996,7 @@ function wayIn(p) {
   const cost = (id) => {
     const { x, z, v } = coords(id)
     const glass = p.windows.some((w) => w === id || w === nextEdge(id) || nextEdge(w) === id)
-    const pace = 2 * (nextEdge(id) - id)
-    const close = p.windows.some((w) => [id - pace, id + pace].includes(w))
+    const close = p.windows.some((w) => [along(id, -2), along(id, 2)].includes(w))
     return (
       (v ? 400 : outer.get(id) > 0 ? 0 : 200) +
       (glass ? 100 : close ? 8 : 0) -
@@ -919,30 +1056,34 @@ export function shutRooms(p) {
 // How many wall units stand on open ground, with no floor on either side.
 export function strays(p) {
   const { cells } = layout(p)
-  const inside = (x, z) => x >= 0 && z >= 0 && x < cols && z < rows && cells.has(edge(x, z))
+  const inside = (x, z) => cells.has(edge(x, z))
   return p.edges.filter((id) => {
     const [a, b, c, d] = beside(id)
     return !inside(a, b) && !inside(c, d)
   }).length
 }
-// Finds the stair a place in a changed house, or does without it.
+// Finds the stairs a place in a changed house, or does without them.
 export function keepStair(plans) {
-  const { stair, ...lower } = plans[0]
-  if (!stair || stairFits(plans, stair)) return { plans, stair: 'same' }
-  const bare = [lower, plans[1]]
-  const facing = [
-    [0, -1],
-    [1, 0],
-    [0, 1],
-    [-1, 0],
-  ].findIndex(([dx, dz]) => dx === stair.dx && dz === stair.dz)
-  const found =
-    layout(lower).cells.size &&
-    layout(plans[1]).cells.size &&
-    nearestStair(bare, stair.x + stair.dx * 2.5, stair.z + stair.dz * 2.5, facing, 12)
-  return found
-    ? { plans: [{ ...lower, stair: found.stair }, plans[1]], stair: 'moved' }
-    : { plans: bare, stair: 'gone' }
+  let said = 'same'
+  for (const level of [0, cellar, 1]) {
+    const { stair, ...lower } = planAt(plans, level)
+    if (!stair || stairFits(plans, stair, level)) continue
+    const bare = plans.map((p, i) => (i === level ? lower : p))
+    const facing = [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ].findIndex(([dx, dz]) => dx === stair.dx && dz === stair.dz)
+    const found =
+      layout(lower).cells.size &&
+      layout(planAt(plans, over(level))).cells.size &&
+      nearestStair(bare, stair.x + stair.dx * 2.5, stair.z + stair.dz * 2.5, facing, 12, level)
+    plans = found ? bare.map((p, i) => (i === level ? { ...lower, stair: found.stair } : p)) : bare
+    if (!found) said = 'gone'
+    else if (said === 'same') said = 'moved'
+  }
+  return { plans, stair: said }
 }
 // A front door in the middle of the street side, windows beside it and one at the back.
 export function withOpenings(p) {
@@ -968,12 +1109,11 @@ export function withOpenings(p) {
 }
 // Slide a whole wall sideways, stretching or trimming the walls attached to it.
 function pushOnce(p, run, dir) {
-  const v = isV(run[0]),
-    pace = dir * (v ? 1 : stride)
+  const v = isV(run[0])
   const { x, z } = coords(run[0])
-  if (v ? x + dir < 0 || x + dir > cols : z + dir < 0 || z + dir > rows) return null
+  if (v ? x + dir < lot.x0 || x + dir > lot.x1 : z + dir < lot.z0 || z + dir > lot.z1) return null
   const walls = new Set(p.edges)
-  if (run.some((id) => walls.has(id + pace))) return null
+  if (run.some((id) => walls.has(beyond(id, dir)))) return null
   for (const id of run) walls.delete(id)
   const joints = new Map(run.flatMap(ends).map(([a, b]) => [a + ',' + b, [a, b]]))
   const kept = new Set(walls)
@@ -984,8 +1124,8 @@ function pushOnce(p, run, dir) {
     if (!walls.has(link) && others.length) kept.add(link)
   }
   const moved = new Set(run)
-  const shift = (id) => (moved.has(id) ? id + pace : id)
-  for (const id of run) kept.add(id + pace)
+  const shift = (id) => (moved.has(id) ? beyond(id, dir) : id)
+  for (const id of run) kept.add(beyond(id, dir))
   const stays = (id) => kept.has(id) && kept.has(nextEdge(id))
   return {
     ...p,
@@ -1006,9 +1146,9 @@ export function pushWall(p, id, amount, works = () => true) {
     const next = pushOnce(p, run, dir)
     if (!next || !works(next)) break
     p = next
-    run = run.map((e) => e + dir * (isV(id) ? 1 : stride))
+    run = run.map((e) => beyond(e, dir))
   }
-  return { plan: p, id: id + at * dir * (isV(id) ? 1 : stride), moved: at * dir }
+  return { plan: p, id: beyond(id, at * dir), moved: at * dir }
 }
 // Outer walls on the far side of the camera can stand full height without hiding a room.
 const farCache = new WeakMap()
@@ -1027,7 +1167,7 @@ export function farWalls(p, quadrant) {
       let { x, z } = coords(id)
       // Edge coordinates name the cell after the wall; step back when outside is before it.
       if (w.normal < 0) w.v ? x-- : z--
-      for (; x >= 0 && z >= 0 && x < cols && z < rows; w.v ? (x += w.normal) : (z += w.normal))
+      for (; onLot(x, z); w.v ? (x += w.normal) : (z += w.normal))
         if (cells.has(edge(x, z))) return false
       return true
     })
@@ -1039,13 +1179,13 @@ export function farWalls(p, quadrant) {
 export function keepSides(parts, before, after, inYard) {
   return parts.map((p) => {
     const level = p.level ?? 0
-    const was = onFloor(before[level], p.x, p.z)
-    if (was === onFloor(after[level], p.x, p.z) || (!was && !inYard(p))) return p
-    const { cells } = layout(after[level])
+    const was = onFloor(planAt(before, level), p.x, p.z)
+    if (was === onFloor(planAt(after, level), p.x, p.z) || (!was && !inYard(p))) return p
+    const { cells } = layout(planAt(after, level))
     let best = p,
       gap = Infinity
-    for (let i = 0; i < cols; i++)
-      for (let j = 0; j < rows; j++) {
+    for (let i = lot.x0; i < lot.x1; i++)
+      for (let j = lot.z0; j < lot.z1; j++) {
         if (cells.has(edge(i, j)) !== was) continue
         const x = i / 2 - 4.75,
           z = j / 2 - 3.75,

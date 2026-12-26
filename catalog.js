@@ -106,8 +106,8 @@ export const plots = Array.from({ length: 30 }, (_, i) => {
   const row = Math.floor(i / 5),
     col = i % 5
   return {
-    x: (col - 2) * 17 + 3 * Math.sin(row * 2),
-    z: row * 18 + 2.4 * Math.sin(col * 1.45 + row * 2),
+    x: (col - 2) * 22 + 3 * Math.sin(row * 2),
+    z: row * 22 + 1.7 * Math.sin(col * 1.45 + row * 2),
     name: plotNames[row] + '길 ' + (col + 1) + '번',
   }
 })

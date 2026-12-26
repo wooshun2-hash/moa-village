@@ -7,7 +7,7 @@ export const air = {
   wind: { value: 0 },
   night: { value: 0 },
   // Where there are rooms, and how much lamplight falls there: red and blue for the ground floor,
-  // green and alpha for the upper one. `lit` is 0 where rooms are seen with the roof off.
+  // green and alpha for the upper one, and below that the same for the third floor and the cellar. `lit` is 0 where rooms are seen with the roof off.
   rooms: { value: null },
   lit: { value: 0 },
   roomSky: { value: new T.Color() },
@@ -25,18 +25,22 @@ T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.re
 			return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.5, 0.4, max( off.x, off.y ) ) );`,
 )
 // The part of the village covered by `rooms`, in quarters of a metre.
-export const roomMap = { x: -48, z: -16, w: 96, d: 128, per: 4 }
+export const roomMap = { x: -58, z: -20, w: 116, d: 144, per: 4 }
 {
   const { w, d, per } = roomMap
-  const map = new T.DataTexture(new Uint8Array(w * d * per * per * 4), w * per, d * per)
+  const map = new T.DataTexture(new Uint8Array(w * d * per * per * 8), w * per, 2 * d * per)
   map.magFilter = map.minFilter = T.LinearFilter
   map.needsUpdate = true
   air.rooms.value = map
 }
 const sheltered = /* glsl */ `
 uniform sampler2D rooms;uniform float lit;uniform vec3 roomSky,roomEarth;
-vec2 sheltered(vec3 p){vec4 r=texture2D(rooms,(p.xz-vec2(${roomMap.x}.,${roomMap.z}.))/vec2(${roomMap.w}.,${roomMap.d}.))*lit;
-  float up=step(2.94,p.y),under=step(p.y-2.94*up,2.93);
+vec2 sheltered(vec3 p){float storey=clamp(floor(p.y/2.94),-1.,2.);
+  // The second half of the map is for the third floor and the cellar.
+  float page=step(1.5,storey)+step(storey,-.5),up=max(step(.5,storey)-step(1.5,storey),step(storey,-.5));
+  vec2 at=(p.xz-vec2(${roomMap.x}.,${roomMap.z}.))/vec2(${roomMap.w}.,${roomMap.d}.);
+  vec4 r=texture2D(rooms,vec2(at.x,.5*(at.y+page)))*lit;
+  float under=step(p.y-2.94*storey,2.93);
   return vec2(smoothstep(.4,.6,mix(r.r,r.g,up))*under,mix(r.b,r.a,up));}
 `
 // Rooms have a soft light of their own, warmer round a lamp, that is there whether they are seen
@@ -276,7 +280,7 @@ export const halo = patch(
       drift=middle+(right*position.x+up*position.y)*size+back*min(.22,size*.2)-vWorld;}`,
     colour: `{float r=clamp(1.-2.*length(vLocal.xy),0.,1.);
       // It stops short of the ceiling.
-      float high=vWorld.y-2.94*step(2.94,vWorld.y);
+      float high=vWorld.y-2.94*floor(vWorld.y/2.94);
       diffuseColor.rgb*=r*r*(.3+.42*night)*smoothstep(2.7,2.35,high);}`,
   },
 )

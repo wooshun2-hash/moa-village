@@ -1,6 +1,18 @@
 import { deck, decks } from './walls.js'
-import { frontDoor, layout, rectangles } from './plan.js'
-import { stairPosition, storey } from './plan.js'
+import {
+  cellar,
+  elevationAt,
+  floorHit,
+  frontDoor,
+  isLot,
+  layout,
+  onFloor,
+  planAt,
+  rectangles,
+  stairHole,
+  standOf,
+  storey,
+} from './plan.js'
 import { footprint } from './walk.js'
 import * as T from 'three'
 import { Model, pi, tree, flowers, bush, wood, white, dispose, random } from './shapes.js'
@@ -18,7 +30,6 @@ import {
 import { houseModel } from './house.js'
 import { chartRooms } from './rooms.js'
 import { signPlate } from './sign.js'
-import { isLot, onFloor } from './plan.js'
 import { air, createVeil } from './look.js'
 import { createNature } from './nature.js'
 
@@ -60,7 +71,7 @@ function commonGround() {
         )
     }
   }
-  for (let z = -45; z < 139; z += 0.55) {
+  for (let z = -45; z < 156; z += 0.55) {
     const x = riverX(z),
       next = riverX(z + 0.55)
     path(m, x, z, next, z + 0.55, bankWidth, '#ffe3aa', 0.026)
@@ -115,7 +126,7 @@ function woodland() {
     const rand = (m.rand = random(seed))
     m.at(x, 0, z, 0, () => {
       const size = 4 + rand() * 5
-      const high = Math.max(0, Math.abs(x) - 52) * 0.19
+      const high = Math.max(0, Math.abs(x) - 61) * 0.19
       const lift = Math.min(6, high) + 0.15
       m.ball(seed % 3 ? '#88c956' : '#92cb48', 0, -0.14, 0, size * 2, lift * 2, size * 1.56)
       for (let j = 0; j < 13; j++) {
@@ -139,18 +150,18 @@ function woodland() {
     })
   }
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 15; i++) {
-      const z = i * 9 - 13
-      grove(side * (51 + 3 * Math.sin(i * 1.12 + side)), z, i + 100 + side * 25)
-      grove(side * (62 + 4 * Math.cos(i + side)), z + 4, i + 280 + side * 25)
-      grove(side * (76 + 4 * Math.sin(i + side)), z - 2, i + 390 + side * 25)
-      grove(side * (90 + 4 * Math.cos(i + side)), z + 3, i + 480 + side * 25)
+    for (let i = 0; i < 17; i++) {
+      const z = i * 9 - 15
+      grove(side * (60 + 3 * Math.sin(i * 1.12 + side)), z, i + 100 + side * 25)
+      grove(side * (71 + 4 * Math.cos(i + side)), z + 4, i + 280 + side * 25)
+      grove(side * (85 + 4 * Math.sin(i + side)), z - 2, i + 390 + side * 25)
+      grove(side * (99 + 4 * Math.cos(i + side)), z + 3, i + 480 + side * 25)
     }
   }
-  for (let i = -4; i <= 4; i++) {
+  for (let i = -5; i <= 5; i++) {
     if (i === -1) continue
-    grove(i * 10, 109 + 2 * Math.cos(i), 630 + i)
-    grove(i * 10, -20 + 3 * Math.sin(i), 660 + i)
+    grove(i * 10, 124 + 2 * Math.cos(i), 630 + i)
+    grove(i * 10, -23 + 3 * Math.sin(i), 660 + i)
   }
   forest.userData.solids = []
   for (const [key, m] of sectors) {
@@ -158,7 +169,7 @@ function woodland() {
     const g = m.group()
     g.userData.middle = middle
     forest.add(g)
-    forest.userData.solids.push(...footprint(m.parts).filter((b) => b.x0 < 47 && b.x1 > -47))
+    forest.userData.solids.push(...footprint(m.parts).filter((b) => b.x0 < 57 && b.x1 > -57))
   }
   return forest
 }
@@ -180,7 +191,7 @@ function groundOf(house) {
   if (!grounds.has(house.plans))
     grounds.set(
       house.plans,
-      house.plans.flatMap((p) => rectangles(layout(p).cells)),
+      house.plans.slice(0, 3).flatMap((p) => rectangles(layout(p).cells)),
     )
   return grounds.get(house.plans)
 }
@@ -229,8 +240,8 @@ function terrain(index, simple, frontX, frontZ, ground) {
   small.rand = rand
   if (index < 5) {
     for (let j = 0; j < 24; j++) {
-      const a = rand() * 18 - 9,
-        b = -7 - rand() * 9
+      const a = rand() * 21 - 10.5,
+        b = -9 - rand() * 9
       if (!clear(a, b, 1.1)) continue
       behind.at(a, 0, b, 0, () => tree(behind, [1, 5, 1, 2, 3, 1][j % 6]), 0.72 + rand() * 0.72)
     }
@@ -240,9 +251,9 @@ function terrain(index, simple, frontX, frontZ, ground) {
       b = 9.5 + rand() * 1.2
     if (index !== 12 && clear(a, b, 0.96)) bush(m, a, b, 0.69 + rand())
   }
-  for (let i = 0; i < 125; i++) {
-    const a = rand() * 17 - 8.5,
-      b = rand() * 16 - 9
+  for (let i = 0; i < 170; i++) {
+    const a = rand() * 21 - 10.5,
+      b = rand() * 18 - 11
     if (
       (Math.abs(a) < 3.3 && Math.abs(b) < 2.5) ||
       Math.abs(a) < 0.98 ||
@@ -282,9 +293,9 @@ function terrain(index, simple, frontX, frontZ, ground) {
       0,
       rand() * 0.24 - 0.12,
     )
-  for (let i = 0; i < 10; i++) {
-    const a = -6.25 + rand() * 12.5,
-      b = -4.6 - rand() * 1.35
+  for (let i = 0; i < 13; i++) {
+    const a = -8.25 + rand() * 16.5,
+      b = -6.6 - rand() * 1.35
     if (!clear(a, b, 1.24) || !clear(a, b - 0.65, 1.48)) continue
     const size = 0.8 + rand() * 0.79
     if (free(a, b, size * 0.85)) bush(behind, a, b, size)
@@ -294,21 +305,21 @@ function terrain(index, simple, frontX, frontZ, ground) {
       behind.at(a, 0, b - 0.65, 0, () => tree(behind, [1, 2, 5, 1, 0, 3][i % 6]), tall)
   }
   for (let side of [-1, 1]) {
-    for (let j = 0; j < 4; j++)
-      if (clear(side * 5.9, -3.2 + j * 1.84, 1.04)) {
-        const a = side * (5.62 + rand() * 0.5),
-          b = -3.2 + j * 1.84,
+    for (let j = 0; j < 5; j++)
+      if (clear(side * 7.9, -5.04 + j * 1.84, 1.04)) {
+        const a = side * (7.62 + rand() * 0.5),
+          b = -5.04 + j * 1.84,
           size = 0.82 + rand() * 0.48
         if (free(a, b, size * 0.95)) bush(m, a, b, size)
       }
-    for (let j = 0; j < 3; j++)
+    for (let j = 0; j < 4; j++)
       if ((index !== 2 || side > 0) && clear(side * (2.2 + j * 1.33), 4.97, 0.36))
         flowers(m, side * (2.2 + j * 1.33), 0, 4.97, 9, j % 2 ? '#ff9075' : '#ffca28', 0.197)
     for (let j = 0; j < 5; j++)
-      if (clear(side * 5.85, 4.1, 0.8))
+      if (clear(side * 7.85, 4.1, 0.8))
         m.ball(
           j % 2 ? '#b8bca2' : '#dddbb6',
-          side * (5.45 + rand() * 0.73),
+          side * (7.45 + rand() * 0.73),
           0.15,
           3.6 + rand(),
           0.6,
@@ -472,7 +483,15 @@ export function world(canvas) {
   const forest = woodland()
   scene.add(streets, forest)
   const nodes = new Map()
-  const grid = new T.GridHelper(12, 24, 0xffffff, 0xffffff)
+  const grid = new T.LineSegments(
+    new T.BufferGeometry().setFromPoints(
+      [
+        ...Array.from({ length: 29 }, (_, i) => [i / 2 - 7, -6, i / 2 - 7, 4]),
+        ...Array.from({ length: 21 }, (_, i) => [-7, i / 2 - 6, 7, i / 2 - 6]),
+      ].flatMap(([x, z, u, w]) => [new T.Vector3(x, 0, z), new T.Vector3(u, 0, w)]),
+    ),
+    new T.LineBasicMaterial({ color: 0xffffff }),
+  )
   grid.position.y = 0.15
   grid.material.transparent = true
   grid.material.opacity = 0.37
@@ -635,7 +654,7 @@ export function world(canvas) {
       // What comes near turns up a little sooner than it leaves again, so that nothing flips back and
       // forth for someone standing on the border.
       const slack = current ? 2 : 0
-      if (!state.aerial && (dist > (walk ? 27 + slack : 19) || (!walk && z - focus.z > 10))) {
+      if (!state.aerial && (dist > (walk ? 31 + slack : 23) || (!walk && z - focus.z > 12))) {
         if (current) {
           changed = true
           drop(current)
@@ -805,7 +824,7 @@ export function world(canvas) {
     grid.visible = !walk && !!state.grid
     grid.position.set(
       plots[mine].x,
-      0.149 + (cut && (preview ?? houses[mine])?.plans ? state.level * storey : 0),
+      0.149 + (cut && (preview ?? houses[mine])?.plans ? standOf(state.level) : 0),
       plots[mine].z,
     )
     if (changed) invalidate()
@@ -825,7 +844,7 @@ export function world(canvas) {
       for (const leaf of node.leaves) {
         const X = plots[i].x + leaf.center.x,
           Z = plots[i].z + leaf.center.z,
-          level = Math.floor(leaf.center.y / storey + 0.01)
+          level = leaf.center.y < 0 ? cellar : Math.floor(leaf.center.y / storey + 0.01)
         const reach = leaf.front ? 2.3 : 1.5
         if (leaf.front && inside === null && !node.peek && !node.simple)
           close ||= opens(i) && Math.hypot(walker.x - X, walker.z - Z) < 3.6
@@ -1080,14 +1099,14 @@ export function world(canvas) {
     let [x0, x1, z0, z1] = [house.width ?? 6, house.depth ?? 4.5].flatMap((n) => [-n / 2, n / 2])
     let storeys = 1
     if (house.plans) {
-      const wanted = level === null ? house.plans : [house.plans[level]]
+      const wanted = level === null ? house.plans.slice(0, 3) : [planAt(house.plans, level)]
       const rects = wanted.flatMap((p) => rectangles(layout(p).cells))
       if (!rects.length) return null
       x0 = Math.min(...rects.map((r) => r.x - r.w / 2))
       x1 = Math.max(...rects.map((r) => r.x + r.w / 2))
       z0 = Math.min(...rects.map((r) => r.z - r.d / 2))
       z1 = Math.max(...rects.map((r) => r.z + r.d / 2))
-      if (layout(house.plans[1]).cells.size) storeys = 2
+      storeys = 1 + floorHit(house.plans, 99)
     }
     const h =
       level === null
@@ -1100,7 +1119,7 @@ export function world(canvas) {
       w: x1 - x0,
       d: z1 - z0,
       h,
-      y: h / 2 + (level && house.plans ? level * storey : 0),
+      y: h / 2 + (level && house.plans ? standOf(level) : 0),
     }
   }
   // Follow the hand exactly, but travel smoothly whenever the view jumps.
@@ -1131,6 +1150,22 @@ export function world(canvas) {
   }
   const fade = () =>
     canvas.animate?.([{ opacity: 0.15 }, { opacity: 1 }], { duration: 320, easing: 'ease-out' })
+  // Where the ground opens for the stair to a cellar: in the house one is in, or else the closest.
+  function pitOf({ walk, inside, pos, mine, cut, level, houses, preview, aerial, showcase }) {
+    if (aerial || showcase || (!walk && (!cut || level === cellar))) return null
+    let i = inside ?? mine
+    if (walk && inside === null) {
+      const far = plots.map((p) => Math.hypot(p.x - pos.x, p.z - pos.z))
+      i = far.indexOf(Math.min(...far))
+      if (!nodes.get(i)?.peek) return null
+    }
+    const house = i === mine && preview ? preview : houses[i]
+    const stair = planAt(house?.plans, cellar).stair
+    if (!stair) return null
+    const { x, z } = plots[i],
+      [x0, z0, x1, z1] = stairHole(stair)
+    return [x + x0, z + z0, x + x1, z + z1]
+  }
   function draw(state) {
     // A picture covers the village until someone goes in.
     if (state.title) return invalidate()
@@ -1180,7 +1215,7 @@ export function world(canvas) {
         const [ahead, aside] = lie(plots[id].x, plots[id].z)
         // A house once hidden comes back a little later than it left.
         const slack = node.on === false ? 1 : 0
-        clear = !(ahead > 8 - slack && aside < 12.5 + slack)
+        clear = !(ahead > 8 - slack && aside < 15 + slack)
       }
       reveal(node, clear, around)
       const ours = Math.abs(plots[id].x - f.x) < 9 && Math.abs(plots[id].z - f.z) < 9
@@ -1223,9 +1258,10 @@ export function world(canvas) {
       }
       shown = glide = null
       camera = perspective
-      const stairs = !outside && state.houses[inside].plans?.[0].stair
-      const step = stairs && stairPosition(stairs, f.x - plots[inside].x, f.z - plots[inside].z)
-      const elevation = step?.riding ? step.height : state.level * storey
+      const floors = !outside && state.houses[inside].plans
+      const elevation = floors
+        ? elevationAt(floors, state.level, f.x - plots[inside].x, f.z - plots[inside].z)
+        : 0
       const bob = tier ? 0.024 * Math.sin(eye.walked * 5.4) : 0
       camera.position.set(f.x, eye.tall + (outside ? bridgeHeight(f.x, f.z) : elevation) + bob, f.z)
       camera.rotation.order = 'YXZ'
@@ -1238,7 +1274,7 @@ export function world(canvas) {
       eye = null
       camera = ortho
       const custom = !walk && (state.preview ?? state.houses[mine])?.plans
-      const tall = !!custom && layout(custom[1]).cells.size > 0
+      const tall = custom ? floorHit(custom, 99) : 0
       let height,
         offset = 0,
         slide = 0,
@@ -1262,11 +1298,12 @@ export function world(canvas) {
           right = aside ? (turns?.left > innerWidth / 2 ? turns.left : dock.left) : innerWidth - left
         const band = Math.max(110, floor - over),
           span = Math.max(200, right - left)
-        let need = state.design ? 10 : cut ? 8.6 : tall ? 11.4 : 8.4,
-          wide = state.design ? 14 : 13
+        const [c, n] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
+        // All of the building ground shows while rooms are drawn, whichever way it is turned.
+        let need = state.design ? 1.6 + (14 * n + 10 * c) * Math.cos(polar) : cut ? 8.6 : 8.4 + 3 * tall,
+          wide = state.design ? 1 + 14 * c + 10 * n : 13
         near = state.near ? closeUp(state.houses[mine], cut ? state.level : null) : null
         if (near) {
-          const [c, n] = [Math.abs(Math.cos(yaw)), Math.abs(Math.sin(yaw))]
           need = Math.max(
             5,
             1.06 * ((near.w * n + near.d * c) * Math.cos(polar) + near.h * Math.sin(polar)) + 0.7,
@@ -1285,11 +1322,9 @@ export function world(canvas) {
             : state.showcase
               ? 3.52
               : cut
-                ? (state.design ? 0.2 : 0.9) + (custom ? state.level * storey : 0)
-                : tall
-                  ? 3.6
-                  : 2.2,
-          z: near ? f.z + near.z : f.z + 0.42,
+                ? (state.design ? 0.2 : 0.9) + (custom ? standOf(state.level) : 0)
+                : 2.2 + 1.4 * tall,
+          z: near ? f.z + near.z : f.z + (state.design ? -0.9 : 0.42),
           polar,
           yaw,
           radius: state.aerial ? 135 : 39,
@@ -1310,6 +1345,7 @@ export function world(canvas) {
       camera.position.copy(aim).add(new T.Vector3().setFromSphericalCoords(v.radius, v.polar, v.yaw))
       camera.lookAt(aim)
     }
+    nature.dig(pitOf(state))
     nature.show({
       outside,
       grass: state.aerial ? 0 : [0, 0.4, 1][tier],
@@ -1318,8 +1354,8 @@ export function world(canvas) {
       ortho: camera === ortho,
     })
     const wide = state.aerial && zoom < 0.7
-    const target = wide ? new T.Vector3(0, 0, 45) : new T.Vector3(f.x, 0, f.z)
-    const range = wide ? 76 : state.aerial ? 34 : camera === perspective ? 19 : 14
+    const target = wide ? new T.Vector3(0, 0, 53) : new T.Vector3(f.x, 0, f.z)
+    const range = wide ? 88 : state.aerial ? 34 : camera === perspective ? 21 : 16
     if (
       sun.shadow.camera.right !== range ||
       sun.target.position.distanceTo(target) > 2 ||
