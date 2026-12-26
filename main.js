@@ -32,7 +32,6 @@ import {
   edge,
   vantage,
   finishAt,
-  covered,
   lookOf,
   mates,
   paintRoom,
@@ -90,6 +89,7 @@ import {
   HousePlus,
   Camera,
   Square,
+  Send,
   ArrowUpRight,
   Copy,
   CopyPlus,
@@ -922,11 +922,9 @@ const nth = (item) => (item.shelf ? item.n : item.style)
 function lotDock() {
   return s.design
     ? '<section id="dock" class="lot"><div><h2>바닥을 끌어서 방을 그려요</h2><p>크기는 나중에 바꿀 수 있어요</p></div>' +
-        button('templates', House, '시작 집 고르기', '시작 집 고르기', 'soft') +
         '</section>'
     : '<section id="dock" class="lot"><div><h2>여기가 내 땅이에요</h2><p>바닥에 방을 그리면 벽이 세워져요</p></div>' +
         button('design', HousePlus, '방 그려서 짓기', '방 그려서 짓기', 'primary') +
-        button('templates', House, '시작 집 고르기', '시작 집 고르기', 'soft') +
         '</section>'
 }
 // Floors and wallpaper go on the whole house or on one room at a time. The last way chosen stays.
@@ -1401,65 +1399,7 @@ function actions() {
       selection.wipe ? '되돌릴 벽을 누르거나 쭉 끌어요' : '바꿀 벽을 누르거나 쭉 끌어요',
       button('cancel', Check, '그만', '그만 칠하기', 'primary'),
     )
-  return todo()
-}
-// What a house still lacks, one thing at a time.
-const tasks = [
-  ['바깥문 달기', '문', (h) => hasEntrance(h.plans[0])],
-  ['지붕 고르기', '지붕', (h) => !h.roofless],
-  [
-    '창문 더 달기',
-    '창문',
-    (h) => h.plans.some((p) => p.looks) || h.plans.flatMap((p) => p.windows).length > 4,
-  ],
-  ['외벽 꾸미기', '외벽', (h) => h.facade >= 0 || h.wall > 0 || h.plans.some((p) => p.skins)],
-  ['바닥 깔기', '바닥', (h) => h.floor >= 0 || h.rooms?.some((r) => r.type === 'floor')],
-  ['벽지 바르기', '벽지', (h) => h.paper >= 0 || h.rooms?.some((r) => r.type === 'paper')],
-  ['가구 5개 놓기', '소파·의자', (h) => h.parts.filter((p) => lookup[p.id].room !== 5).length > 4],
-  ['마당 꾸미기', '나무', (h) => h.parts.filter((p) => lookup[p.id].room === 5).length > 2],
-]
-const covering = (label, shelf, kind) => [
-  label,
-  shelf,
-  (h) => {
-    const [n, all] = covered(h)[kind]
-    return n >= all
-  },
-  (h) => ' ' + covered(h)[kind].join('/'),
-]
-// A house begun as bare blocks is done when no block and no screed shows any more.
-const rawTasks = [
-  ...tasks.slice(0, 3),
-  covering('외벽 칠하기', '외벽', 'wall'),
-  covering('방바닥 깔기', '바닥', 'floor'),
-  covering('방마다 벽지 바르기', '벽지', 'paper'),
-  covering('천장 마감하기', '천장', 'ceiling'),
-  ...tasks.slice(-2),
-]
-let coaching = read('coaching', true)
-function todo() {
-  const h = own()
-  if (!coaching || guide !== null || !h.plans || isLot(h)) return ''
-  const list = isRaw() ? rawTasks : tasks
-  const left = list.filter(([, , done]) => !done(h)),
-    done = list.length - left.length
-  const [next] = left
-  const ready = code && s.gifts[s.mine]
-  return (
-    '<div class="actionBar float todo"><i>' +
-    done +
-    '/' +
-    list.length +
-    '</i>' +
-    (next
-      ? '<span>다음은</span>' +
-        button('shelf:' + next[1], ArrowRight, next[0] + (next[3]?.(h) ?? ''), next[0], 'primary')
-      : ready
-        ? button('unwrap', Gift, '친구들에게 공개하기', '집 완성', 'primary')
-        : button('showcase', Camera, '완성! 멀리서 보기', '멀리서 보기', 'primary')) +
-    button('coaching', X, '', '할 일 안내 끄기') +
-    '</div>'
-  )
+  return ''
 }
 function stack(...buttons) {
   return '<div class="float stack">' + buttons.join('') + '</div>'
@@ -1472,7 +1412,7 @@ function markup() {
     '<button id="brand" class="float" title="처음 화면으로" aria-label="처음 화면으로" data-do="home"><img alt="" src="/house.png"><h1>우리 반 마을</h1><span class="group' +
     (busy ? ' busy' : '') +
     '">' +
-    (busy && !teacher
+    (busy && (!teacher || innerWidth < 1000)
       ? ''
       : '<i class="dot"></i>' +
         (code || choosing ? safe(code || choosing.roomCode) : demo ? '샘플 마을' : '혼자 짓기')) +
@@ -1509,8 +1449,8 @@ function markup() {
           '저장 정보',
           'float save',
         )) +
-    (code && !teacher && s.gifts[s.mine]
-      ? button('unwrap', Gift, '완성', '집을 완성하고 친구들에게 공개하기', 'float reveal')
+    (code && !teacher && s.gifts[s.mine] && !isLot(own())
+      ? button('unwrap', Send, '제출', '다 지은 집 제출하기', 'float reveal')
       : code && !teacher
         ? button('praised', Heart, String(praisesOf(s.mine).size), '받은 칭찬', 'float hearts')
         : '') +
@@ -1718,7 +1658,7 @@ function settings() {
         ? '<div class="row">' +
           (s.gifts[s.mine] ? '선물상자에 가려져 있어요' : '친구들이 볼 수 있어요') +
           (s.gifts[s.mine]
-            ? button('unwrap', Gift, '완성하기', '완성하기', 'on')
+            ? button('unwrap', Send, '제출하기', '제출하기', 'on')
             : button('wrap', Gift, '다시 포장', '다시 포장하기', 'soft')) +
           '</div>'
         : '') +
@@ -1731,12 +1671,13 @@ function settings() {
         '소리',
         sound ? 'on' : 'soft',
       ) +
-      '</div><div class="row">할 일 안내' +
-      button('coaching', null, coaching ? '켜짐' : '꺼짐', '할 일 안내', coaching ? 'on' : 'soft') +
       '</div>' +
-      '<div class="row">내 집 바꾸기' +
-      button('templates', HousePlus, '시작 집 선택', '시작 집 선택', 'soft') +
-      '</div>' +
+      (isLot(own())
+        ? ''
+        : '<div class="row">비우기<span>' +
+          button('empty', null, '가구와 정원만', '가구와 정원만 비우기', 'soft') +
+          button('raze', null, '집 전부', '빈 땅에서 새로 짓기', 'soft') +
+          '</span></div>') +
       '<p><b>집 짓기</b><br>카드를 누르면 바로 생겨요. 놓인 물건은 끌어서 옮기고, 눌러서 색을 바꾸거나 지워요. 마음에 안 들면 왼쪽 취소를 누르면 돼요.</p>' +
       walkHelp +
       button('save', CloudCheck, '저장 정보', '저장 정보', 'soft wide') +
@@ -1823,8 +1764,7 @@ function introduce() {
         .map((icon, i) => '<li>' + svg(icon) + '<b>' + lessons[i][0] + '</b></li>')
         .join('') +
       '</ol><p>빈 땅에 내 집을 지어요. 하나씩 따라 하면 금방 지을 수 있어요.</p>' +
-      button('lesson:0', HousePlus, '집 짓기 시작', '집 짓기 시작', 'go') +
-      button('templates', House, '다 지어진 집에서 시작', '다 지어진 집에서 시작', 'plain'),
+      button('lesson:0', HousePlus, '집 짓기 시작', '집 짓기 시작', 'go'),
   )
 }
 function welcome() {
@@ -1836,7 +1776,7 @@ function welcome() {
       plots[s.mine].name +
       '</span><small>복구 코드</small><strong>' +
       safe(recovery) +
-      '</strong></div><div><p><b>공책에 적어 두세요.</b> 다른 기기에서 내 집을 열 때 필요해요. 친구에게는 비밀!</p><p>짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면 <b>완성</b>을 눌러 짠 하고 공개해요.</p>' +
+      '</strong></div><div><p><b>공책에 적어 두세요.</b> 다른 기기에서 내 집을 열 때 필요해요. 친구에게는 비밀!</p><p>짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면 <b>제출</b>을 눌러 짠 하고 공개해요.</p>' +
       (host
         ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.</p>'
         : '') +
@@ -1882,18 +1822,6 @@ function mapView() {
         .join('') +
       '</div>',
   )
-}
-// A ready-made house comes as walls, windows and a roof. The rest is for the child to do.
-function stripped(h) {
-  const { plans, style, wall, roof, door, window, tint } = h
-  const { roofless: _, ...lot } = vacant()
-  const posts = [3, 4, 8].includes(wall)
-  return {
-    ...lot,
-    ...{ plans, style, roof, door, window, tint },
-    wall: posts ? wall : 0,
-    bare: posts ? undefined : true,
-  }
 }
 function filters() {
   const option = (label, i, key, value) =>
@@ -2436,9 +2364,9 @@ function action(id, arg) {
         break
       }
       modal(
-        '집을 완성했나요?',
+        '집을 제출할까요?',
         '<p>선물상자가 열리고 친구들이 내 집을 볼 수 있어요. 공개한 뒤에도 계속 고칠 수 있어요.</p>' +
-          button('unwrapped', Gift, '상자 열기', '상자 열기', 'primary wide') +
+          button('unwrapped', Send, '제출하기', '제출하기', 'primary wide') +
           '<br><br>' +
           button('close', null, '더 지을래요', '더 지을래요', 'soft wide'),
       )
@@ -2464,24 +2392,6 @@ function action(id, arg) {
       game.setEffects(effects)
       settings()
       break
-    case 'templates': {
-      const lot = isLot(own())
-      modal(
-        '시작 집 고르기',
-        '<p>' +
-          (lot
-            ? '고른 집을 내 땅에 세워요. 나중에 마음대로 고칠 수 있어요.'
-            : '지금 집을 바꿔요. 실행 취소로 되돌릴 수 있어요.') +
-          '</p><div class="options">' +
-          styles.map((label, i) => button('base:' + i, null, label)).join('') +
-          '</div>' +
-          (lot
-            ? ''
-            : button('empty', null, '가구와 정원만 비우기', '가구와 정원만 비우기', 'soft wide') +
-              button('raze', null, '빈 땅에서 새로 짓기', '빈 땅에서 새로 짓기', 'soft wide')),
-      )
-      break
-    }
     case 'console':
       consoleOpen = !consoleOpen
       store('console', consoleOpen)
@@ -2552,18 +2462,10 @@ function action(id, arg) {
       change({ ...vacant(), open: own().open })
       break
     case 'empty':
-    case 'base':
       dialog.close()
       changeMode(false)
-      s.cut = id === 'empty'
-      change(
-        id === 'base'
-          ? {
-              ...stripped(asPlan(starter(n))),
-              open: own().open,
-            }
-          : { ...own(), parts: [], walls: [] },
-      )
+      s.cut = true
+      change({ ...own(), parts: [], walls: [] })
       break
     case 'undo':
       historyStep(history, future)
@@ -2624,13 +2526,6 @@ function action(id, arg) {
       break
     case 'fold':
       folded = !folded
-      render()
-      break
-    case 'coaching':
-      coaching = !coaching
-      store('coaching', coaching)
-      if (dialog.open) settings()
-      else toast('설정에서 다시 켤 수 있어요')
       render()
       break
     case 'again':

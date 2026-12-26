@@ -2680,26 +2680,6 @@ main.closed {
 #bench .actionBar.hint {
   min-height: 48px;
 }
-.todo i {
-  display: grid;
-  place-items: center;
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 17px;
-  background: #ffe9a8;
-  font-size: 15px;
-  font-style: normal;
-  font-weight: 800;
-}
-.todo span {
-  font-size: 15.5px;
-  font-weight: 600;
-}
-#bench .todo button:last-child {
-  min-width: 36px;
-  padding: 0;
-  background: none;
-}
 .desk #bench {
   left: calc((100% - var(--panel) - 18px) / 2);
   width: calc(100% - var(--panel) - 50px);
@@ -2883,14 +2863,6 @@ main.closed {
   #bench .actionBar.hint {
     min-height: 38px;
   }
-  .todo i {
-    height: 28px;
-    padding: 0 8px;
-    font-size: 13px;
-  }
-  .todo span {
-    font-size: 13px;
-  }
 }
 /* Up to five floors to choose from beside the tools on a small phone lying down. */
 @media (max-width: 860px) and (min-aspect-ratio: 1) {
@@ -2901,13 +2873,9 @@ main.closed {
     min-width: 36px;
     padding-inline: 8px;
   }
-  .desk .todo {
-    flex-wrap: nowrap;
-  }
 }
 @media (max-width: 740px) and (min-aspect-ratio: 1) {
-  .desk .levels button svg,
-  .desk .todo span {
+  .desk .levels button svg {
     display: none;
   }
   .desk .levels button {
@@ -3281,6 +3249,13 @@ html:lang(en) .map button {
   display: flex;
   gap: 6px;
   margin-top: 7px;
+}
+#control input {
+  border: 1px solid #d3ded6;
+}
+/* The console tells the code and the lesson already. */
+.commands #brand .group {
+  display: none;
 }
 #control form button,
 #control .line button {

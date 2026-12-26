@@ -224,8 +224,8 @@ export function createNature(scene) {
       built.value.needsUpdate = true
     },
     dig: (hole) => pit.value.set(...(hole ?? [0, 0, 0, 0])),
-    show({ outside, grass: amount, view, focus, ortho }) {
-      ground.visible = true
+    show({ under, outside, grass: amount, view, focus, ortho }) {
+      ground.visible = !under
       water.visible = outside
       dome.visible = !ortho
       dome.position.copy(view)

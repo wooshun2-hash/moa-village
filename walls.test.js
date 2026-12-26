@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { vacant } from './demo.js'
 import { materials, rough } from './patterns.js'
 import {
-  covered,
   coverWall,
   addRoom,
   blank,
@@ -88,13 +87,11 @@ test('A new house shows bare blocks until each wall and room is finished by hand
   for (const kind in materials) assert.equal(materials[kind].length, rough + 1)
   let h = { ...vacant(), plans: [room(), blank()] }
   assert(draw(h).faces.some(([type, i]) => type === 'facade' && i === rough))
-  assert.deepEqual(covered(h), { wall: [0, 20], floor: [0, 1], paper: [0, 1], ceiling: [0, 1] })
   const outer = h.plans[0].edges
   h = { ...h, plans: [coverWall(h.plans[0], outer, { i: 2 }), blank()] }
   assert(!draw(h).faces.some(([type, i]) => type === 'facade' && i === rough))
-  assert.deepEqual(covered(h).wall, [20, 20])
   const [cell] = roomsOf(h.plans[0])[0]
-  assert.deepEqual(covered(paintRoom(h, 0, 'floor', cell, 4)).floor, [1, 1])
+  h = paintRoom(h, 0, 'floor', cell, 4)
   // Houses that stood before keep their plain walls.
   const { raw: _, ...older } = { ...vacant(), plans: [room(), blank()] }
   assert(!draw(older).faces.some(([, i]) => i === rough))
