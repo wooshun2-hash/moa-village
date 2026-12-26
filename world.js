@@ -29,6 +29,7 @@ import {
 } from './streets.js'
 import { houseModel } from './house.js'
 import { chartRooms } from './rooms.js'
+import { createUnderground } from './underground.js'
 import { signPlate } from './sign.js'
 import { air, createVeil } from './look.js'
 import { createNature } from './nature.js'
@@ -345,8 +346,12 @@ function emptyLot(m) {
   for (const x of [-3.1, 3.1]) m.box(white, x, 0.44, 0, 0.035, 0.035, 4.7)
   for (const x of [-0.42, 0.42]) m.box(wood, x, 0.6, 0.6, 0.11, 1.2, 0.11)
   m.round('#fff1cc', 0, 1.18, 0.62, 1.5, 0.82, 0.13)
-  m.box('#e9573f', 0, 1.3, 0.7, 0.62, 0.34, 0.03, pi / 4)
-  m.box('#e9573f', 0, 1.08, 0.7, 0.42, 0.32, 0.03)
+  // A little house on it: walls, a door, two windows, a chimney and a roof with eaves.
+  m.box('#f0a24e', 0, 1.02, 0.69, 0.66, 0.3, 0.03)
+  m.box(wood, 0, 0.97, 0.71, 0.13, 0.2, 0.03)
+  for (const x of [-0.21, 0.21]) m.box(white, x, 1.04, 0.71, 0.12, 0.12, 0.03)
+  m.box(wood, 0.24, 1.36, 0.68, 0.1, 0.22, 0.03)
+  m.shape('gable', '#e9573f', 0, 1.31, 0.7, 0.94, 0.3, 0.05)
 }
 const wraps = [
   ['#ef6f6c', '#fff1c9'],
@@ -432,29 +437,34 @@ export function world(canvas) {
   const fill = new T.HemisphereLight()
   scene.add(fill, sun, sun.target)
   const nature = createNature(scene)
+  const earth = createUnderground(scene)
   let mood = 'day',
-    outside = true
+    outside = true,
+    under = false
+  const lamp = new T.Vector3(-0.3, 1, 0.22).normalize()
   // The sky does not reach the ceiling of a room, so rooms have a soft light of their own.
   const room = { day: 2.35, dusk: 2.05, night: 1.5 }
   function setMood(name) {
     mood = moods[name] ? name : 'day'
     const { sun: light, sky, dir, exposure } = moods[mood]
-    sun.color.set(light[0])
-    sun.intensity = light[1]
-    const [sky2, earth, strength] = moods[mood].fill
-    fill.color.set(sky2)
-    fill.groundColor.set(earth)
+    // Under the ground a lamp takes the place of sun and sky, whatever the hour.
+    const [above, beneath, strength] = under ? ['#fff4e4', '#9a7a5c', 1.5] : moods[mood].fill
+    fill.color.set(above)
+    fill.groundColor.set(beneath)
     fill.intensity = strength
-    air.roomSky.value.set(mood === 'night' ? '#d5dcff' : '#fffaff').multiplyScalar(room[mood])
-    air.roomEarth.value.set('#ffe0cd').multiplyScalar(room[mood])
+    sun.color.set(under ? '#ffd9a0' : light[0])
+    sun.intensity = under ? 0.75 : light[1]
+    const glowing = room[under ? 'day' : mood]
+    air.roomSky.value.set(mood === 'night' && !under ? '#d5dcff' : '#fffaff').multiplyScalar(glowing)
+    air.roomEarth.value.set('#ffe0cd').multiplyScalar(glowing)
     air.sunColor.value.set(light[0])
     air.zenith.value.set(sky[0])
     air.horizon.value.set(sky[1])
     air.sunDir.value.set(...dir).normalize()
     air.night.value = Number(mood === 'night')
-    scene.background.set(sky[1])
+    scene.background.set(under ? '#1b110b' : sky[1])
     scene.fog.color.set(sky[1])
-    renderer.toneMappingExposure = exposure
+    renderer.toneMappingExposure = under ? moods.day.exposure : exposure
     invalidate()
   }
   // How much the machine can afford: 2 everything, 1 less grass and fewer pixels, 0 a still picture.
@@ -745,7 +755,7 @@ export function world(canvas) {
           i,
           (a, b) =>
             (Math.abs(a - frontX) < 0.95 && b > frontZ - 0.3 && b < 6.8) ||
-            (house?.plans
+            (house?.plans && !isLot(house)
               ? [-0.3, 0.3].some((u) => [-0.3, 0.3].some((v) => onFloor(house.plans[0], a + u, b + v)))
               : Math.abs(a) < w && Math.abs(b) < d),
         )
@@ -981,7 +991,7 @@ export function world(canvas) {
   }
   // The box springs open: the lid flies off, the sides fall outwards and paper rains down.
   const openings = new Set()
-  function unwrap(id) {
+  function unwrap(id, scraps = 30) {
     if (!nodes.has(id)) return
     const root = new T.Group()
     root.position.set(plots[id].x, 0, plots[id].z)
@@ -1001,7 +1011,7 @@ export function world(canvas) {
       return g
     })
     const colors = wraps.flat()
-    const bits = Array.from({ length: 30 }, (_, i) => {
+    const bits = Array.from({ length: scraps }, (_, i) => {
       const g = build((m) => m.box(colors[i % colors.length], 0, 0, 0, 0.17, 0.03, 0.26))
       const a = i * 2.4
       const speed = 1.2 + (i % 7) * 0.45
@@ -1166,6 +1176,9 @@ export function world(canvas) {
       [x0, z0, x1, z1] = stairHole(stair)
     return [x + x0, z + z0, x + x1, z + z1]
   }
+  // Seen from above, a cellar lies in the earth and not on the lawn.
+  const below = ({ walk, aerial, showcase, cut, level }) =>
+    !walk && !aerial && !showcase && cut && level === cellar
   function draw(state) {
     // A picture covers the village until someone goes in.
     if (state.title) return invalidate()
@@ -1199,12 +1212,30 @@ export function world(canvas) {
       (x - f.x) * Math.sin(yaw) + (z - f.z) * Math.cos(yaw),
       Math.abs((x - f.x) * Math.cos(yaw) - (z - f.z) * Math.sin(yaw)),
     ]
+    if (under !== below(state)) {
+      under = !under
+      setMood(mood)
+      renderer.shadowMap.needsUpdate = true
+    }
+    earth.show(under, f.x, f.z)
+    streets.visible = forest.visible = !under
+    if (under) {
+      const plans = (state.preview ?? state.houses[mine])?.plans
+      const cells = !state.design && plans ? layout(planAt(plans, cellar)).cells : null
+      earth.dig(cells, facing(state))
+    }
     for (const grove of groves) {
       const [ahead, aside] = lie(...grove.at)
       const slack = grove.on === false ? 1 : 0
       reveal(grove, !around || !(ahead > 10 - slack && aside < 26 + slack), around)
     }
     for (const [id, node] of nodes) {
+      if (under) {
+        node.on = node.hedge.on = undefined
+        node.plot.visible = node.hedge.groups[0].visible = false
+        node.building.visible = id === mine
+        continue
+      }
       if (inside !== null) {
         node.on = node.hedge.on = undefined
         node.plot.visible = node.hedge.groups[0].visible = node.building.visible = true
@@ -1227,7 +1258,8 @@ export function world(canvas) {
     if (outside !== (inside === null)) {
       outside = !outside
     }
-    air.lit.value = Number(walk || !cut)
+    air.lit.value = Number(walk || !cut || under)
+    air.below.value = Number(under)
     if (walk && !state.aerial && !state.showcase) {
       scene.fog.density = 0.021
       const moved = eye ? Math.hypot(f.x - eye.x, f.z - eye.z) : Infinity
@@ -1347,7 +1379,8 @@ export function world(canvas) {
     }
     nature.dig(pitOf(state))
     nature.show({
-      outside,
+      under,
+      outside: outside && !under,
       grass: state.aerial ? 0 : [0, 0.4, 1][tier],
       view: camera.position,
       focus: f,
@@ -1370,15 +1403,16 @@ export function world(canvas) {
       })
       sun.shadow.camera.updateProjectionMatrix()
       // The map of the shadows moves by whole dots, so the edges of shadows stay where they are.
+      const from = under ? lamp : air.sunDir.value
       const dot = (2 * range) / sun.shadow.mapSize.x,
-        side = new T.Vector3(0, 1, 0).cross(air.sunDir.value).normalize(),
-        rise = air.sunDir.value.clone().cross(side)
+        side = new T.Vector3(0, 1, 0).cross(from).normalize(),
+        rise = from.clone().cross(side)
       for (const axis of [side, rise]) {
         const along = target.dot(axis)
         target.addScaledVector(axis, Math.round(along / dot) * dot - along)
       }
       sun.target.position.copy(target)
-      sun.position.copy(target).addScaledVector(air.sunDir.value, range * 2.2 + 8)
+      sun.position.copy(target).addScaledVector(from, range * 2.2 + 8)
       renderer.shadowMap.needsUpdate = true
     }
     renderer.render(scene, camera)

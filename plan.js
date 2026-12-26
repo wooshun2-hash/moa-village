@@ -363,27 +363,6 @@ export function paintRoom(h, level, type, cell, i, c = null) {
   )
   return { ...h, rooms: [...others, { level, type, cell, i, c }].slice(-160) }
 }
-// How much of a house begun as bare blocks is finished: outer wall in metres, the rest in rooms.
-export function covered(h) {
-  const count = { wall: [0, 0], floor: [0, 0], paper: [0, 0], ceiling: [0, 0] }
-  h.plans.forEach((p, level) => {
-    // Nobody sees the outside of a cellar.
-    for (const w of level === cellar ? [] : layout(p).segments) {
-      if (!w.normal) continue
-      const units = unitsOf(w)
-      count.wall[1] += units.length / 2
-      count.wall[0] += units.filter((id) => p.skins?.[id]).length / 2
-    }
-    const rooms = roomsOf(p)
-    for (const type of ['floor', 'paper', 'ceiling']) {
-      const at = finishAt(h, level, type)
-      count[type][1] += rooms.length
-      count[type][0] += rooms.filter((room) => at([...room][0]).i >= 0).length
-    }
-  })
-  for (const key in count) count[key] = count[key].map((n) => Math.floor(n))
-  return count
-}
 export function rectangles(cells) {
   const pending = new Set(cells),
     out = []

@@ -93,6 +93,28 @@ export const unusedDays = 90
 const clean = (text, most) =>
   typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, most) : ''
 const within = (n, low, high) => Number.isInteger(n) && n >= low && n <= high
+// A lesson goes from the teacher's slides over building to visiting each other.
+export const [gather, explain, build, visit] = [0, 1, 2, 3]
+export const mostSlides = 20
+const slideText = (text, most) =>
+  typeof text === 'string'
+    ? text
+        .replace(/[^\S\n]+/g, ' ')
+        .replace(/\n{3,}/g, '\n\n')
+        .trim()
+        .slice(0, most)
+    : ''
+const pictureId = (id) => typeof id === 'string' && /^[a-z0-9]{8,20}$/.test(id)
+// The slides as they are kept, or undefined when they are not slides at all.
+function validDeck(deck) {
+  if (!Array.isArray(deck) || !within(deck.length, 1, mostSlides)) return
+  return deck.map((slide) => ({
+    title: slideText(slide?.title, 60),
+    body: slideText(slide?.body, 400),
+    ...(typeof slide?.art === 'string' && /^[a-z]{1,12}$/.test(slide.art) && { art: slide.art }),
+    ...(pictureId(slide?.pic) && { pic: slide.pic }),
+  }))
+}
 export class Room {
   constructor(ctx, sql) {
     this.ctx = ctx
@@ -113,6 +135,8 @@ export class Room {
     sql.exec(
       'CREATE TABLE IF NOT EXISTS letters (id INTEGER PRIMARY KEY AUTOINCREMENT, house INTEGER, writer INTEGER, kind INTEGER, text TEXT)',
     )
+    // What the teacher put on the slides.
+    sql.exec('CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
     this.misses = []
   }
   rows(query, ...params) {
@@ -134,6 +158,7 @@ export class Room {
     const key = newCode(10)
     this.set('key', key)
     this.set('mode', modes.includes(mode) ? mode : 'pick')
+    this.set('lesson', JSON.stringify({ stage: gather }))
     // Villages made before accounts carry no such date and are never cleared away.
     this.set('used', String(Date.now()))
     return key
@@ -181,7 +206,7 @@ export class Room {
     return true
   }
   clear() {
-    for (const table of ['plots', 'recovery', 'wrapped', 'praise', 'letters', 'meta'])
+    for (const table of ['plots', 'recovery', 'wrapped', 'praise', 'letters', 'pictures', 'meta'])
       this.sql.exec('DELETE FROM ' + table)
     for (const client of this.ctx.getWebSockets()) {
       client.serializeAttachment(null)
@@ -216,27 +241,41 @@ export class Room {
   wrapped() {
     return new Set(this.rows('SELECT id FROM wrapped').map((r) => r.id))
   }
+  // The houses classmates see only a gift box of: until the village is opened for visits all of
+  // them, later those that were not handed in.
+  hidden() {
+    if (this.lesson().stage === visit) return this.wrapped()
+    return new Set(this.rows('SELECT id FROM plots').map((r) => r.id))
+  }
   // The village as a teacher sees it, or as the child on plot `mine` does.
   residents({ teacher = false, mine } = {}) {
-    const wrapped = this.wrapped()
+    const wrapped = this.wrapped(),
+      hidden = this.hidden()
     return this.rows('SELECT * FROM plots ORDER BY id').map(({ id, name, house }) => {
-      const gift = wrapped.has(id)
-      return gift && !teacher && id !== mine
-        ? { id, name, gift }
-        : { id, name, gift, house: JSON.parse(house) }
+      if (hidden.has(id) && !teacher && id !== mine) return { id, name, gift: true }
+      return { id, name, gift: wrapped.has(id), house: JSON.parse(house) }
     })
   }
-  // Tell the others about a house. While it is a gift, classmates hear only that the box is there,
-  // and hear nothing at all of ordinary saves.
+  // Tell the others about a house. While classmates may not see it, they hear only that the box is
+  // there, and hear nothing at all of ordinary saves.
   show({ id, name, house }, except, { quiet = false, opened = false } = {}) {
-    const gift = this.wrapped().has(id)
+    const gift = this.wrapped().has(id),
+      secret = this.hidden().has(id)
     const full = JSON.stringify({ type: 'update', id, name, gift, house, opened })
-    const box = JSON.stringify({ type: 'update', id, name, gift })
+    const box = JSON.stringify({ type: 'update', id, name, gift: true })
     for (const client of this.ctx.getWebSockets()) {
       const viewer = client.deserializeAttachment()
       if (client === except || client.readyState !== 1 || !viewer) continue
-      if (!gift || viewer.teacher) client.send(full)
-      else if (!quiet) client.send(box)
+      if (!secret || viewer.teacher || viewer.id === id) client.send(full)
+      else if (!quiet && !opened) client.send(box)
+    }
+  }
+  // Every child gets the village anew when it opens for visits or closes again.
+  unveil() {
+    for (const client of this.ctx.getWebSockets()) {
+      const { id } = client.deserializeAttachment() ?? {}
+      if (id !== undefined && client.readyState === 1)
+        client.send(JSON.stringify({ type: 'village', plots: this.residents({ mine: id }) }))
     }
   }
   praises() {
@@ -249,7 +288,8 @@ export class Room {
   // A visitor puts a sticker on someone else's finished house, swaps it, or takes it off (null).
   praise(by, { id, kind }) {
     if (id === by || !this.rows('SELECT id FROM plots WHERE id=?', Number(id)).length) return
-    if (this.wrapped().has(id)) return
+    // The teacher goes round while the houses are being built and may praise them then.
+    if (by >= 0 && this.hidden().has(id)) return
     if (kind === null) this.sql.exec('DELETE FROM praise WHERE house=? AND visitor=?', id, by)
     else if (Number.isInteger(kind) && kind >= 0 && kind < praiseKinds)
       this.sql.exec('INSERT OR REPLACE INTO praise VALUES(?,?,?)', id, by, kind)
@@ -261,15 +301,26 @@ export class Room {
   }
   // What the whole class is doing: the number and name of the lesson, how long is left and how many
   // letters each child may write. `ends` is set while the clock runs and `left` while it is paused.
+  // `stage` is where the lesson stands. Villages from before there were stages are open for visits.
+  // `hold` takes the children's screens out of their hands: 'lock' stops them, 'follow' shows them
+  // what the teacher looks at. `page` is the slide on show.
   lesson() {
     const plan = { n: null, goal: '', ends: null, left: null, quota: 0 }
+    Object.assign(plan, { stage: visit, page: 0, hold: null })
     return { ...plan, ...JSON.parse(this.get('lesson') ?? '{}'), now: Date.now() }
   }
-  conduct({ n, goal, quota, clock }) {
+  conduct({ n, goal, quota, clock, stage, page, hold }) {
     const { now, ...plan } = this.lesson()
+    const before = plan.stage
     if (n === null || within(n, 1, 99)) plan.n = n
     if (goal !== undefined) plan.goal = clean(goal, 20)
     if (within(quota, 0, 10)) plan.quota = quota
+    if (within(page, 0, mostSlides - 1)) plan.page = page
+    // A new stage starts with the screens back in the children's hands and no clock running.
+    if (within(stage, gather, visit) && stage !== before)
+      Object.assign(plan, { stage, page: 0, hold: null, ends: null, left: null })
+    // Only visitors can go along with the teacher: before that the houses are secret.
+    if ([null, 'lock', plan.stage === visit && 'follow'].includes(hold)) plan.hold = hold
     const left = plan.ends === null ? plan.left : Math.max(0, plan.ends - now)
     const limit = 180 * 60000
     if (within(clock, 1, 180)) Object.assign(plan, { ends: now + clock * 60000, left: null })
@@ -282,6 +333,39 @@ export class Room {
     } else if (clock === 'stop') Object.assign(plan, { ends: null, left: null })
     this.set('lesson', JSON.stringify(plan))
     this.broadcast({ type: 'lesson', lesson: this.lesson() })
+    if ((plan.stage === visit) !== (before === visit)) this.unveil()
+  }
+  // The teacher's own slides, or null for the ones the village comes with.
+  deck() {
+    return JSON.parse(this.get('deck') ?? 'null')
+  }
+  present(deck) {
+    const slides = deck === null ? null : validDeck(deck)
+    if (slides === undefined) return
+    this.set('deck', JSON.stringify(slides))
+    const used = new Set(slides?.map((s) => s.pic))
+    for (const { id } of this.rows('SELECT id FROM pictures'))
+      if (!used.has(id)) this.sql.exec('DELETE FROM pictures WHERE id=?', id)
+    this.broadcast({ type: 'deck', deck: slides })
+  }
+  hang({ id, data }) {
+    if (!pictureId(id) || typeof data !== 'string') return
+    if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+=*$/.test(data)) return
+    const [{ n }] = this.rows('SELECT COUNT(*) AS n FROM pictures')
+    if (n < 2 * mostSlides) this.sql.exec('INSERT OR REPLACE INTO pictures VALUES(?,?)', id, data)
+  }
+  picture(socket, id) {
+    const [found] = this.rows('SELECT * FROM pictures WHERE id=?', String(id))
+    if (found) socket.send(JSON.stringify({ type: 'picture', ...found }))
+  }
+  // What the teacher looks at right now, for the screens that follow.
+  lead(view) {
+    if (!view || typeof view !== 'object' || this.lesson().hold !== 'follow') return
+    const message = JSON.stringify({ type: 'view', view })
+    if (message.length > 600) return
+    for (const client of this.ctx.getWebSockets())
+      if (client.readyState === 1 && client.deserializeAttachment()?.id !== undefined)
+        client.send(message)
   }
   // The teacher reads every letter, a child only those they wrote or were sent.
   letters(id) {
@@ -300,9 +384,12 @@ export class Room {
     const refuse = (why) => socket.send(JSON.stringify({ type: 'unsent', why }))
     if (!words || !within(kind, 0, 1) || house === writer) return refuse('empty')
     if (!this.rows('SELECT id FROM plots WHERE id=?', Number(house)).length) return refuse('gone')
-    if (this.wrapped().has(house)) return refuse('gift')
-    const [{ n }] = this.rows('SELECT COUNT(*) AS n FROM letters WHERE writer=?', writer)
-    if (n >= this.lesson().quota) return refuse('quota')
+    // The teacher, who writes as -1, may leave a word at any house at any time.
+    if (writer >= 0) {
+      if (this.hidden().has(house)) return refuse('gift')
+      const [{ n }] = this.rows('SELECT COUNT(*) AS n FROM letters WHERE writer=?', writer)
+      if (n >= this.lesson().quota) return refuse('quota')
+    }
     this.sql.exec(
       'INSERT INTO letters (house, writer, kind, text) VALUES(?,?,?,?)',
       house,
@@ -336,6 +423,7 @@ export class Room {
         plots: this.residents({ teacher: true }),
         praises: this.praises(),
         lesson: this.lesson(),
+        deck: this.deck(),
         posted: this.posted(),
         letters: this.letters(),
         owned: !!this.get('owner'),
@@ -351,6 +439,10 @@ export class Room {
     }
     if (data.type === 'evict') this.evict(data.id, data.name)
     if (data.type === 'lesson' && this.get('key')) this.conduct(data)
+    if (data.type === 'deck' && this.get('key')) this.present(data.deck)
+    if (data.type === 'view' && this.get('key')) this.lead(data.view)
+    if (data.type === 'picture' && this.get('key'))
+      data.data === undefined ? this.picture(socket, data.id) : this.hang(data)
     if (data.type === 'unpost' && this.get('key')) {
       const [letter] = this.rows('SELECT * FROM letters WHERE id=?', Number(data.id))
       if (!letter) return
@@ -358,6 +450,7 @@ export class Room {
       this.post([letter.house, letter.writer])
     }
     if (data.type === 'praise' && this.get('key')) this.praise(-1, data)
+    if (data.type === 'letter' && this.get('key')) this.write(socket, -1, data)
     if (['settings', 'evict', 'members'].includes(data.type)) this.members(socket)
   }
   members(socket) {
@@ -447,6 +540,7 @@ export class Room {
         plots: this.residents({ mine: id }),
         praises: this.praises(),
         lesson: this.lesson(),
+        deck: this.deck(),
         posted: this.posted(),
         letters: this.letters(id),
         recovery: this.recoveryCode(id),
@@ -459,10 +553,12 @@ export class Room {
     this.show({ id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
-    if (typeof raw !== 'string' || raw.length > 120000) return socket.close(4004, 'size')
+    const player = socket.deserializeAttachment()
+    // Only a teacher sends pictures.
+    if (typeof raw !== 'string' || raw.length > (player?.teacher ? 420000 : 120000))
+      return socket.close(4004, 'size')
     try {
       const data = JSON.parse(raw)
-      const player = socket.deserializeAttachment()
       if (!player || player.choosing) return this.join(socket, data)
       if (player.teacher) return this.manage(socket, data)
       const { id, name } = player
@@ -473,6 +569,7 @@ export class Room {
         data.id !== home
       )
         return this.manage(socket, data)
+      if (data.type === 'picture') return this.picture(socket, data.id)
       if (data.type === 'praise') return this.praise(id, data)
       if (data.type === 'letter') return this.write(socket, id, data)
       if (data.type === 'save') {
@@ -495,6 +592,11 @@ export class Room {
   }
   webSocketClose(socket) {
     const p = socket.deserializeAttachment()
+    if (p?.teacher && this.lesson().hold) {
+      // Nobody is left who could give the screens back.
+      const others = this.ctx.getWebSockets().filter((c) => c !== socket && c.readyState === 1)
+      if (!others.some((c) => c.deserializeAttachment()?.teacher)) this.conduct({ hold: null })
+    }
     if (p?.id === undefined) return
     // Children walk the village unseen, so only a teacher's list needs to know who went.
     for (const client of this.ctx.getWebSockets())

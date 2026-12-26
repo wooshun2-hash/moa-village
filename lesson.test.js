@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { Room } from './room.js'
+import { Room, build, explain, gather, visit } from './room.js'
 import { clockText, remaining } from './lesson.js'
 
 let n = 0
@@ -31,6 +31,7 @@ function village() {
     return c
   }
   return {
+    room,
     teach: () => connect({ teacher: key }),
     join: (name) => connect({ name, token: String(++n).padStart(36, '0') }),
   }
@@ -72,6 +73,7 @@ test('Letters reach only the writer, the owner and the teacher, up to the number
   const { teach, join } = village()
   const teacher = teach(),
     [a, b, c] = ['민수', '지우', '서연'].map(join)
+  teacher.say({ type: 'lesson', stage: visit })
   const write = (from, house, text = '멋진 집이야', kind = 0) =>
     from.say({ type: 'letter', house, kind, text })
   b.say({ type: 'wrap', on: false })
@@ -107,4 +109,123 @@ test('The clock reads in minutes and seconds', () => {
   assert.equal(clockText(20 * 60000), '20:00')
   assert.equal(clockText(61000), '1:01')
   assert.equal(clockText(0), '0:00')
+})
+
+test('A lesson goes from slides over building to visits, and only the teacher moves it on', () => {
+  const { teach, join, room } = village()
+  const teacher = teach(),
+    kid = join('민수')
+  assert.equal(kid.last('ready').lesson.stage, gather)
+  teacher.say({ type: 'lesson', stage: explain })
+  teacher.say({ type: 'lesson', page: 2 })
+  assert.equal(kid.last('lesson').lesson.page, 2)
+  kid.say({ type: 'lesson', stage: visit })
+  for (const stage of [-1, 4, '2', true]) teacher.say({ type: 'lesson', stage })
+  assert.equal(room.lesson().stage, explain)
+  teacher.say({ type: 'lesson', stage: build })
+  assert.equal(join('지우').last('ready').lesson.stage, build)
+  // A village from before there were stages stays as open as it was.
+  room.set('lesson', JSON.stringify({ n: 4, goal: '', ends: null, left: null, quota: 1 }))
+  assert.equal(join('하준').last('ready').lesson.stage, visit)
+})
+test('Houses stay hidden from classmates until visits begin, even those handed in', () => {
+  const { teach, join } = village()
+  const teacher = teach(),
+    [a, b, c] = ['민수', '지우', '서연'].map(join)
+  teacher.say({ type: 'lesson', stage: build, quota: 3 })
+  a.say({ type: 'wrap', on: false })
+  a.say({ type: 'save', seq: 1, house: a.last('ready').plots.find((p) => p.id === a.id).house })
+  const { house } = a.last('ready').plots.find((p) => p.id === a.id)
+  assert(a.last('update').opened && !a.last('update').gift)
+  assert(!teacher.last('update').gift && teacher.last('update').house)
+  for (const m of b.inbox) if (m.type === 'update' && m.id === a.id) assert(m.gift && !m.house)
+  assert.deepEqual(join('하준').last('ready').plots[a.id < b.id ? 0 : 1].gift, true)
+  b.say({ type: 'letter', house: a.id, kind: 0, text: '안녕' })
+  assert.equal(b.last('unsent').why, 'gift')
+  b.say({ type: 'praise', id: a.id, kind: 1 })
+  assert(!b.last('praise'))
+  const seen = (who, id) => who.last('village').plots.find((p) => p.id === id)
+  teacher.say({ type: 'lesson', stage: visit })
+  assert.deepEqual([seen(b, a.id).gift, seen(b, a.id).house], [false, house])
+  // What was not handed in stays a gift box. Its owner has the house as ever.
+  assert(seen(a, c.id).gift && !seen(a, c.id).house)
+  assert(seen(c, c.id).house)
+  teacher.say({ type: 'lesson', stage: build })
+  assert(seen(b, a.id).gift && !seen(b, a.id).house)
+  assert(!teacher.last('village'))
+})
+test('While they build, the teacher sees every change and can leave a word or a sticker', () => {
+  const { teach, join } = village()
+  const teacher = teach(),
+    [a, b] = ['민수', '지우'].map(join)
+  teacher.say({ type: 'lesson', stage: build })
+  const { house } = a.last('ready').plots.find((p) => p.id === a.id)
+  const heard = b.inbox.length
+  a.say({ type: 'save', seq: 1, house })
+  assert.equal(teacher.last('update').id, a.id)
+  assert.equal(b.inbox.length, heard)
+  teacher.say({ type: 'letter', house: a.id, kind: 1, text: '창문이 멋져요' })
+  assert.deepEqual(
+    a.last('letters').letters.map((l) => [l.writer, l.text]),
+    [[-1, '창문이 멋져요']],
+  )
+  assert(!JSON.stringify(b.inbox).includes('창문이'))
+  teacher.say({ type: 'praise', id: a.id, kind: 2 })
+  assert.equal(a.last('praise').by, -1)
+})
+test('The teacher can stop the screens of the class or have them follow', () => {
+  const { teach, join, room } = village()
+  const teacher = teach(),
+    kid = join('민수')
+  const views = () => kid.inbox.filter((m) => m.type === 'view').length
+  teacher.say({ type: 'lesson', stage: build })
+  teacher.say({ type: 'lesson', hold: 'follow' })
+  assert.equal(kid.last('lesson').lesson.hold, null)
+  teacher.say({ type: 'lesson', hold: 'lock' })
+  assert.equal(kid.last('lesson').lesson.hold, 'lock')
+  teacher.say({ type: 'lesson', stage: visit })
+  assert.equal(kid.last('lesson').lesson.hold, null)
+  teacher.say({ type: 'view', view: { x: 1 } })
+  assert.equal(views(), 0)
+  kid.say({ type: 'lesson', hold: 'lock' })
+  assert.equal(kid.last('lesson').lesson.hold, null)
+  teacher.say({ type: 'lesson', hold: 'follow' })
+  teacher.say({ type: 'view', view: { x: 1 } })
+  teacher.say({ type: 'view', view: { x: 'y'.repeat(700) } })
+  kid.say({ type: 'view', view: { x: 2 } })
+  assert.equal(views(), 1)
+  assert(!teacher.last('view'))
+  teacher.say({ type: 'lesson', hold: 'nonsense' })
+  assert.equal(kid.last('lesson').lesson.hold, 'follow')
+  teacher.say({ type: 'lesson', stage: build })
+  assert.equal(kid.last('lesson').lesson.hold, null)
+  // A teacher who is gone cannot leave the class with dead screens.
+  teacher.say({ type: 'lesson', hold: 'lock' })
+  room.webSocketClose(teacher)
+  assert.equal(kid.last('lesson').lesson.hold, null)
+})
+test('The teacher puts words and pictures on the slides', () => {
+  const { teach, join, room } = village()
+  const teacher = teach(),
+    kid = join('민수')
+  assert.equal(kid.last('ready').deck, null)
+  const id = 'abcdef123456',
+    data = 'data:image/jpeg;base64,AAAA'
+  teacher.say({ type: 'picture', id, data })
+  teacher.say({ type: 'picture', id: 'badpicture1', data: 'data:image/svg+xml;base64,AAAA' })
+  teacher.say({ type: 'deck', deck: [{ title: '  오늘은  ', body: '하나\n둘', pic: id, extra: 1 }] })
+  assert.deepEqual(kid.last('deck').deck, [{ title: '오늘은', body: '하나\n둘', pic: id }])
+  kid.say({ type: 'picture', id })
+  assert.equal(kid.last('picture').data, data)
+  kid.say({ type: 'deck', deck: null })
+  kid.say({ type: 'picture', id, data: data + 'BBBB' })
+  for (const deck of [[], 'x', Array(21).fill({ title: '', body: '' })])
+    teacher.say({ type: 'deck', deck })
+  assert.equal(room.deck().length, 1)
+  assert.equal(room.rows('SELECT * FROM pictures').length, 1)
+  assert.equal(room.rows('SELECT * FROM pictures')[0].data, data)
+  // Pictures no slide uses any more are thrown away.
+  teacher.say({ type: 'deck', deck: null })
+  assert.equal(room.rows('SELECT * FROM pictures').length, 0)
+  assert.equal(teach().last('ready').deck, null)
 })

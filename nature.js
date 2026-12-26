@@ -179,6 +179,11 @@ export function createNature(scene) {
         transformed.xz+=home;
         vTuft=lawn(home)*mix(.72,1.38,position.y)+vec3(.05,.05,0.)*position.y;`,
       )
+    // Both sides of a blade catch the light alike, else those turned away look like black splinters.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal=normalize(vNormal);',
+    )
   }
   grass.material.customProgramCacheKey = () => 'grass'
   grass.frustumCulled = false
@@ -224,8 +229,8 @@ export function createNature(scene) {
       built.value.needsUpdate = true
     },
     dig: (hole) => pit.value.set(...(hole ?? [0, 0, 0, 0])),
-    show({ outside, grass: amount, view, focus, ortho }) {
-      ground.visible = true
+    show({ under, outside, grass: amount, view, focus, ortho }) {
+      ground.visible = !under
       water.visible = outside
       dome.visible = !ortho
       dome.position.copy(view)

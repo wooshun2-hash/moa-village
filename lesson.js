@@ -1,4 +1,4 @@
-import { Mail, MailOpen, Pause, PenLine, Play, Send, Square, Timer, Trash2 } from 'lucide'
+import { Mail, MailOpen, PenLine, Send, Trash2 } from 'lucide'
 import { createElement } from 'lucide'
 
 const svg = (icon) => createElement(icon).outerHTML
@@ -22,49 +22,6 @@ export function clockText(ms) {
 
 // The windows for running a lesson and for the mailboxes.
 export function createLesson({ button, modal, safe, nameOf }) {
-  const choice = (action, values, current, label) =>
-    '<div class="segments">' +
-    values
-      .map((v) => button(action + ':' + v, null, label(v), label(v), v === current ? 'on' : ''))
-      .join('') +
-    '</div>'
-  function plan(lesson, left) {
-    const running = lesson.ends !== null
-    modal(
-      '수업 진행',
-      '<div class="plan"><section><h3>몇 차시인가요?</h3><div class="counter">' +
-        button('lessonNo:-1', null, '−', '차시 줄이기', 'soft', !lesson.n) +
-        '<strong>' +
-        (lesson.n ? lessonName(lesson.n) : '없음') +
-        '</strong>' +
-        button('lessonNo:1', null, '+', '차시 늘리기', 'soft') +
-        '</div><form id="goalForm"><input name="goal" maxlength="20" autocomplete="off" aria-label="오늘 할 일" placeholder="오늘 할 일 (예: 지붕 꾸미기)" value="' +
-        safe(lesson.goal) +
-        '"><button class="soft">저장</button></form></section><section><h3>제한 시간</h3>' +
-        (left === null
-          ? choice('timer', minutes, null, (m) => m + '분') +
-            '<form id="timeForm"><input name="minutes" type="number" min="1" max="180" required aria-label="분" placeholder="직접 입력"><button class="soft">분 시작</button></form>'
-          : '<strong class="clock" data-clock>' +
-            clockText(left) +
-            '</strong><div class="row">' +
-            (left
-              ? button(
-                  running ? 'timer:pause' : 'timer:go',
-                  running ? Pause : Play,
-                  running ? '멈추기' : '이어서',
-                  '',
-                  'soft',
-                )
-              : '') +
-            button('timer:more', Timer, '5분 더', '5분 더 주기', 'soft') +
-            button('timer:stop', Square, '끝내기', '타이머 끝내기', 'soft') +
-            '</div>') +
-        '</section><section class="across"><h3>한 사람이 쓸 후기와 편지</h3>' +
-        choice('quota', [0, 1, 2, 3, 5, 10], lesson.quota, (n) => (n ? n + '통' : '쓰지 않기')) +
-        '<p class="hint">완성된 친구 집에 남길 수 있어요. 쓴 글은 받은 친구와 선생님만 봐요.</p></section></div>',
-      'broad',
-    )
-  }
   const sheet = (letter, heading, extra = '') =>
     '<article class="letter kind' +
     letter.kind +
@@ -90,7 +47,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
               late.map((id) => safe(nameOf(id)) + ' ' + count(id) + '/' + quota).join(', ')
             : '모두 다 썼어요!') +
           '</p>'
-        : '<p class="hint">‘수업 진행’에서 편지 수를 정하면 학생들이 쓸 수 있어요.</p>') +
+        : '<p class="hint">왼쪽 콘솔에서 편지 수를 정하면 학생들이 쓸 수 있어요.</p>') +
         '<div class="letters">' +
         [...letters]
           .reverse()
@@ -106,7 +63,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
       'broad post',
     )
   }
-  function mailbox(letters, me, quota) {
+  function mailbox(letters, me, quota, walk) {
     const got = letters.filter((l) => l.house === me).reverse(),
       sent = letters.filter((l) => l.writer === me).reverse()
     modal(
@@ -126,7 +83,11 @@ export function createLesson({ button, modal, safe, nameOf }) {
         '</h3>' +
         sent.map((l) => sheet(l, safe(nameOf(l.house)) + '에게')).join('') +
         '</div>' +
-        (sent.length < quota ? button('findBox', Send, '편지 쓰러 가기', '편지 쓰러 가기', 'go') : ''),
+        (sent.length >= quota
+          ? ''
+          : walk
+            ? button('findBox', Send, '편지 쓰러 가기', '편지 쓰러 가기', 'go')
+            : '<p class="hint">구경 시간이 되면 편지를 쓰러 갈 수 있어요.</p>'),
       'broad post',
     )
   }
@@ -147,12 +108,12 @@ export function createLesson({ button, modal, safe, nameOf }) {
         starters[kind].map((words, i) => button('starter:' + i, null, words.trim() + '…')).join('') +
         '</div><button class="go">' +
         svg(Mail) +
-        '우체통에 넣기 · ' +
-        left +
-        '통 남음</button></form>',
+        '우체통에 넣기' +
+        (left === Infinity ? '' : ' · ' + left + '통 남음') +
+        '</button></form>',
       'pair',
     )
   }
   const starter = (kind, i) => starters[kind][i]
-  return { plan, allLetters, mailbox, paper, starter }
+  return { allLetters, mailbox, paper, starter }
 }

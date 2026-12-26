@@ -10,6 +10,8 @@ export const air = {
   // green and alpha for the upper one, and below that the same for the third floor and the cellar. `lit` is 0 where rooms are seen with the roof off.
   rooms: { value: null },
   lit: { value: 0 },
+  // 1 while a cellar is seen from above. It is drawn as high as the ground floor then.
+  below: { value: 0 },
   roomSky: { value: new T.Color() },
   roomEarth: { value: new T.Color() },
   sunDir: { value: new T.Vector3(-0.42, 0.75, 0.38).normalize() },
@@ -34,22 +36,24 @@ export const roomMap = { x: -58, z: -20, w: 116, d: 144, per: 4 }
   air.rooms.value = map
 }
 const sheltered = /* glsl */ `
-uniform sampler2D rooms;uniform float lit;uniform vec3 roomSky,roomEarth;
-vec2 sheltered(vec3 p){float storey=clamp(floor(p.y/2.94),-1.,2.);
+uniform sampler2D rooms;uniform float lit,below;uniform vec3 roomSky,roomEarth;
+vec3 sheltered(vec3 p){p.y-=2.94*below;float storey=clamp(floor(p.y/2.94),-1.,2.);
   // The second half of the map is for the third floor and the cellar.
   float page=step(1.5,storey)+step(storey,-.5),up=max(step(.5,storey)-step(1.5,storey),step(storey,-.5));
   vec2 at=(p.xz-vec2(${roomMap.x}.,${roomMap.z}.))/vec2(${roomMap.w}.,${roomMap.d}.);
   vec4 r=texture2D(rooms,vec2(at.x,.5*(at.y+page)))*lit;
   float under=step(p.y-2.94*storey,2.93);
-  return vec2(smoothstep(.4,.6,mix(r.r,r.g,up))*under,mix(r.b,r.a,up));}
+  return vec3(smoothstep(.4,.6,mix(r.r,r.g,up))*under,mix(r.b,r.a,up),step(storey,-.5));}
 `
 // Rooms have a soft light of their own, warmer round a lamp, that is there whether they are seen
 // from within or through the door.
 const homely = {
-  head: sheltered + 'vec2 shelter;vec3 faces;\n',
+  head: sheltered + 'vec3 shelter;vec3 faces;\n',
   start: 'faces=normalize(cross(dFdx(vWorld),dFdy(vWorld)));shelter=sheltered(vWorld+faces*.12);',
   lights: `{vec3 room=mix(roomEarth,roomSky,.5+.5*faces.y);
     float warm=shelter.y*shelter.y*(3.-2.*shelter.y);
+    // No daylight comes into a cellar, only that of its lamps.
+    room*=mix(vec3(1.),vec3(.66,.58,.5),shelter.z);
     room=room*(1.-.22*night)+vec3(1.,.56,.2)*warm*(.85+1.6*night);
     irradiance=mix(irradiance,room,shelter.x);}`,
 }

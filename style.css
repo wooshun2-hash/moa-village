@@ -1,4 +1,5 @@
 @import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
+@import '@fontsource/jua/index.css';
 :root {
   --ink: #344638;
   --green: #21986e;
@@ -901,9 +902,7 @@ main:has(.front)::before {
   gap: 8px;
   margin-top: clamp(4px, 2vh, 16px);
 }
-.front.at-title nav button,
-.desk-door,
-.desk-door:hover:not(:disabled) {
+.front.at-title nav button {
   min-height: 40px;
   padding: 0 16px;
   gap: 7px;
@@ -913,12 +912,59 @@ main:has(.front)::before {
   font-size: 15px;
   font-weight: 700;
 }
-.desk-door,
-.desk-door:hover:not(:disabled) {
+.who {
   position: absolute;
-  top: clamp(10px, 3vh, 24px);
+  top: clamp(8px, 2.6vh, 20px);
   right: clamp(12px, 2vw, 28px);
-  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 15px;
+  border-radius: 24px;
+  background: #fff;
+  color: #0a5a4a;
+  font-size: 15px;
+}
+@media (max-width: 1180px) {
+  .who:has(.in) {
+    padding: 0;
+  }
+  .who span {
+    display: none;
+  }
+}
+#rooms {
+  margin-bottom: 10px;
+}
+#rooms .nobody {
+  padding: 24px;
+  gap: 8px;
+}
+#rooms .nobody p {
+  margin: 0;
+}
+.who:empty {
+  display: none;
+}
+.who svg {
+  width: 18px;
+  height: 18px;
+}
+.who span {
+  font-size: 14px;
+  color: #41544a;
+}
+.who button {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  background: #e8f1ec;
+  font-weight: 700;
+}
+.who .in,
+.who .in:hover:not(:disabled) {
+  background: var(--green);
+  color: #fff;
 }
 .at-title .legal {
   position: absolute;
@@ -999,6 +1045,14 @@ main:has(.front)::before {
   }
   .at-title h1 {
     animation: none;
+  }
+}
+/* Beside the row of small buttons there is no room for the papers. */
+@media (max-width: 1100px) and (min-aspect-ratio: 1) {
+  .at-title .legal {
+    top: 10px;
+    bottom: auto;
+    left: 10px;
   }
 }
 @media (max-aspect-ratio: 1) {
@@ -1181,7 +1235,7 @@ dialog.room[open] {
 }
 .invite img {
   width: 100%;
-  max-width: min(230px, 25vh);
+  max-width: min(230px, 22vh);
   aspect-ratio: 1;
 }
 .invite small {
@@ -1201,18 +1255,19 @@ dialog.room[open] {
 .invite .row button {
   flex: 1;
 }
-.desk {
+/* The teacher's window. The main screen bears the same class while a house is built. */
+dialog .desk {
   flex: 1;
   min-height: 0;
   display: grid;
   grid-template-columns: 300px 1fr;
   gap: 32px;
 }
-.desk > div {
+dialog .desk > div {
   min-height: 0;
   overflow: auto;
 }
-.desk .roster {
+dialog .desk .roster {
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1240,21 +1295,24 @@ dialog.room[open] {
 }
 .desk .choices {
   width: 100%;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 6px;
-  margin: 18px 0 0;
+  margin: 10px 0 0;
 }
 .desk .choices label {
-  padding: 11px 14px;
+  place-content: center;
+  padding: 9px 5px;
   border-radius: 14px;
-  text-align: left;
+  text-align: center;
+  word-break: keep-all;
 }
 .desk .choices svg,
 .desk .choices small {
   display: none;
 }
 .desk .choices b {
-  font-size: 15px;
+  font-size: 14px;
+  line-height: 1.3;
 }
 .nobody {
   flex: 1;
@@ -1307,7 +1365,7 @@ dialog.room[open] {
 .roster .members {
   flex: 1;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(262px, 1fr));
   align-content: start;
   gap: 8px;
 }
@@ -1320,7 +1378,10 @@ dialog.room[open] {
   background: #eef2ef;
 }
 .roster .member > span {
+  flex: 1;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 16px;
   white-space: nowrap;
 }
@@ -1334,6 +1395,7 @@ dialog.room[open] {
   margin: 7px 9px 14px 0;
 }
 .roster .member > b {
+  flex: none;
   margin-left: auto;
   font-size: 14px;
   letter-spacing: 0.06em;
@@ -1519,7 +1581,7 @@ button.pin:active:not(:disabled) {
     padding: 4px 6px;
     max-width: 62px;
   }
-  .desk {
+  dialog .desk {
     grid-template-columns: 1fr;
     overflow: auto;
   }
@@ -1586,13 +1648,16 @@ button.pin:active:not(:disabled) {
   color: #e5484d;
   fill: #e5484d;
 }
-.utilities .reveal {
+.utilities .reveal,
+.utilities .handed {
   width: auto;
   padding: 0 16px;
   gap: 6px;
   border-radius: 24px;
   font-weight: 700;
   white-space: nowrap;
+}
+.utilities .reveal {
   background: #ffcf5a;
   color: #5b3b10;
 }
@@ -2275,20 +2340,6 @@ dialog[open] {
   font-style: normal;
   line-height: 21px;
 }
-.plan {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.plan section {
-  padding: 16px;
-  border-radius: 18px;
-  background: #f1f6f2;
-}
-.plan .across {
-  grid-column: 1 / -1;
-}
-.plan h3,
 .letters h3 {
   display: flex;
   align-items: center;
@@ -2296,61 +2347,8 @@ dialog[open] {
   margin: 0 0 11px;
   font-size: 17px;
 }
-.plan .hint {
-  margin: 10px 0 0;
-}
-.plan .segments {
-  background: #dfe9e2;
-}
-.plan .segments button {
-  flex: 1;
-  height: 42px;
-  padding: 0 4px;
-  font-weight: 700;
-}
-.plan .soft {
-  background: #fff;
-}
-.counter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.counter button {
-  width: 48px;
-  height: 48px;
-  font-size: 24px;
-}
-.counter strong,
-.plan .clock {
-  font-size: 32px;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.plan .clock {
-  display: block;
-  margin-bottom: 12px;
-  border-radius: 14px;
-  font-size: 46px;
-  line-height: 1.25;
-  text-align: center;
-}
-.plan form {
-  display: flex;
-  gap: 7px;
-  margin-top: 11px;
-}
-.plan input {
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  margin: 0;
-  font-size: 16px;
-}
-.plan form button {
-  flex: none;
-  height: 44px;
-  white-space: nowrap;
+.modes .shut {
+  color: #7d8a83;
 }
 .letters {
   max-height: min(56vh, 480px);
@@ -2425,17 +2423,6 @@ dialog[open] {
     min-width: 50px;
     padding: 3px 7px;
     font-size: 15px;
-  }
-  .plan section {
-    padding: 9px 12px;
-  }
-  .plan h3 {
-    margin-bottom: 6px;
-    font-size: 15px;
-  }
-  .plan .clock {
-    margin-bottom: 6px;
-    font-size: 30px;
   }
   #letterForm {
     grid-template-columns: 1fr 1fr;
@@ -2750,26 +2737,6 @@ main.closed {
 #bench .actionBar.hint {
   min-height: 48px;
 }
-.todo i {
-  display: grid;
-  place-items: center;
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 17px;
-  background: #ffe9a8;
-  font-size: 15px;
-  font-style: normal;
-  font-weight: 800;
-}
-.todo span {
-  font-size: 15.5px;
-  font-weight: 600;
-}
-#bench .todo button:last-child {
-  min-width: 36px;
-  padding: 0;
-  background: none;
-}
 .desk #bench {
   left: calc((100% - var(--panel) - 18px) / 2);
   width: calc(100% - var(--panel) - 50px);
@@ -2953,14 +2920,6 @@ main.closed {
   #bench .actionBar.hint {
     min-height: 38px;
   }
-  .todo i {
-    height: 28px;
-    padding: 0 8px;
-    font-size: 13px;
-  }
-  .todo span {
-    font-size: 13px;
-  }
 }
 /* Up to five floors to choose from beside the tools on a small phone lying down. */
 @media (max-width: 860px) and (min-aspect-ratio: 1) {
@@ -2971,13 +2930,9 @@ main.closed {
     min-width: 36px;
     padding-inline: 8px;
   }
-  .desk .todo {
-    flex-wrap: nowrap;
-  }
 }
 @media (max-width: 740px) and (min-aspect-ratio: 1) {
-  .desk .levels button svg,
-  .desk .todo span {
+  .desk .levels button svg {
     display: none;
   }
   .desk .levels button {
@@ -3018,7 +2973,7 @@ main.closed {
 }
 
 /* Walking with the mouse held: the view turns by itself, so the bar only names the keys. */
-.keys {
+.keys.float {
   display: none;
 }
 .looking .walkbar,
@@ -3039,17 +2994,17 @@ main.closed {
   white-space: nowrap;
   transform: translateX(-50%);
 }
-.keys b {
+.keys.float b {
   padding: 3px 8px;
   border-radius: 8px;
   background: #24473f;
   color: #fff;
   font-size: 13px;
 }
-.keys b:not(:first-of-type) {
+.keys.float b:not(:first-of-type) {
   margin-left: 9px;
 }
-.keys i {
+.keys.float i {
   position: fixed;
   bottom: calc(50vh - 26px);
   left: 50%;
@@ -3064,7 +3019,7 @@ main.closed {
 .mapKeys {
   display: none;
 }
-@media (hover: hover) and (pointer: fine) and (min-width: 900px) {
+@media (hover: hover) and (pointer: fine) and (min-width: 1240px) {
   .mapKeys {
     position: fixed;
     left: 22px;
@@ -3281,5 +3236,1219 @@ html:lang(en) .map button {
   html:lang(en) #dock .shelves button {
     font-size: 11px;
     letter-spacing: -0.03em;
+  }
+}
+
+/* The teacher's console: everything that steers a lesson, beside the map. */
+#control {
+  position: fixed;
+  z-index: 3;
+  left: 22px;
+  top: 96px;
+  bottom: 22px;
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  scrollbar-width: none;
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+#control[hidden] {
+  display: none;
+}
+#control.folded {
+  bottom: auto;
+  width: auto;
+}
+#control section {
+  flex: none;
+  padding: 9px 14px;
+  border-bottom: 1px solid #e3ebe5;
+}
+#control section:last-child {
+  border: 0;
+}
+#control button {
+  min-height: 34px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 700;
+}
+#control svg {
+  width: 17px;
+  height: 17px;
+}
+#control h3 {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 0 8px;
+  font-size: 14px;
+  font-weight: 800;
+}
+#control p {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #5d6c63;
+}
+#control .segments {
+  border-radius: 12px;
+}
+#control .segments button {
+  flex: 1;
+  padding: 0 2px;
+}
+#control form,
+#control .line {
+  display: flex;
+  gap: 6px;
+  margin-top: 7px;
+}
+#control input {
+  border: 1px solid #d3ded6;
+}
+/* The console tells the code and the lesson already. */
+.commands #brand .group {
+  display: none;
+}
+#control form button,
+#control .line button {
+  flex: none;
+  padding: 0 11px;
+  background: #eef2ef;
+}
+#control .line button {
+  flex: 1;
+}
+#control input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  margin: 0;
+  padding: 0 11px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+#control [data-part='room'] {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  background: var(--paper);
+}
+#control [data-part='room'] > div {
+  flex: 1;
+  line-height: 1.1;
+}
+#control small {
+  font-size: 12px;
+  color: #5d6c63;
+}
+#control [data-part='room'] strong {
+  display: block;
+  font-size: 27px;
+  letter-spacing: -0.01em;
+  user-select: text;
+}
+#control [data-part='room'] button {
+  width: 36px;
+  height: 36px;
+}
+#control .barred {
+  color: #a93a20;
+  background: #ffe3d8;
+}
+#control .time {
+  font-size: 27px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+#control .running .line {
+  flex: 1;
+  margin: 0;
+}
+#control .running .line button {
+  padding: 0;
+}
+/* One line for each, so that the students stay in sight while they build. */
+#control [data-part='clock'].running {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#control .count {
+  align-items: center;
+  margin: 0;
+}
+#control .count button {
+  flex: none;
+  width: 44px;
+  font-size: 20px;
+}
+#control .count h3 {
+  flex: 1;
+  margin: 0;
+}
+#control .count b {
+  min-width: 58px;
+  text-align: center;
+  font-size: 18px;
+}
+#control [data-part='class'] {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 190px;
+  max-height: max(190px, 100%);
+}
+#control [data-part='class'] h3 {
+  margin-bottom: 4px;
+}
+#control h3 em {
+  margin-right: 6px;
+  font-style: normal;
+  color: var(--green);
+}
+#control h3 button {
+  margin-left: auto;
+  padding: 0 10px;
+  background: #eef2ef;
+}
+#control .pupils {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 -6px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+#control .pupils button {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 8px;
+  justify-content: flex-start;
+}
+#control .pupils b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#control .pupils small {
+  margin-left: auto;
+  font-weight: 500;
+}
+#control .pupils span {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: #5d6c63;
+  background: #eef2ef;
+}
+#control .pupils .done {
+  color: #04694c;
+  background: #d6f2df;
+}
+#control .pupils .on small {
+  color: inherit;
+}
+#control .dot {
+  flex: none;
+  margin: 0 2px 0 0;
+}
+#control [data-part='fold'] {
+  padding: 5px;
+}
+#control [data-part='fold'] button {
+  min-height: 38px;
+  padding: 0 14px;
+}
+/* Where the lesson stands, and what there is to do now. */
+#control [data-part='stage'] {
+  padding: 8px;
+}
+.stages {
+  display: flex;
+  gap: 4px;
+}
+:is(#control, #prep) .stages button {
+  flex: 1;
+  min-height: 40px;
+  gap: 4px;
+  font-size: 13px;
+  background: #f1f4f1;
+  color: #5d6c63;
+}
+.stages i {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  border-radius: 50%;
+  font-style: normal;
+  font-size: 13px;
+  line-height: 21px;
+  background: #d8e2db;
+}
+:is(#control, #prep) .stages .past {
+  color: #04694c;
+  background: #e0f4e6;
+}
+:is(#control, #prep) .stages .past i {
+  color: #fff;
+  background: #6fbf94;
+}
+:is(#control, #prep) .stages .on {
+  color: #fff;
+  background: var(--green);
+}
+:is(#control, #prep) .stages .on i {
+  color: #04694c;
+  background: #fff;
+}
+#control button.next {
+  width: 100%;
+  min-height: 58px;
+  margin-top: 9px;
+  flex-direction: row-reverse;
+  border-radius: 16px;
+  font-size: 20px;
+  color: #6b3c00;
+  background: #ffcf6b;
+  box-shadow: inset 0 -3px #d9963244;
+}
+#control button.back {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 13px;
+  color: #5d6c63;
+}
+/* What is seldom needed stays small at the foot. */
+#control [data-part='extra'] {
+  padding-block: 7px;
+}
+#control [data-part='extra'] h3 {
+  margin-bottom: 0;
+  font-size: 12px;
+  color: #5d6c63;
+}
+#control [data-part='extra'] button {
+  padding: 0;
+  gap: 4px;
+  font-size: 13px;
+}
+#control [data-part='extra'] .on {
+  color: #04694c;
+  background: #d6f2df;
+}
+#control [data-part='extra'] .barred {
+  background: #ffe3d8;
+}
+.handed b {
+  font-size: 14px;
+}
+.handed {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.handed meter {
+  flex: 1;
+  height: 14px;
+}
+button.float.handed {
+  margin: 0;
+  color: #04694c;
+}
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.names span {
+  padding: 5px 11px;
+  border-radius: 10px;
+  background: #fff0cf;
+}
+
+/* The teacher's page before the building begins: the way in, then the worksheet and the slides. */
+#prep {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  background: #fbf3dc;
+}
+#prep[hidden] {
+  display: none;
+}
+#prep .soft {
+  background: #fff;
+}
+#prep button,
+#prep a {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+}
+#prep svg {
+  width: 19px;
+  height: 19px;
+}
+#prep .slide svg:not(button svg) {
+  width: 100%;
+  height: 20cqh;
+}
+#prep .slide svg.hills {
+  height: 13cqh;
+}
+#prep .head,
+#prep .foot {
+  z-index: 1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 10px 20px;
+  background: #fffdf6;
+}
+#prep .head {
+  box-shadow: 0 2px 10px #7a5a3822;
+}
+#prep .foot {
+  box-shadow: 0 -2px 10px #7a5a3822;
+}
+#prep .head > b {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 19px;
+}
+#prep .head > b img {
+  height: 36px;
+}
+#prep .head > :is(b, div:last-child) {
+  flex: 1 0 0;
+}
+#prep .head > div:last-child {
+  justify-content: flex-end;
+}
+#prep .head > div:last-child,
+#prep .foot > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#prep .stages button {
+  min-width: 96px;
+  padding: 0 12px;
+  font-size: 16px;
+}
+#prep .foot b {
+  min-width: 64px;
+  text-align: center;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+#prep .head .soft,
+#prep .foot .soft {
+  background: #f1efe4;
+}
+#prep .next {
+  min-height: 52px;
+  padding: 0 28px;
+  flex-direction: row-reverse;
+  border-radius: 17px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #6b3c00;
+  background: #ffcf6b;
+  box-shadow: inset 0 -3px #d9963244;
+}
+#prep .body {
+  flex: 1;
+  min-height: 0;
+  container-type: size;
+}
+#prep .body > .slide {
+  height: 100%;
+}
+.slide.s-gate .middle {
+  inset: 25cqh 5cqw 16cqh;
+}
+.gate {
+  height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: auto 1.15fr 1fr;
+  gap: 2cqw;
+}
+.gate .pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.6cqh;
+  padding: 2cqh 2cqw;
+  border: 0.8cqmin solid #f2a45c;
+  border-radius: 4cqmin;
+  background: #fffdf5;
+  text-align: center;
+}
+#prep .gate .soft {
+  background: #e4f2f1;
+}
+.gate .way {
+  border-color: #79c4cf;
+}
+.gate .came {
+  justify-content: flex-start;
+  border-color: #7ac27c;
+}
+.gate p {
+  margin: 0;
+  font-size: min(4.4cqh, 2.1cqw);
+  line-height: 1.35;
+  color: #7a5f42;
+}
+.gate p span {
+  display: block;
+  color: #04694c;
+}
+.gate .qr {
+  height: min(42cqh, 27cqw);
+  aspect-ratio: 1;
+}
+.gate strong {
+  font-weight: 400;
+  font-size: min(20cqh, 8.2cqw);
+  line-height: 1;
+  color: #5b4632;
+  user-select: text;
+}
+.gate h3 {
+  margin: 0;
+  font-weight: 400;
+  font-size: min(5cqh, 2.4cqw);
+}
+.gate em {
+  font-style: normal;
+  color: #2f9a5a;
+}
+.gate .came > div {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  justify-content: center;
+  gap: 1cqh 0.8cqw;
+}
+.gate .came span {
+  padding: 0.7cqh 1.1cqw;
+  border-radius: 2cqh;
+  background: #dff3da;
+  font-size: min(3.8cqh, 1.8cqw);
+}
+.gate .came .off {
+  background: #eeeae0;
+  color: #8b7f70;
+}
+#prep .lay {
+  height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(200px, 24vw, 320px);
+  gap: 18px;
+  padding: 18px 20px;
+}
+.lay .fit {
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+.lay .fit > div {
+  width: min(100cqw, 177.78cqh);
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow: 0 4px 18px #7a5a3833;
+}
+.lay .slide {
+  height: 100%;
+}
+.lay aside {
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+}
+.lay section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 16px;
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 2px 10px #7a5a3822;
+}
+.lay h3 {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 19px;
+}
+.lay section p {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #6b6255;
+  word-break: keep-all;
+}
+#prep .lay section button {
+  padding: 0;
+}
+#prep .lay .soft {
+  background: #eef2ef;
+}
+.lay a {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #fff;
+  text-decoration: none;
+  background: var(--green);
+}
+#prep .lay a {
+  min-height: 52px;
+  font-size: 18px;
+}
+.lay .fan {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 4px;
+}
+.fan img {
+  width: 46%;
+  min-width: 0;
+  margin: 0 -7%;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px #7a5a3855;
+}
+.fan img:nth-child(1) {
+  z-index: 1;
+  transform: rotate(-5deg);
+}
+.fan img:nth-child(2) {
+  transform: translateY(5px);
+}
+.fan img:nth-child(3) {
+  transform: rotate(5deg);
+}
+@media (max-width: 1020px), (max-height: 560px) {
+  #prep .head,
+  #prep .foot {
+    padding: 5px 12px;
+    gap: 8px;
+  }
+  #prep .head > b {
+    font-size: 0;
+  }
+  #prep button,
+  #prep .next {
+    min-height: 40px;
+    font-size: 15px;
+  }
+  #prep .stages button {
+    min-width: 76px;
+    padding: 0 8px;
+  }
+  .lay section button {
+    gap: 4px;
+  }
+  #prep .lay section button {
+    padding: 0;
+    font-size: 14px;
+  }
+  #prep .lay {
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .lay aside {
+    justify-content: safe center;
+    gap: 8px;
+  }
+  .lay section {
+    padding: 10px;
+    gap: 6px;
+  }
+}
+@media (max-height: 560px) {
+  .lay .fan,
+  .lay section p {
+    display: none;
+  }
+}
+
+/* What lies over the whole screen while the teacher explains or wants to be looked at. */
+#board {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  background: #fbf3dc;
+  touch-action: none;
+}
+#board[hidden] {
+  display: none;
+}
+#board.open {
+  background: transparent;
+}
+#board > .slide {
+  position: absolute;
+  inset: 0;
+}
+.slide {
+  position: relative;
+  container-type: size;
+  overflow: hidden;
+  display: block;
+  color: #5b4632;
+  background: #fbf3dc;
+  font-family: 'Jua', 'Pretendard Variable', sans-serif;
+  font-weight: 400;
+  text-align: left;
+  white-space: normal;
+  word-break: keep-all;
+}
+.slide > * {
+  position: absolute;
+}
+.slide .leaves {
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 20cqh;
+  fill: #7ac27c;
+}
+.slide .leaf {
+  fill: #92d28e;
+}
+.slide .hills {
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: 13cqh;
+  fill: #8ecb6a;
+}
+.slide .hills .far {
+  fill: #bfe08f;
+}
+.slide .cherry {
+  left: 1cqw;
+  bottom: 2cqh;
+  height: 19cqh;
+}
+.slide .flowers {
+  left: 13cqw;
+  bottom: -2cqh;
+  height: 12cqh;
+}
+.slide .mushroom {
+  right: 24cqw;
+  bottom: 0;
+  height: 7cqh;
+}
+.slide .sunflower {
+  right: 12cqw;
+  bottom: 1cqh;
+  height: 14cqh;
+}
+.slide .apple {
+  right: 1cqw;
+  bottom: 2cqh;
+  height: 20cqh;
+}
+/* The title is a wooden sign that hangs from the leaves. */
+.slide h2 {
+  z-index: 1;
+  top: 3.4cqh;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 1.6cqmin;
+  max-width: 94cqw;
+  margin: 0;
+  padding: 1.5cqmin 5cqmin 1.3cqmin 3cqmin;
+  border: 0.8cqmin solid #a96f3d;
+  border-radius: 3cqmin;
+  background: repeating-linear-gradient(#d69b60 0 4.6cqmin, #c98a52 4.6cqmin 5.1cqmin);
+  box-shadow: 0 1cqmin #4f915488;
+  color: #fff8e6;
+  font-family: inherit;
+  font-weight: 400;
+  font-size: min(8.6cqmin, 4.9cqw, calc(76cqw / var(--long, 1)));
+  line-height: 1.15;
+}
+.slide h2::before,
+.slide h2::after {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 9%;
+  width: 1.2cqmin;
+  height: 6cqh;
+  background: #a96f3d;
+}
+.slide h2::after {
+  left: auto;
+  right: 9%;
+}
+.slide h2 img {
+  flex: none;
+  height: 1.6em;
+  margin: -0.2em 0;
+}
+.slide h2 span {
+  overflow: hidden;
+  padding: 0.06em 0.1em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  -webkit-text-stroke: 0.17em #7a4f27;
+  paint-order: stroke fill;
+}
+.slide .middle {
+  inset: 24cqh 5cqw 13cqh;
+  display: grid;
+  align-items: center;
+  gap: 3cqw;
+}
+.slide.s-pair .middle {
+  grid-template-columns: 1fr 1.25fr;
+}
+.slide.s-single .words {
+  max-width: 78cqw;
+  margin: auto;
+}
+.slide .words {
+  display: grid;
+  gap: 2.4cqh;
+}
+.slide .words p {
+  margin: 0;
+  padding: 2.4cqmin 4cqmin;
+  border: 0.7cqmin solid #f2a45c;
+  border-radius: 4cqmin;
+  background: #fffdf5;
+  font-size: min(6cqmin, 3.4cqw);
+  line-height: 1.35;
+  font-weight: 400;
+  color: inherit;
+}
+.slide .words.small {
+  gap: 1cqh;
+}
+.slide .words.small p {
+  padding: 1cqmin 2.6cqmin;
+  font-size: min(4cqmin, 2.5cqw);
+}
+.slide .list {
+  counter-reset: line;
+}
+.slide .list p {
+  counter-increment: line;
+  display: flex;
+  align-items: center;
+  gap: 2cqmin;
+}
+.slide .list p::before {
+  content: counter(line);
+  flex: none;
+  width: 1.7em;
+  border-radius: 50%;
+  font-size: 0.8em;
+  line-height: 1.7em;
+  text-align: center;
+  color: #fff;
+  background: #f2a45c;
+}
+.slide .list p:nth-child(4n + 2) {
+  border-color: #79c4cf;
+}
+.slide .list p:nth-child(4n + 2)::before {
+  background: #79c4cf;
+}
+.slide .list p:nth-child(4n + 3) {
+  border-color: #f09a8d;
+}
+.slide .list p:nth-child(4n + 3)::before {
+  background: #f09a8d;
+}
+.slide .list p:nth-child(4n) {
+  border-color: #7ac27c;
+}
+.slide .list p:nth-child(4n)::before {
+  background: #7ac27c;
+}
+.slide .own {
+  height: 60cqh;
+  display: grid;
+  place-items: center;
+}
+.slide .own img {
+  max-width: 100%;
+  max-height: 60cqh;
+  border: 1cqmin solid #fffdf5;
+  border-radius: 3cqmin;
+  box-shadow: 0 0.6cqmin 2.4cqmin #7a5a3855;
+}
+/* Cards with a picture each, and a word below them. */
+.slide.s-wide .middle {
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 2cqh;
+  inset: 26cqh 4cqw 5cqh;
+}
+.slide .arts {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  gap: 2cqw;
+}
+.slide figure {
+  --c: #f2a45c;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  padding: 5cqmin 1.4cqw 1.6cqmin;
+  display: flex;
+  flex-direction: column;
+  border: 0.8cqmin solid var(--c);
+  border-radius: 4cqmin;
+  background: #fffdf5;
+  text-align: center;
+}
+.slide figure:nth-child(2) {
+  --c: #79c4cf;
+}
+.slide figure:nth-child(3) {
+  --c: #f09a8d;
+}
+.slide figure:nth-child(4) {
+  --c: #7ac27c;
+}
+.slide figure h3 {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -52%);
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  margin: 0;
+  padding: 0.28em 0.9em 0.22em;
+  border-radius: 1em;
+  background: var(--c);
+  color: #fff;
+  font-weight: 400;
+  font-size: min(5.2cqmin, 2.7cqw);
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.slide figure h3 b {
+  width: 1.3em;
+  margin-left: -0.35em;
+  border-radius: 50%;
+  background: #fffdf5;
+  color: #7a4f27;
+  font-weight: 400;
+  line-height: 1.3em;
+}
+.slide figure div {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+}
+.slide figure img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.slide figure:nth-child(4) img,
+.slide figure:has(~ figure:nth-child(4)) img {
+  transform: scale(1.24);
+}
+.slide figcaption {
+  position: relative;
+  font-size: min(4.2cqmin, 2.2cqw);
+  line-height: 1.3;
+  color: #8a6a45;
+}
+.slide.s-wide .words {
+  justify-items: center;
+}
+.slide.s-wide .words p {
+  z-index: 1;
+  padding: 1.3cqmin 4cqmin 1.1cqmin;
+  border-color: #eabb45;
+  border-radius: 5cqmin;
+  background: #fff3c9;
+  font-size: min(4.8cqmin, 2.8cqw);
+}
+.slide.s-wide .cherry,
+.slide.s-wide .apple {
+  bottom: -1cqh;
+  height: 15cqh;
+}
+/* The first one shows the village itself. */
+.slide.s-cover {
+  background: #8fcaf0 url('/home.webp') center 78% / cover;
+}
+.slide.s-cover h2 {
+  top: 6cqh;
+  font-size: min(11cqmin, 5.8cqw, calc(76cqw / var(--long, 1)));
+}
+.slide.s-cover .middle {
+  inset: auto 8cqw 13cqh;
+}
+.slide.s-cover .words {
+  justify-items: center;
+}
+.slide.s-cover .words p {
+  border-color: #f2a45c;
+  text-align: center;
+  box-shadow: 0 1cqmin 3cqmin #3b552c55;
+}
+#board.stand {
+  background: #8ecb6a;
+}
+#board.stand > .slide {
+  bottom: 72px;
+}
+#board nav,
+#board footer {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px;
+  border-radius: 20px;
+  background: #fffffff2;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+#board footer {
+  inset: 10px 10px auto auto;
+  transform: none;
+  padding: 5px 13px;
+  border-radius: 14px;
+  font-size: 13px;
+  box-shadow: none;
+}
+#board nav button {
+  min-width: 46px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 16px;
+  font-weight: 700;
+  background-color: #eef2ef;
+}
+#board nav button.primary {
+  background-color: var(--green);
+}
+#board nav b {
+  min-width: 62px;
+  text-align: center;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+#board nav span {
+  padding: 0 8px;
+  color: #5d6c63;
+}
+#board .stop {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  text-align: center;
+  font-family: 'Jua', 'Pretendard Variable', sans-serif;
+  color: #5b4632;
+}
+.stop img {
+  height: min(34vh, 260px);
+}
+.stop h2 {
+  margin: 8px 0;
+  font-weight: 400;
+  font-size: min(11vh, 64px);
+}
+.stop p {
+  margin: 0;
+  font-size: min(5vh, 24px);
+  font-weight: 400;
+}
+.along button {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 23px;
+  color: #fff;
+  background: #234036e6;
+  pointer-events: none;
+}
+
+body.along main {
+  visibility: hidden;
+}
+
+/* Writing the slides. */
+dialog.slides {
+  width: min(1040px, 96vw);
+  max-width: none;
+}
+.editor {
+  display: grid;
+  grid-template-columns: 190px 1fr;
+  gap: 18px;
+  height: min(620px, calc(100dvh - 190px));
+}
+.editor ol {
+  margin: 0;
+  padding: 3px;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.editor li {
+  margin-bottom: 8px;
+}
+.editor li button {
+  position: relative;
+  width: 100%;
+  min-height: 44px;
+  padding: 3px;
+  border-radius: 12px;
+}
+.editor li button.on {
+  background: #f2a45c;
+}
+.editor li small {
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  top: 8px;
+  width: 22px;
+  border-radius: 50%;
+  line-height: 22px;
+  background: #fff;
+  color: #5b4632;
+}
+.editor .slide {
+  width: 100%;
+  aspect-ratio: 16/10;
+  border-radius: 10px;
+}
+.editor form {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.editor .preview {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+.editor .preview .slide {
+  width: min(100cqw, 160cqh);
+}
+.editor input[name='title'],
+.editor textarea {
+  width: 100%;
+  margin: 0;
+  padding: 10px 14px;
+  border: 2px solid #d5e0d8;
+  border-radius: 14px;
+  background: #fff;
+  font: inherit;
+  font-size: 17px;
+  resize: none;
+  user-select: text;
+}
+.editor textarea {
+  height: 96px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+.editor .row {
+  margin: 0;
+  display: flex;
+  justify-content: flex-start;
+  gap: 7px;
+}
+.editor .row > * {
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 13px;
+}
+.editor .row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+}
+.editor .row .primary {
+  margin-left: auto;
+}
+@media (min-width: 901px) {
+  .commands .walkbar,
+  .commands #toast {
+    left: calc(50% + 165px);
+  }
+  .commands .mapKeys {
+    display: none;
+  }
+}
+@media (max-width: 900px), (max-height: 560px) {
+  #control {
+    left: 10px;
+    top: 60px;
+    bottom: 10px;
+    width: 286px;
+  }
+}
+
+/* A narrow window with a mouse has no room for the list of keys. */
+@media (max-width: 1000px) {
+  .looking .keys.float {
+    display: none;
   }
 }
