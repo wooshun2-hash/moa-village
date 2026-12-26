@@ -346,8 +346,12 @@ function emptyLot(m) {
   for (const x of [-3.1, 3.1]) m.box(white, x, 0.44, 0, 0.035, 0.035, 4.7)
   for (const x of [-0.42, 0.42]) m.box(wood, x, 0.6, 0.6, 0.11, 1.2, 0.11)
   m.round('#fff1cc', 0, 1.18, 0.62, 1.5, 0.82, 0.13)
-  m.box('#e9573f', 0, 1.3, 0.7, 0.62, 0.34, 0.03, pi / 4)
-  m.box('#e9573f', 0, 1.08, 0.7, 0.42, 0.32, 0.03)
+  // A little house on it: walls, a door, two windows, a chimney and a roof with eaves.
+  m.box('#f0a24e', 0, 1.02, 0.69, 0.66, 0.3, 0.03)
+  m.box(wood, 0, 0.97, 0.71, 0.13, 0.2, 0.03)
+  for (const x of [-0.21, 0.21]) m.box(white, x, 1.04, 0.71, 0.12, 0.12, 0.03)
+  m.box(wood, 0.24, 1.36, 0.68, 0.1, 0.22, 0.03)
+  m.shape('gable', '#e9573f', 0, 1.31, 0.7, 0.94, 0.3, 0.05)
 }
 const wraps = [
   ['#ef6f6c', '#fff1c9'],
@@ -751,7 +755,7 @@ export function world(canvas) {
           i,
           (a, b) =>
             (Math.abs(a - frontX) < 0.95 && b > frontZ - 0.3 && b < 6.8) ||
-            (house?.plans
+            (house?.plans && !isLot(house)
               ? [-0.3, 0.3].some((u) => [-0.3, 0.3].some((v) => onFloor(house.plans[0], a + u, b + v)))
               : Math.abs(a) < w && Math.abs(b) < d),
         )
