@@ -51,6 +51,7 @@ import {
   createElement,
   Hammer,
   Footprints,
+  Lock,
   CloudCheck,
   Settings,
   Volume2,
@@ -712,6 +713,16 @@ function enter() {
   walkingTo = null
   render()
 }
+// In a class the village stays closed to children until the teacher opens it.
+const homebound = () => !!code && !teacher && !choosing && lesson?.walk === false
+const outdoors = ['walk', 'map', 'fit', 'overview', 'visit', 'square', 'plot', 'enter', 'street'].concat(
+  ['findBox', 'nextHouse'],
+)
+const finishedHouses = () => {
+  const all = Object.keys(names)
+  return { done: all.filter((i) => !s.gifts[i]).length, all: all.length }
+}
+const showPlan = () => klass.plan(lesson, remaining(lesson, skew), finishedHouses())
 const canVisit = (i) =>
   !!s.houses[i] && !isLot(s.houses[i]) && (!!teacher || i === s.mine || s.houses[i].open)
 // Blocks take a covering metre by metre, so the ready-made walls are left out but for the Korean posts.
@@ -1439,7 +1450,9 @@ function markup() {
         button('lessonPlan', Timer, '수업 진행') +
         button('mail', Mail, '편지함' + (letters.length ? ' ' + letters.length : ''), '우리 반 편지')
       : button('build', Hammer, '집 짓기', '집 짓기', s.walk ? '' : 'on') +
-        button('walk', Footprints, '마을 산책', '마을 산책', s.walk ? 'on' : '')) +
+        (homebound()
+          ? button('walk', Lock, '마을 산책', '마을 산책은 선생님이 열어요', 'shut')
+          : button('walk', Footprints, '마을 산책', '마을 산책', s.walk ? 'on' : ''))) +
     '</div>'
   const utils =
     '<div class="utilities">' +
@@ -1516,9 +1529,11 @@ function markup() {
       '</div><div class="mapKeys float"><b>끌기</b>이동<b>오른쪽 끌기</b>돌리기<b>휠</b>확대<b>Q E</b>회전</div>'
     : s.showcase
       ? '<div class="walkbar float">' +
-        button('map', MapIcon, '마을 지도') +
-        button('street', Footprints, '집 앞으로') +
-        button('enter', DoorOpen, '집 안으로', '집 방문', 'primary', !canVisit(near)) +
+        (homebound()
+          ? button('build', Hammer, '집으로 돌아가기', '집으로 돌아가기', 'primary')
+          : button('map', MapIcon, '마을 지도') +
+            button('street', Footprints, '집 앞으로') +
+            button('enter', DoorOpen, '집 안으로', '집 방문', 'primary', !canVisit(near))) +
         praiseButton() +
         '</div>'
       : '<div class="walkbar float">' +
@@ -2101,6 +2116,8 @@ function historyStep(from, to) {
 }
 function action(id, arg) {
   const n = Number(arg)
+  if (homebound() && outdoors.includes(id))
+    return toast('집을 짓고 있으면 선생님이 마을 산책을 열어 줘요')
   switch (id) {
     case 'close':
       dialog.close()
@@ -2412,7 +2429,7 @@ function action(id, arg) {
       break
     }
     case 'lessonPlan':
-      klass.plan(lesson, remaining(lesson, skew))
+      showPlan()
       break
     case 'lessonNo': {
       const next = (lesson.n ?? 0) + n
@@ -2421,6 +2438,9 @@ function action(id, arg) {
     }
     case 'timer':
       send({ type: 'lesson', clock: Number.isNaN(n) ? arg : n })
+      break
+    case 'stroll':
+      send({ type: 'lesson', walk: arg === 'on' })
       break
     case 'quota':
       send({ type: 'lesson', quota: n })
@@ -3266,7 +3286,7 @@ onkeydown = (e) => {
   if (s.walk) {
     activeKeys.add(key)
     walkingTo = null
-    if (key === 'e' && !e.repeat && !s.aerial) enter()
+    if (key === 'e' && !e.repeat && !s.aerial) action('enter')
     if (key === 'm' && !e.repeat) action('map')
     // The buttons that are out of reach while the mouse turns the view.
     const other = { f: 'letter', r: 'praise' }[key]
@@ -3695,7 +3715,7 @@ const emptiest = () =>
     .sort((a, b) => (posted.get(a) ?? 0) - (posted.get(b) ?? 0))[0]
 function openMail() {
   if (teacher) return klass.allLetters(letters, Object.keys(names).map(Number), lesson?.quota ?? 0)
-  klass.mailbox(letters, s.mine, lesson?.quota ?? 0)
+  klass.mailbox(letters, s.mine, lesson?.quota ?? 0, !homebound())
   store(seat('mail', code, nickname), Math.max(0, ...letters.map((l) => l.id)))
 }
 let deskTimer
@@ -3770,7 +3790,8 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         sync()
       }
       if (again) {
-        if (s.inside !== null && !canVisit(s.inside)) visit(s.inside)
+        if (homebound() && s.walk && !s.showcase) changeMode(false)
+        else if (s.inside !== null && !canVisit(s.inside)) visit(s.inside)
         else render()
         return
       }
@@ -3802,15 +3823,26 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       else lobby.classroom(deskNow())
     } else if (type === 'lesson') {
       const before = takeLesson(data.lesson)
-      if (!teacher && !front) {
-        if (lesson.ends && !before?.ends && before?.left === null)
+      const opened = lesson.walk && before?.walk === false
+      if (homebound() && s.walk && !s.showcase) {
+        changeMode(false)
+        toast('선생님이 마을 산책을 닫았어요')
+      } else if (!teacher && !front) {
+        if (opened) toast('마을 산책이 열렸어요! 친구들 집을 구경해 보세요')
+        else if (homebound() && before?.walk) toast('선생님이 마을 산책을 닫았어요')
+        else if (lesson.ends && !before?.ends && before?.left === null)
           toast('시작! ' + (lesson.goal ? lesson.goal + ' · ' : '') + clockText(remaining(lesson, skew)))
         else if (lesson.quota > (before?.quota ?? 0))
           toast('친구들 집에 후기와 편지를 ' + lesson.quota + '통 남겨 보세요')
       }
-      if ($('.plan')) klass.plan(lesson, remaining(lesson, skew))
+      if ($('.plan')) showPlan()
       if (!s.design && !drag) render()
-      else if ($('#brand')) $('#brand').outerHTML = markup().match(/<button id="brand".*?<\/button>/s)[0]
+      else if ($('#brand')) {
+        const fresh = document.createElement('template')
+        fresh.innerHTML = markup()
+        for (const part of ['#brand', '.modes'])
+          $(part)?.replaceWith(fresh.content.querySelector(part) ?? '')
+      }
     } else if (type === 'letters') {
       posted = new Map(data.posted)
       const had = unread()
@@ -3865,7 +3897,12 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         toast('방금 다른 친구가 고른 필지예요')
       }
       refreshDesk()
-      if (s.inside === id && (!canVisit(id) || (s.level && !data.house.plans?.[1].edges.length)))
+      const count = $('[data-done]')
+      if (count) count.textContent = Object.values(finishedHouses()).join('/')
+      if (
+        s.inside === id &&
+        (!canVisit(id) || (s.level && !planAt(data.house.plans ?? [], s.level).edges.length))
+      )
         visit(id)
       // Replacing the buttons mid-press would swallow the tap, so leave them unless they changed.
       else if (markup() !== before) render()

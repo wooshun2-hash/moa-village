@@ -31,6 +31,7 @@ function village() {
     return c
   }
   return {
+    room,
     teach: () => connect({ teacher: key }),
     join: (name) => connect({ name, token: String(++n).padStart(36, '0') }),
   }
@@ -107,4 +108,22 @@ test('The clock reads in minutes and seconds', () => {
   assert.equal(clockText(20 * 60000), '20:00')
   assert.equal(clockText(61000), '1:01')
   assert.equal(clockText(0), '0:00')
+})
+
+test('Children stay with their own house until the teacher opens the village', () => {
+  const { teach, join, room } = village()
+  const teacher = teach(),
+    kid = join('민수')
+  assert.equal(kid.last('ready').lesson.walk, false)
+  teacher.say({ type: 'lesson', n: 2 })
+  assert.equal(kid.last('lesson').lesson.walk, false)
+  kid.say({ type: 'lesson', walk: true })
+  assert.equal(room.lesson().walk, false)
+  teacher.say({ type: 'lesson', walk: true })
+  assert.equal(kid.last('lesson').lesson.walk, true)
+  teacher.say({ type: 'lesson', walk: 'no' })
+  assert.equal(join('지우').last('ready').lesson.walk, true)
+  // A village from before this choice stays as open as it was.
+  room.set('lesson', JSON.stringify({ n: 4, goal: '', ends: null, left: null, quota: 1 }))
+  assert.equal(join('하준').last('ready').lesson.walk, true)
 })

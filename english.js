@@ -220,6 +220,21 @@ const sentences = {
   '한 사람이 쓸 후기와 편지': 'Reviews and letters per student',
   통: '',
   '쓰지 않기': 'Off',
+  '학생들이 마을을 돌아다니고 친구 집을 구경해요.':
+    'Students can walk about and look at each other’s houses.',
+  '지금은 자기 집만 지어요. 집이 완성되면 열어 주세요.':
+    'For now students only build their own house. Open the village when the houses are done.',
+  '완성한 집': 'Finished houses:',
+  '편지를 쓰려면 마을 산책을 열어 주세요.': 'Open the village so that students can deliver letters.',
+  '선생님이 마을 산책을 열면 편지를 쓰러 갈 수 있어요.':
+    'You can deliver letters once your teacher opens the village.',
+  '마을 산책은 선생님이 열어요': 'Your teacher opens the village',
+  '집을 짓고 있으면 선생님이 마을 산책을 열어 줘요':
+    'Keep building! Your teacher will open the village for a walk',
+  '선생님이 마을 산책을 닫았어요': 'Your teacher closed the village',
+  '마을 산책이 열렸어요! 친구들 집을 구경해 보세요':
+    'The village is open! Go and see your classmates’ houses',
+  '집으로 돌아가기': 'Back to my house',
   '완성된 친구 집에 남길 수 있어요. 쓴 글은 받은 친구와 선생님만 봐요.':
     'Students leave them at finished houses. Only the friend who lives there and the teacher can read them.',
   '우리 반 편지': 'Class letters',

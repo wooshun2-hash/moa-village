@@ -134,6 +134,8 @@ export class Room {
     const key = newCode(10)
     this.set('key', key)
     this.set('mode', modes.includes(mode) ? mode : 'pick')
+    // Children stay with their own house until the teacher opens the village.
+    this.set('lesson', JSON.stringify({ walk: false }))
     // Villages made before accounts carry no such date and are never cleared away.
     this.set('used', String(Date.now()))
     return key
@@ -261,15 +263,17 @@ export class Room {
   }
   // What the whole class is doing: the number and name of the lesson, how long is left and how many
   // letters each child may write. `ends` is set while the clock runs and `left` while it is paused.
+  // `walk` tells whether children may leave their plot. In villages from before that choice they may.
   lesson() {
-    const plan = { n: null, goal: '', ends: null, left: null, quota: 0 }
+    const plan = { n: null, goal: '', ends: null, left: null, quota: 0, walk: true }
     return { ...plan, ...JSON.parse(this.get('lesson') ?? '{}'), now: Date.now() }
   }
-  conduct({ n, goal, quota, clock }) {
+  conduct({ n, goal, quota, clock, walk }) {
     const { now, ...plan } = this.lesson()
     if (n === null || within(n, 1, 99)) plan.n = n
     if (goal !== undefined) plan.goal = clean(goal, 20)
     if (within(quota, 0, 10)) plan.quota = quota
+    if (typeof walk === 'boolean') plan.walk = walk
     const left = plan.ends === null ? plan.left : Math.max(0, plan.ends - now)
     const limit = 180 * 60000
     if (within(clock, 1, 180)) Object.assign(plan, { ends: now + clock * 60000, left: null })

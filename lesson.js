@@ -28,7 +28,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
       .map((v) => button(action + ':' + v, null, label(v), label(v), v === current ? 'on' : ''))
       .join('') +
     '</div>'
-  function plan(lesson, left) {
+  function plan(lesson, left, { done, all }) {
     const running = lesson.ends !== null
     modal(
       '수업 진행',
@@ -59,9 +59,23 @@ export function createLesson({ button, modal, safe, nameOf }) {
             button('timer:more', Timer, '5분 더', '5분 더 주기', 'soft') +
             button('timer:stop', Square, '끝내기', '타이머 끝내기', 'soft') +
             '</div>') +
+        '</section><section class="across stroll"><div><h3>마을 산책</h3><p class="hint">' +
+        (lesson.walk
+          ? '학생들이 마을을 돌아다니고 친구 집을 구경해요.'
+          : '지금은 자기 집만 지어요. 집이 완성되면 열어 주세요.') +
+        ' 완성한 집 <b data-done>' +
+        done +
+        '/' +
+        all +
+        '</b></p></div>' +
+        choice('stroll', ['off', 'on'], lesson.walk ? 'on' : 'off', (v) =>
+          v === 'on' ? '열기' : '닫기',
+        ) +
         '</section><section class="across"><h3>한 사람이 쓸 후기와 편지</h3>' +
         choice('quota', [0, 1, 2, 3, 5, 10], lesson.quota, (n) => (n ? n + '통' : '쓰지 않기')) +
-        '<p class="hint">완성된 친구 집에 남길 수 있어요. 쓴 글은 받은 친구와 선생님만 봐요.</p></section></div>',
+        '<p class="hint">완성된 친구 집에 남길 수 있어요. 쓴 글은 받은 친구와 선생님만 봐요.' +
+        (lesson.quota && !lesson.walk ? ' 편지를 쓰려면 마을 산책을 열어 주세요.' : '') +
+        '</p></section></div>',
       'broad',
     )
   }
@@ -106,7 +120,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
       'broad post',
     )
   }
-  function mailbox(letters, me, quota) {
+  function mailbox(letters, me, quota, walk) {
     const got = letters.filter((l) => l.house === me).reverse(),
       sent = letters.filter((l) => l.writer === me).reverse()
     modal(
@@ -126,7 +140,11 @@ export function createLesson({ button, modal, safe, nameOf }) {
         '</h3>' +
         sent.map((l) => sheet(l, safe(nameOf(l.house)) + '에게')).join('') +
         '</div>' +
-        (sent.length < quota ? button('findBox', Send, '편지 쓰러 가기', '편지 쓰러 가기', 'go') : ''),
+        (sent.length >= quota
+          ? ''
+          : walk
+            ? button('findBox', Send, '편지 쓰러 가기', '편지 쓰러 가기', 'go')
+            : '<p class="hint">선생님이 마을 산책을 열면 편지를 쓰러 갈 수 있어요.</p>'),
       'broad post',
     )
   }
