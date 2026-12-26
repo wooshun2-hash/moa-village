@@ -2379,21 +2379,32 @@ function action(id, arg) {
     case 'keep':
       keepVillage(arg)
       break
-    case 'closeVillage':
+    // With a code from the list of villages, without one from inside the village.
+    case 'closeVillage': {
+      const people = arg ? account?.rooms?.find((r) => r.code === arg)?.people : members.length
       modal(
         '마을 지우기',
         '<p><b>' +
-          safe(code) +
-          '</b> 마을과 학생 ' +
-          members.length +
-          '명의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.</p>' +
-          button('members', null, '아니요', '아니요', 'soft wide') +
+          safe(arg || code) +
+          '</b> ' +
+          (people === undefined
+            ? '마을과 학생들의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.'
+            : '마을과 학생 ' + people + '명의 집, 편지가 모두 지워져요. 되돌릴 수 없어요.') +
+          '</p>' +
+          button(arg ? 'rooms' : 'members', null, '아니요', '아니요', 'soft wide') +
           '<br><br>' +
-          button('villageClosed', Trash2, '마을 지우기', '마을 지우기', 'wide'),
+          button(
+            'villageClosed' + (arg ? ':' + safe(arg) : ''),
+            Trash2,
+            '마을 지우기',
+            '마을 지우기',
+            'wide drop',
+          ),
       )
       break
+    }
     case 'villageClosed':
-      dropVillage()
+      arg ? dropListed(arg) : dropVillage()
       break
     case 'keyForm':
       lobby.keyForm()
@@ -3923,6 +3934,19 @@ async function keepVillage(roomCode) {
     holding = { owned: true, expires: false }
     if (inviting()) lobby.classroom(deskNow())
   }
+  refreshForms()
+}
+// From the list, which stays open for the next one.
+async function dropListed(gone) {
+  const { key } = [...(account?.rooms ?? []), ...lobby.myRooms()].find((r) => r.code === gone) ?? {}
+  const result = await post('/drop', { code: gone, key }).catch(() => null)
+  if (result === 'dropped' || result === 'missing') {
+    lobby.forgetRooms([gone])
+    if (read('room', null)?.code === gone) store('room', null)
+    if (account?.rooms) account.rooms = account.rooms.filter((r) => r.code !== gone)
+    toast('마을을 지웠어요')
+  } else toast('지우지 못했어요. 잠시 뒤에 다시 해 주세요')
+  await roomsForm()
   refreshForms()
 }
 async function dropVillage() {

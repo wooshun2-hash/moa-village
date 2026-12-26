@@ -46,6 +46,11 @@ export function createControl(el, { button, safe, nameOf, placeOf }) {
             done +
             '"></meter></div>' +
             button('stage:3', ArrowRight, '구경 열기', '3단계 구경 열기', 'next') +
+            '<p class="when">' +
+            (houses.length && done === houses.length
+              ? '모두 제출했어요. 이제 구경을 열어 주세요.'
+              : '학생들이 집을 다 완성해서 제출하면 눌러 주세요.') +
+            '</p>' +
             button('stage:1', ArrowLeft, '설명으로 돌아가기', '1단계 설명으로 돌아가기', 'back')
           : '<h3>구경하는 방법</h3>' +
             choice('hold', ['free', 'follow', 'lock'], lesson.hold ?? 'free', (v) => ways[v]) +

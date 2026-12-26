@@ -251,6 +251,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
       '</small></span>' +
       extra +
       button('manage:' + safe(r.code), School, '열기', safe(r.code) + ' 마을 관리', 'soft') +
+      button('closeVillage:' + safe(r.code), Trash2, '', safe(r.code) + ' 마을 지우기', 'soft drop') +
       '</div>'
     return (
       kept.map((r) => row(r, '학생 ' + r.people + '명')).join('') +
