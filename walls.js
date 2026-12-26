@@ -1,4 +1,5 @@
 import { edge as cellAt, isWide, layout, lookOf, nextEdge, storey } from './plan.js'
+import { rough } from './patterns.js'
 
 // The walls of one floor, drawn as whole stretches with holes left for the windows and doors,
 // so that nothing shows where one piece would meet the next and a pattern runs on unbroken.
@@ -6,6 +7,7 @@ const half = 0.0725
 const wood = '#975033'
 const { PI: pi } = Math
 export const patterned = [2, 5, 6, 7]
+export const grey = '#aeaca6'
 // The boards of the veranda lie this high, and reach this far from the wall.
 export const deck = { top: 0.56, deep: 0.95 }
 const doorTop = 2.36
@@ -130,7 +132,9 @@ export function drawWalls(
       if (!outer && papered) {
         const { i, c } = paperAt(side, u)
         if (i >= 0) return ['paper', i, c]
+        if (h.raw) return ['paper', rough, null]
       }
+      if (outer && h.raw) return ['facade', rough, null]
       if (outer && patterned.includes(h.wall)) return ['wall', h.wall, color]
       return [null, 0, color]
     }

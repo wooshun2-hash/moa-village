@@ -25,6 +25,7 @@ import {
   edge,
   vantage,
   finishAt,
+  covered,
   lookOf,
   mates,
   paintRoom,
@@ -703,17 +704,24 @@ function enter() {
 }
 const canVisit = (i) =>
   !!s.houses[i] && !isLot(s.houses[i]) && (!!teacher || i === s.mine || s.houses[i].open)
+// Blocks take a covering metre by metre, so the ready-made walls are left out but for the Korean posts.
+const suits = (a) => a.type !== 'wall' || !isRaw() || [3, 8].includes(nth(a))
 function catalogue() {
   if (variant && selection) {
     return items.filter((a) => a.type === selection.item.type && a.kind === selection.item.kind)
   }
   const plain = (text) => text.replaceAll(' ', '').toLowerCase()
   if (query)
-    return items.filter((a) => plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)))
+    return items.filter(
+      (a) => suits(a) && plain((a.shelf ?? styles[a.style]) + a.name).includes(plain(query)),
+    )
   if (!tab) return items.filter((a) => saved.includes(a.id))
   const all = items
     .filter(
-      (a) => sections[tab][shelf[tab] ?? 0][1](a) && (style < 0 || a.room < 0 || a.style === style),
+      (a) =>
+        suits(a) &&
+        sections[tab][shelf[tab] ?? 0][1](a) &&
+        (style < 0 || a.room < 0 || a.style === style),
     )
     // The Korean wall, door and window come first, not behind all the plain ones.
     .sort((a, b) => [18, 19].indexOf(b.group) - [18, 19].indexOf(a.group))
@@ -860,15 +868,18 @@ function lotDock() {
 let piecewise = false
 let roomwise = false,
   lastRoom = null
+// A house begun as bare blocks is finished by hand, wall by wall and room by room.
+const isRaw = () => !!own().raw && !!own().plans
 const manyRooms = () => !!own().plans && roomsOf(own().plans[s.level]).length > 1
 const lining = ['paper', 'floor', 'ceiling']
 // A house whose rooms already differ goes on room by room.
 const byRoom = (type) =>
-  lining.includes(type) && manyRooms() && (roomwise || !!own().rooms?.some((r) => r.type === type))
+  lining.includes(type) &&
+  (isRaw() || (manyRooms() && (roomwise || !!own().rooms?.some((r) => r.type === type))))
 // The room last pressed on this floor, or else the biggest.
 function roomNow() {
   const rooms = roomsOf(own().plans[s.level])
-  if (!rooms.some((r) => r.has(lastRoom))) [lastRoom] = rooms[0]
+  if (!rooms.some((r) => r.has(lastRoom))) [lastRoom] = rooms[0] ?? [null]
   return lastRoom
 }
 // Whether a part of the house, such as a roof, is the one it has now.
@@ -883,7 +894,7 @@ function installed(item) {
   if (item.type === 'window' || item.type === 'door')
     return holes() ? lookNow().i === n : h[item.type] === n
   if (item.type === 'roof' && h.roofless) return false
-  if (item.type === 'wall' && h.facade >= 0) return false
+  if (item.type === 'wall' && (h.facade >= 0 || (h.raw && !n))) return false
   if (byRoom(item.type)) return finishAt(h, s.level, item.type)(roomNow()).i === n
   return h[item.type] === n || (item.type === 'facade' && h.upperFacade === n)
 }
@@ -1063,10 +1074,11 @@ function specials() {
           framed ? Ban : Square,
           framed ? '테두리 없애기' : '테두리 넣기',
         ),
+        ...(isRaw() && h.wall ? [plainCard('posts', Trash2, '기둥 없애기')] : []),
       ],
-      벽지: () => none('paper', '벽지 없음'),
-      바닥: () => none('floor', '기본 마루'),
-      천장: () => none('ceiling', own().roofless ? '천장 없음' : '흰 천장'),
+      벽지: () => none('paper', isRaw() ? '맨 벽' : '벽지 없음'),
+      바닥: () => none('floor', isRaw() ? '맨바닥' : '기본 마루'),
+      천장: () => none('ceiling', isRaw() ? '맨 천장' : own().roofless ? '천장 없음' : '흰 천장'),
       '현관 지붕': () => none('porch', '없음'),
       '창문 차양': () => none('awning', '없음'),
       '창가 화단': () => none('ledge', '없음'),
@@ -1245,8 +1257,8 @@ function paints() {
     '',
     item.type === 'facade'
       ? toggles([
-          ['clad:all', '집 전체', selection?.area === undefined],
-          ...(twoFloors
+          ...(isRaw() ? [] : [['clad:all', '집 전체', selection?.area === undefined]]),
+          ...(twoFloors && !isRaw()
             ? [
                 ['clad:0', '1층만', selection?.area === 0],
                 ['clad:1', '2층만', selection?.area === 1],
@@ -1255,7 +1267,7 @@ function paints() {
           ['clad:each', '한 칸씩', selection?.area === 'each' && !selection.wipe],
           ...(selection?.area === 'each' ? [['clad:none', '칠 지우기', !!selection.wipe]] : []),
         ])
-      : lining.includes(item.type) && manyRooms()
+      : lining.includes(item.type) && manyRooms() && !isRaw()
         ? toggles([
             ['span:all', '집 전체', selection ? selection.room == null : !byRoom(item.type)],
             [
@@ -1304,7 +1316,8 @@ function actions() {
       '천장을 올려다보는 중',
       manyRooms() ? button('nextRoom', DoorOpen, '다음 방', '다음 방 천장 보기') : '',
     )
-  if (roomwise && selection?.room != null && !s.gaze) return hintBar('바꾸고 싶은 방을 누르세요')
+  if ((roomwise || (isRaw() && manyRooms())) && selection?.room != null && !s.gaze)
+    return hintBar('바꾸고 싶은 방을 누르세요')
   if (selection?.area === 'each')
     return hintBar(
       selection.wipe ? '되돌릴 벽을 누르거나 쭉 끌어요' : '바꿀 벽을 누르거나 쭉 끌어요',
@@ -1327,22 +1340,42 @@ const tasks = [
   ['가구 5개 놓기', '소파·의자', (h) => h.parts.filter((p) => lookup[p.id].room !== 5).length > 4],
   ['마당 꾸미기', '나무', (h) => h.parts.filter((p) => lookup[p.id].room === 5).length > 2],
 ]
+const covering = (label, shelf, kind) => [
+  label,
+  shelf,
+  (h) => {
+    const [n, all] = covered(h)[kind]
+    return n >= all
+  },
+  (h) => ' ' + covered(h)[kind].join('/'),
+]
+// A house begun as bare blocks is done when no block and no screed shows any more.
+const rawTasks = [
+  ...tasks.slice(0, 3),
+  covering('외벽 칠하기', '외벽', 'wall'),
+  covering('방바닥 깔기', '바닥', 'floor'),
+  covering('방마다 벽지 바르기', '벽지', 'paper'),
+  covering('천장 마감하기', '천장', 'ceiling'),
+  ...tasks.slice(-2),
+]
 let coaching = read('coaching', true)
 function todo() {
   const h = own()
   if (!coaching || guide !== null || !h.plans || isLot(h)) return ''
-  const left = tasks.filter(([, , done]) => !done(h)),
-    done = tasks.length - left.length
+  const list = isRaw() ? rawTasks : tasks
+  const left = list.filter(([, , done]) => !done(h)),
+    done = list.length - left.length
   const [next] = left
   const ready = code && s.gifts[s.mine]
   return (
     '<div class="actionBar float todo"><i>' +
     done +
     '/' +
-    tasks.length +
+    list.length +
     '</i>' +
     (next
-      ? '<span>다음은</span>' + button('shelf:' + next[1], ArrowRight, next[0], next[0], 'primary')
+      ? '<span>다음은</span>' +
+        button('shelf:' + next[1], ArrowRight, next[0] + (next[3]?.(h) ?? ''), next[0], 'primary')
       : ready
         ? button('unwrap', Gift, '친구들에게 공개하기', '집 완성', 'primary')
         : button('showcase', Camera, '완성! 멀리서 보기', '멀리서 보기', 'primary')) +
@@ -1758,6 +1791,18 @@ function mapView() {
       '</div>',
   )
 }
+// A ready-made house comes as walls, windows and a roof. The rest is for the child to do.
+function stripped(h) {
+  const { plans, style, wall, roof, door, window, tint } = h
+  const { roofless: _, ...lot } = vacant()
+  const posts = [3, 4, 8].includes(wall)
+  return {
+    ...lot,
+    ...{ plans, style, roof, door, window, tint },
+    wall: posts ? wall : 0,
+    bare: posts ? undefined : true,
+  }
+}
 function filters() {
   const option = (label, i, key, value) =>
     button(key + ':' + i, null, label, label, i === value ? 'on' : '')
@@ -1783,7 +1828,7 @@ function draft() {
     // The outside of one wall after the other is painted by hand.
     if (area === 'each') return h
     const same = h[key] === nth(item) && (h.tint[key] ?? null) === (c ?? null) && !selection.whole
-    if (['facade', 'wall'].includes(item.type) && !same && h.plans)
+    if (['facade', 'wall'].includes(item.type) && !same && h.plans && !h.raw)
       h.plans = h.plans.map((p, i) => {
         if (area !== undefined && area !== i) return p
         const { skins: _, ...rest } = p
@@ -1908,7 +1953,7 @@ function choose(item, index) {
   leaveDesign()
   s.cut = lining.includes(item.type) || (item.room >= 0 && item.room !== 5)
   if (!s.cut) s.level = 0
-  if (item.type === 'facade' && piecewise) {
+  if (item.type === 'facade' && (piecewise || isRaw())) {
     selection = { item, area: 'each', c: null }
     return render()
   }
@@ -1916,6 +1961,10 @@ function choose(item, index) {
     // Pressing what is there already is for its colours, so the rest stays as it is.
     const kept = installed(item)
     const room = byRoom(item.type) ? roomNow() : null
+    if (room === null && isRaw() && lining.includes(item.type)) {
+      render()
+      return toast('방을 먼저 만들어요')
+    }
     const c = room !== null ? finishAt(own(), s.level, item.type)(room).c : own().tint[item.type]
     selection = { item, base: own(), kept, room, fresh: true, c: kept ? (c ?? null) : null }
     return install()
@@ -2405,8 +2454,7 @@ function action(id, arg) {
       change(
         id === 'base'
           ? {
-              ...asPlan(n === 1 ? modern() : { ...starter(n), ledge: [0, 6].includes(n) ? 8 : -1 }),
-              framed: true,
+              ...stripped(asPlan(starter(n))),
               open: own().open,
             }
           : { ...own(), parts: [], walls: [] },
@@ -2678,6 +2726,11 @@ function action(id, arg) {
     case 'roofless': {
       const h = asPlan(own())
       change({ ...h, roofless: h.roofless ? undefined : true })
+      break
+    }
+    case 'posts': {
+      const { wall, ...tint } = own().tint
+      change({ ...own(), wall: 0, tint })
       break
     }
     case 'frame': {

@@ -18,7 +18,8 @@ import {
 import { roof, roofOver, roofs } from './roof.js'
 import { white, wood, pi } from './shapes.js'
 import { lattice, paperDoor, paperWindow, timber, wallTimber } from './korean.js'
-import { deck, drawWalls, stretches, veranda, holeFor } from './walls.js'
+import { deck, drawWalls, grey, stretches, veranda, holeFor } from './walls.js'
+import { rough } from './patterns.js'
 
 export const frames = [
   '#8b4928',
@@ -159,7 +160,7 @@ export function wideDoor(m, h, height, ends) {
 export function architecture(m, h, cut, level, quadrant, { walls, doorPart, peek }) {
   const stairs = h.plans[0].stair
   const upper = layout(h.plans[1]).cells
-  const color = h.tint.wall || walls[h.wall],
+  const color = h.raw ? grey : h.tint.wall || walls[h.wall],
     trim = h.wall === 1 ? '#414a47' : [3, 4, 8].includes(h.wall) ? timber : wood
   // Under tiles or thatch the beams show.
   const cap = h.roof === 3 || h.roof === 4 ? timber : h.tint.roof || roofs[h.roof]
@@ -197,7 +198,15 @@ export function architecture(m, h, cut, level, quadrant, { walls, doorPart, peek
         const covered = i && (cut || h.roofless || peek) ? stairOpening(room, stairs) : room
         // The plain floor is the oak one in a lighter shade.
         for (const { x, z, w, d } of rectangles(covered))
-          m.ground('floor', kind >= 0 ? kind : 0, kind >= 0 ? c : '#f2c691', x, 0.122, z, w, d)
+          m.ground(
+            'floor',
+            ...(kind >= 0 ? [kind, c] : h.raw ? [rough, null] : [0, '#f2c691']),
+            x,
+            0.122,
+            z,
+            w,
+            d,
+          )
       }
       // A ceiling shows from inside, and from above where there is no roof over it.
       if (seen || (open && !cut)) {
@@ -208,7 +217,7 @@ export function architecture(m, h, cut, level, quadrant, { walls, doorPart, peek
           if (!(kind >= 0) && (open || !seen)) continue
           for (const { x, z, w, d } of rectangles(i ? room : stairOpening(room, stairs))) {
             if (kind >= 0) m.ground('ceiling', kind, c, x, lid, z, w, d, true)
-            else m.ground('ceiling', 10, '#fffdf6', x, lid, z, w, d, true)
+            else m.ground('ceiling', ...(h.raw ? [rough, null] : [10, '#fffdf6']), x, lid, z, w, d, true)
             // Rafters are more than a picture.
             if (kind === 3 || kind === 4)
               for (let u = x - w / 2 + 0.35; u < x + w / 2; u += 0.7)

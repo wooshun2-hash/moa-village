@@ -49,6 +49,7 @@ function validHouse(h) {
     [undefined, true].includes(h.plain) &&
     [undefined, true].includes(h.bare) &&
     [undefined, true].includes(h.framed) &&
+    [undefined, true].includes(h.raw) &&
     (h.rooms == null ||
       (h.plans != null &&
         Array.isArray(h.rooms) &&
@@ -457,7 +458,7 @@ export class Room {
     this.show({ id, name, house }, socket)
   }
   webSocketMessage(socket, raw) {
-    if (typeof raw !== 'string' || raw.length > 24000) return socket.close(4004, 'size')
+    if (typeof raw !== 'string' || raw.length > 60000) return socket.close(4004, 'size')
     try {
       const data = JSON.parse(raw)
       const player = socket.deserializeAttachment()

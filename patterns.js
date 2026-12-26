@@ -1,6 +1,8 @@
 // Real building materials for walls, floors and the outside of a house, drawn on a square of 512
 // that repeats every storey height (2.94 m), so 174 to the metre.
 const size = 512
+// The seventeenth of each kind is the bare building: blocks, screed and slab, until something is put on.
+export const rough = 16
 export const materials = {
   paper: [
     '#ebe5d8',
@@ -19,6 +21,7 @@ export const materials = {
     '#d9b080',
     '#efece7',
     '#d9d0c0',
+    '#aeaca6',
   ],
   floor: [
     '#c99a68',
@@ -37,6 +40,7 @@ export const materials = {
     '#f1eee6',
     '#dfe5e4',
     '#a9754a',
+    '#a5a39d',
   ],
   ceiling: [
     '#d9b080',
@@ -55,6 +59,7 @@ export const materials = {
     '#b98a5f',
     '#eeece6',
     '#3f5068',
+    '#b0aea8',
   ],
   facade: [
     '#b58255',
@@ -73,6 +78,7 @@ export const materials = {
     '#80807e',
     '#e4dac8',
     '#e8e5df',
+    '#aeaca6',
   ],
 }
 
@@ -345,6 +351,17 @@ export function drawPattern(ctx, type, i, rand) {
         rect(vary(0.16), 0, n, size, 1.3)
       }
     },
+    () => {
+      bricks({
+        cols: 6,
+        rows: 12,
+        joint: '#8f8d87',
+        gap: 3.4,
+        change: 0.13,
+        others: ['#a5a39d', '#b6b4ae'],
+      })
+      speckle(4200, 0.2)
+    },
   ]
   // Herringbone, one plank at a time.
   const herringbone = () => {
@@ -470,6 +487,11 @@ export function drawPattern(ctx, type, i, rand) {
     },
     () => bricks({ cols: 14, rows: 14, joint: '#f6f7f5', gap: 3, change: 0.12, stagger: false }),
     () => boards({ rows: 12, change: 0.2, joint: -0.75, gap: 5 }),
+    () => {
+      plaster(0.16)
+      clouds(26, 0.09, 50, 130)
+      speckle(2600, 0.16)
+    },
   ]
   const facades = [
     () => slats(26),
@@ -566,6 +588,17 @@ export function drawPattern(ctx, type, i, rand) {
       veins(7)
       joints(2, 3, -0.22)
     },
+    () => {
+      bricks({
+        cols: 6,
+        rows: 12,
+        joint: '#8f8d87',
+        gap: 3.4,
+        change: 0.13,
+        others: ['#a5a39d', '#b6b4ae'],
+      })
+      speckle(4200, 0.2)
+    },
   ]
   const ceilings = [
     () => boards({ rows: 20, lengths: 1, change: 0.16 }),
@@ -599,6 +632,10 @@ export function drawPattern(ctx, type, i, rand) {
       joints(5, 5, -0.2)
     },
     () => plaster(0.08),
+    () => {
+      plaster(0.12)
+      joints(5, 1, -0.16)
+    },
   ]
   ;({ paper: papers, floor: floors, ceiling: ceilings, facade: facades })[type][i]()
 }
