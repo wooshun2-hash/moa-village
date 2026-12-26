@@ -346,14 +346,14 @@ export function finishAt(h, level, type) {
   const own = (h.rooms ?? []).filter((r) => r.level === level && r.type === type)
   if (!own.length) return () => whole
   const at = new Map()
-  for (const room of roomsOf(h.plans[level])) {
+  for (const room of roomsOf(planAt(h.plans, level))) {
     const mine = own.findLast((r) => room.has(r.cell))
     if (mine) for (const id of room) at.set(id, mine)
   }
   return (cell) => at.get(cell) ?? whole
 }
 export function paintRoom(h, level, type, cell, i, c = null) {
-  const list = roomsOf(h.plans[level])
+  const list = roomsOf(planAt(h.plans, level))
   const room = list.find((r) => r.has(cell))
   if (!room) return h
   const others = (h.rooms ?? []).filter(

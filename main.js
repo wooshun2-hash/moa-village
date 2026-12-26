@@ -2502,6 +2502,8 @@ function action(id, arg) {
     case 'level':
       if (s.walk) return goToFloor(s.inside, n)
       reset()
+      // A floor that is not there yet is built first.
+      if (!s.design && !hasFloor(n)) openShelf('방')
       // Back from outside, the shelf in view may be one for the plan.
       if (!s.design) lookWhere(true)
       builder.clear()
