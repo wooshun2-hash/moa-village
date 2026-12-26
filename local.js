@@ -20,7 +20,7 @@ function openRoom(code) {
 }
 export function serveRooms(server) {
   const rooms = new Map()
-  const ws = new WebSocketServer({ noServer: true, maxPayload: 32000 })
+  const ws = new WebSocketServer({ noServer: true, maxPayload: 500000 })
   mkdirSync('.rooms', { recursive: true })
   const accounts = new Map()
   const keeper = (id) => {

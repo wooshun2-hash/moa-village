@@ -87,7 +87,7 @@ export function createLesson({ button, modal, safe, nameOf }) {
           ? ''
           : walk
             ? button('findBox', Send, '편지 쓰러 가기', '편지 쓰러 가기', 'go')
-            : '<p class="hint">선생님이 마을 산책을 열면 편지를 쓰러 갈 수 있어요.</p>'),
+            : '<p class="hint">구경 시간이 되면 편지를 쓰러 갈 수 있어요.</p>'),
       'broad post',
     )
   }
@@ -108,9 +108,9 @@ export function createLesson({ button, modal, safe, nameOf }) {
         starters[kind].map((words, i) => button('starter:' + i, null, words.trim() + '…')).join('') +
         '</div><button class="go">' +
         svg(Mail) +
-        '우체통에 넣기 · ' +
-        left +
-        '통 남음</button></form>',
+        '우체통에 넣기' +
+        (left === Infinity ? '' : ' · ' + left + '통 남음') +
+        '</button></form>',
       'pair',
     )
   }

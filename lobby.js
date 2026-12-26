@@ -285,6 +285,13 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
           '</div>',
       )
       .join('')
+  async function qr(link) {
+    if (!codes.has(link)) {
+      const { default: QR } = await import('qrcode')
+      codes.set(link, await QR.toDataURL(link, { margin: 1, width: 320 }))
+    }
+    return codes.get(link)
+  }
   // desk: { code, key, link, list, mode, locked }
   async function classroom(desk) {
     modal(
@@ -325,11 +332,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
         '</div></div>',
       'room',
     )
-    if (!codes.has(desk.link)) {
-      const { default: QR } = await import('qrcode')
-      codes.set(desk.link, await QR.toDataURL(desk.link, { margin: 1, width: 320 }))
-    }
-    const src = codes.get(desk.link)
+    const src = await qr(desk.link)
     const img = document.querySelector('.invite img')
     if (img) img.src = src
   }
@@ -391,6 +394,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     teacherForm,
     keyForm,
     classroom,
+    qr,
     memberList,
     pins,
     claimBar,

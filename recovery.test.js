@@ -168,6 +168,7 @@ test('A house is a gift box to classmates until its owner opens it', () => {
   const teacher = teach(),
     a = join('민수'),
     b = join('지우')
+  teacher.say({ type: 'lesson', stage: 3 })
   const seen = (c) => c.ready.plots.find((p) => p.id === a.ready.id)
   assert(seen(a).house && seen(a).gift)
   assert.deepEqual(seen(b), { id: a.ready.id, name: '민수', gift: true })
@@ -197,6 +198,7 @@ test('Visitors leave one sticker on each finished house, never on a gift box or 
   const guest = join('지우')
   const teacher = teach()
   const id = owner.ready.id
+  teacher.say({ type: 'lesson', stage: 3 })
   const stuck = (client) => client.inbox.filter((m) => m.type === 'praise')
   guest.say({ type: 'praise', id, kind: 1 })
   assert.equal(stuck(owner).length, 0)

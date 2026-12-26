@@ -7,6 +7,8 @@ import { fit, furnitureSolids } from './solids.js'
 import { sections, shelfAt, shelfOf, tabs } from './shelves.js'
 import { createSound } from './sound.js'
 import { createControl } from './control.js'
+import { createPrep } from './prep.js'
+import { createBoard, editorHtml, mostSlides, readyDeck, shrink, slideHtml } from './board.js'
 import { clockText, createLesson, lessonName, remaining } from './lesson.js'
 import { intoRiver, riverX } from './streets.js'
 import {
@@ -290,7 +292,12 @@ const builder = createBuilder({
   missDoor,
   outside: () => hanging(),
 })
-const klass = createLesson({ button, modal, safe, nameOf: (id) => names[id] ?? '친구' })
+const klass = createLesson({
+  button,
+  modal,
+  safe,
+  nameOf: (id) => (id === -1 ? '선생님' : (names[id] ?? '친구')),
+})
 const tag = document.createElement('div')
 tag.id = 'tag'
 tag.innerHTML = '<b>끌어서 옮겨요</b>'
@@ -352,7 +359,7 @@ function update() {
     ? ['windows', 'doors', 'stair', 'erase'].includes(builder.tool)
     : tab !== 3 && !isLot(own())
   if (s.design) return builder.refresh()
-  s.title = front
+  s.title = covered()
   spot()
   if (hanging()) {
     if (builder.tool !== hanging()) builder.use(hanging())
@@ -462,7 +469,8 @@ function stick(id, by, kind) {
   else praises.get(id).set(by, kind)
 }
 const me = () => (teacher ? -1 : s.mine)
-const finished = (i) => !!s.houses[i] && !isLot(s.houses[i]) && !s.gifts[i]
+// The teacher sees and praises houses that are still being built, too.
+const finished = (i) => !!s.houses[i] && !isLot(s.houses[i]) && (!!teacher || !s.gifts[i])
 const visitor = (by) => (by === -1 ? '선생님' : (names[by] ?? '친구'))
 // Finished houses in the class that this visitor has not praised yet, nearest first.
 function unpraised() {
@@ -536,8 +544,166 @@ const control = createControl($('#control'), {
   nameOf: (i) => names[i],
   placeOf: (i) => plots[i].name,
 })
+// The slides of the first stage, and whatever else the teacher lays over the screens of the class.
+let deck = null,
+  presenting = false,
+  greet = false
+const pictures = new Map()
+const slides = () => deck ?? readyDeck()
+const pageNow = () => Math.min(lesson?.page ?? 0, slides().length - 1)
+function pictureOf(id) {
+  if (!pictures.has(id)) {
+    pictures.set(id, null)
+    send({ type: 'picture', id })
+  }
+  return pictures.get(id)
+}
+const prep = createPrep($('#prep'), {
+  button,
+  safe,
+  picture: pictureOf,
+  qr: () => lobby.qr(deskNow().link),
+})
+// Until building begins there is nothing on the map, so the teacher gets a page of their own.
+const prepping = () => !!teacher && !front && lesson?.stage < 2
+const board = createBoard($('#board'), { button, safe, picture: pictureOf })
+// Whether the teacher has taken this child's screen: for the slides, to be looked at, or to lead.
+const captive = () => {
+  if (!code || teacher || choosing || front || !lesson) return null
+  return lesson.stage < 2 ? 'slides' : lesson.hold
+}
+// Nothing of the village is drawn while a page lies over all of it, which spares the tablets.
+const covered = () => front || prepping() || ['slides', 'lock'].includes(captive())
+function drawBoard() {
+  const by = captive()
+  const show = by === 'slides' || (presenting && prepping())
+  board.draw(
+    show
+      ? {
+          slide: slides()[pageNow()],
+          page: pageNow(),
+          total: slides().length,
+          teacher: !!teacher,
+          name: nickname + ' · ' + plots[s.mine].name,
+          online: members.filter((m) => m.online).length,
+        }
+      : by && { follow: by === 'follow' },
+  )
+  document.body.classList.toggle('along', by === 'follow')
+  $('main').inert = $('#control').inert = show || !!by || prepping()
+  if (by) {
+    if (dialog.open) dialog.close()
+    if (looking()) document.exitPointerLock()
+    if (drag) canvas.onpointercancel({ pointerId: drag.pointer })
+    document.activeElement?.blur()
+    activeKeys.clear()
+    walkingTo = null
+  } else if (greet && !teacher && !choosing && !front && lesson?.stage > 1) {
+    greet = false
+    welcome()
+  }
+}
+// Writing the slides. What was changed goes to the class when the window closes.
+let script = null
+function editDeck(at) {
+  if (at !== undefined) script.at = Math.min(Math.max(0, at), script.deck.length - 1)
+  const top = $('.editor ol')?.scrollTop
+  modal(
+    '슬라이드 고치기',
+    editorHtml(script.deck, script.at, { button, safe, picture: pictureOf }),
+    'slides',
+  )
+  if (top !== undefined) $('.editor ol').scrollTop = top
+  $('.editor ol .on')?.scrollIntoView({ block: 'nearest' })
+}
+function keepDraft() {
+  if (!script) return
+  const { deck: written, was, fresh } = script
+  script = null
+  if (JSON.stringify(written) === was) return
+  for (const id of fresh)
+    if (written.some((slide) => slide.pic === id)) send({ type: 'picture', id, data: pictures.get(id) })
+  deck = JSON.stringify(written) === JSON.stringify(readyDeck()) ? null : written
+  send({ type: 'deck', deck })
+  toast(online ? '슬라이드를 저장했어요' : '연결이 끊겨서 슬라이드를 저장하지 못했어요')
+  drawBoard()
+  drawControl()
+}
+// The word of the closing comes late: by then the next window may be open.
+dialog.addEventListener('close', () => dialog.open || keepDraft())
+// Where the teacher looks, for the screens that go along, and the way there on such a screen.
+let led = null,
+  told = '',
+  toldAt = 0,
+  tellAt = 0
+function lead(now) {
+  if (!teacher || lesson?.hold !== 'follow' || front || now < tellAt) return
+  tellAt = now + 120
+  const aside = s.aerial ? ((besideMap() / 2) * mapHeight(screenNow())) / s.zoom / innerHeight : 0
+  const short = (n) => Math.round(n * 1000) / 1000
+  const view = {
+    aerial: s.aerial,
+    full: s.aerial && s.fullMap,
+    showcase: s.showcase,
+    inside: s.inside,
+    level: s.level,
+    near,
+    x: short(s.pos.x + Math.cos(s.yaw) * aside),
+    z: short(s.pos.z - Math.sin(s.yaw) * aside),
+    yaw: short(s.yaw),
+    pitch: short(s.pitch),
+    zoom: short(s.zoom),
+  }
+  const text = JSON.stringify(view)
+  // Again now and then, for a child who has just come back.
+  if (text === told && now - toldAt < 3000) return
+  told = text
+  toldAt = now
+  send({ type: 'view', view })
+}
+function goAlong(view) {
+  const inside = view.inside !== null && s.houses[view.inside] ? view.inside : null
+  // A house this child has not been given is looked at from the street.
+  const barred = view.inside !== null && inside === null
+  const place = {
+    aerial: !!view.aerial,
+    fullMap: !!view.full,
+    showcase: !!view.showcase || barred,
+    inside,
+    level: inside === null ? 0 : view.level,
+  }
+  const at = barred ? plots[view.inside] : view
+  const jump =
+    !led ||
+    !s.walk ||
+    Object.keys(place).some((k) => s[k] !== place[k]) ||
+    Math.hypot(s.pos.x - at.x, s.pos.z - at.z) > 12
+  led = { ...view, x: at.x, z: at.z }
+  if (!jump) return
+  leaveDesign()
+  reset()
+  flight = mapped = null
+  near = view.near
+  Object.assign(s, place, { walk: true, cut: false, steady: place.aerial })
+  Object.assign(s, { pos: { x: at.x, z: at.z }, yaw: led.yaw, pitch: led.pitch, zoom: led.zoom })
+  if (place.fullMap) overview(true)
+  else render()
+}
+function tagAlong(dt) {
+  if (!led || s.fullMap) return
+  const k = 1 - Math.exp(-9 * dt)
+  const turn = Math.atan2(Math.sin(led.yaw - s.yaw), Math.cos(led.yaw - s.yaw))
+  s.pos = { x: s.pos.x + (led.x - s.pos.x) * k, z: s.pos.z + (led.z - s.pos.z) * k }
+  s.yaw += turn * k
+  s.pitch += (led.pitch - s.pitch) * k
+  s.zoom += (led.zoom - s.zoom) * k
+  if (s.aerial) remap()
+}
+// Which of the console's small extras is unfolded.
+let extra = null
 let consoleOpen = read('console', innerHeight > 560 && innerWidth > 900)
-const consoleShown = () => !!teacher && !front && !(s.walk && !s.aerial && !s.showcase)
+const consoleShown = () =>
+  !!teacher && !front && lesson?.stage > 1 && !(s.walk && !s.aerial && !s.showcase)
 function drawControl() {
   const list = members.length ? new Set(members.filter((m) => m.online).map((m) => m.id)) : null
   control.draw(
@@ -555,7 +721,20 @@ function drawControl() {
         online: (id) => list?.has(id),
         at: s.aerial && !s.fullMap ? spotted : null,
         open: consoleOpen,
+        tool: extra,
       },
+  )
+  prep.draw(
+    prepping() && {
+      stage: lesson.stage,
+      code,
+      host: location.host,
+      pupils: Object.keys(names).map((i) => ({ name: names[i], online: !!list?.has(Number(i)) })),
+      slide: slides()[pageNow()],
+      page: pageNow(),
+      total: slides().length,
+      sheet: english ? 'worksheet-en' : 'worksheet',
+    },
   )
   document.body.classList.toggle('commands', consoleShown() && consoleOpen)
   tick()
@@ -764,7 +943,7 @@ function enter() {
   render()
 }
 // In a class the village stays closed to children until the teacher opens it.
-const homebound = () => !!code && !teacher && !choosing && lesson?.walk === false
+const homebound = () => !!code && !teacher && !choosing && !!lesson && lesson.stage !== 3
 const outdoors = ['walk', 'map', 'fit', 'overview', 'visit', 'square', 'plot', 'enter', 'street'].concat(
   ['findBox', 'nextHouse'],
 )
@@ -1451,9 +1630,12 @@ function markup() {
         )) +
     (code && !teacher && s.gifts[s.mine] && !isLot(own())
       ? button('unwrap', Send, '제출', '다 지은 집 제출하기', 'float reveal')
-      : code && !teacher
-        ? button('praised', Heart, String(praisesOf(s.mine).size), '받은 칭찬', 'float hearts')
+      : code && !teacher && homebound() && !isLot(own())
+        ? button('submitted', Check, '제출함', '제출했어요', 'float handed')
         : '') +
+    (code && !teacher && !(s.gifts[s.mine] && !isLot(own()))
+      ? button('praised', Heart, String(praisesOf(s.mine).size), '받은 칭찬', 'float hearts')
+      : '') +
     (code && !teacher && (lesson?.quota || letters.length)
       ? button('mail', Mail, unread() ? '<i>' + unread() + '</i>' : '', '내 우체통', 'float mail')
       : '') +
@@ -1516,7 +1698,9 @@ function markup() {
             '# 집 앞으로'.replace('#', () => safe(names[spotted])),
             '집 앞으로',
             'primary',
-          )
+          ) +
+          praiseButton() +
+          letterButton()
         : '') +
       (teacher ? '' : button('visit', House, '내 집으로', '내 집으로', 'primary')) +
       '</div><div class="mapKeys float"><b>끌기</b>이동<b>오른쪽 끌기</b>돌리기<b>휠</b>확대<b>Q E</b>회전</div>'
@@ -1554,11 +1738,16 @@ function markup() {
             : button('visit', House, '내 집')) +
         praiseButton() +
         letterButton() +
+        holdButton() +
         '</div>' +
         '<div class="keys float"><i></i><b>WASD</b>걷기<b>E</b>' +
         (s.inside !== null ? '밖으로' : '집에 들어가기') +
         (letterButton() ? '<b>F</b>편지' : '') +
         (praiseButton() ? '<b>R</b>칭찬' : '') +
+        (holdButton()
+          ? '<b>G</b>' +
+            (lesson.hold ? '학생 화면 돌려주기' : lesson.stage === 3 ? '함께 보기' : '학생 화면 멈추기')
+          : '') +
         '<b>M</b>지도<b>Esc</b>마우스 꺼내기</div>' +
         '<div class="pad">' +
         [ArrowUp, ArrowLeft, ArrowDown, ArrowRight]
@@ -1581,6 +1770,19 @@ function markup() {
         (isLot(own()) && guide === null ? dock() : '') +
         '</div>' +
         (isLot(own()) || guide === 0 || guide === 1 ? '' : dock()))
+  )
+}
+// Out in the village the console is away, so the grip on the screens goes along.
+function holdButton() {
+  if (!teacher || lesson?.stage < 2) return ''
+  const way = lesson.stage === 3 ? 'follow' : 'lock',
+    on = !!lesson.hold
+  return button(
+    'hold:' + (on ? 'free' : way),
+    way === 'follow' ? Users : Lock,
+    way === 'follow' ? '함께 보기' : '학생 화면 멈추기',
+    on ? '학생 화면 돌려주기' : way === 'follow' ? '학생들과 함께 보기' : '학생 화면 멈추기',
+    on ? 'on' : '',
   )
 }
 function letterButton() {
@@ -1613,9 +1815,11 @@ function render() {
   }
   $('.shelves .on')?.scrollIntoView({ block: 'nearest' })
   drawControl()
+  drawBoard()
   update()
 }
 function modal(title, content, look = '') {
+  if (look !== 'slides') keepDraft()
   dialog.className = look
   dialog.innerHTML =
     '<header class="row"><h2>' + title + '</h2>' + button('close', X, '', '닫기') + '</header>' + content
@@ -2096,10 +2300,19 @@ function historyStep(from, to) {
   sync()
   render()
 }
+function slide(by) {
+  const page = Math.min(slides().length - 1, Math.max(0, pageNow() + by))
+  if (page === lesson.page) return
+  lesson.page = page
+  send({ type: 'lesson', page })
+  drawBoard()
+  drawControl()
+}
 function action(id, arg) {
   const n = Number(arg)
-  if (homebound() && outdoors.includes(id))
-    return toast('집을 짓고 있으면 선생님이 마을 산책을 열어 줘요')
+  if (captive() || (presenting && !['slide', 'present', 'stage', 'openAll', 'close'].includes(id)))
+    return
+  if (homebound() && outdoors.includes(id)) return toast('구경 시간이 되면 선생님이 마을을 열어 줘요')
   switch (id) {
     case 'close':
       dialog.close()
@@ -2365,10 +2578,21 @@ function action(id, arg) {
       }
       modal(
         '집을 제출할까요?',
-        '<p>선물상자가 열리고 친구들이 내 집을 볼 수 있어요. 공개한 뒤에도 계속 고칠 수 있어요.</p>' +
+        (homebound()
+          ? '<p>선생님에게 다 지었다고 알려요. 구경 시간이 되면 친구들도 내 집을 볼 수 있어요. 제출한 뒤에도 계속 고칠 수 있어요.</p>'
+          : '<p>선물상자가 열리고 친구들이 내 집을 볼 수 있어요. 공개한 뒤에도 계속 고칠 수 있어요.</p>') +
           button('unwrapped', Send, '제출하기', '제출하기', 'primary wide') +
           '<br><br>' +
           button('close', null, '더 지을래요', '더 지을래요', 'soft wide'),
+      )
+      break
+    case 'submitted':
+      modal(
+        '집을 제출했어요!',
+        '<p>구경 시간이 되면 모두의 선물상자가 함께 열려요. 그동안 더 꾸며도 돼요. 고친 것도 그대로 저장돼요.</p>' +
+          button('close', Hammer, '더 꾸미기', '더 꾸미기', 'primary wide') +
+          '<br><br>' +
+          button('wrap', null, '제출 취소', '제출 취소', 'soft wide'),
       )
       break
     case 'unwrapped':
@@ -2377,7 +2601,12 @@ function action(id, arg) {
       if (!online) toast('다시 연결된 뒤에 눌러 주세요')
       else {
         send({ type: 'wrap', on: id === 'wrap' })
-        if (id === 'wrap') toast('다시 포장했어요. 친구들에게는 선물상자로 보여요')
+        if (id === 'wrap')
+          toast(
+            homebound()
+              ? '제출을 취소했어요. 다 지으면 다시 제출해 주세요'
+              : '다시 포장했어요. 친구들에게는 선물상자로 보여요',
+          )
       }
       break
     case 'mood':
@@ -2398,6 +2627,11 @@ function action(id, arg) {
       drawControl()
       if (s.fullMap) overview(true)
       break
+    case 'tool':
+      extra = extra === arg ? null : arg
+      drawControl()
+      if (extra) $('#control').scrollTop = 9999
+      break
     case 'spot':
       flyTo(n)
       break
@@ -2409,8 +2643,73 @@ function action(id, arg) {
     case 'timer':
       send({ type: 'lesson', clock: Number.isNaN(n) ? arg : n })
       break
-    case 'stroll':
-      send({ type: 'lesson', walk: arg === 'on' })
+    case 'stage': {
+      const late = Object.keys(names).filter((i) => s.gifts[i])
+      if (n === lesson.stage) break
+      if (n < 3 || !late.length) action('openAll', n)
+      else
+        modal(
+          '아직 제출 안 한 학생 ' + late.length,
+          '<p class="names">' +
+            late.map((i) => '<span>' + safe(names[i]) + '</span>').join('') +
+            '</p><p>지금 열면 이 학생들의 집은 선물상자로 남아요. 제출하면 그때 열려요.</p>' +
+            button('close', null, '더 기다리기', '더 기다리기', 'primary wide') +
+            '<br><br>' +
+            button('openAll:3', null, '그래도 구경 열기', '그래도 구경 열기', 'soft wide'),
+        )
+      break
+    }
+    case 'openAll':
+      dialog.close()
+      presenting = false
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else send({ type: 'lesson', stage: n })
+      drawBoard()
+      break
+    case 'hold':
+      send({ type: 'lesson', hold: arg === 'free' ? null : arg })
+      break
+    case 'present':
+      presenting = arg === 'on'
+      if (presenting) send({ type: 'members' })
+      drawBoard()
+      break
+    case 'slide':
+      slide(n)
+      break
+    case 'deckEdit':
+      keepDraft()
+      script = { deck: structuredClone(slides()), at: pageNow(), fresh: [] }
+      script.was = JSON.stringify(script.deck)
+      editDeck()
+      break
+    case 'deckPick':
+      editDeck(n)
+      break
+    case 'deckAdd':
+      if (script.deck.length < mostSlides) script.deck.splice(script.at + 1, 0, { title: '', body: '' })
+      editDeck(script.at + 1)
+      $('#slideForm input').focus()
+      break
+    case 'deckDrop':
+      if (script.deck.length > 1) script.deck.splice(script.at, 1)
+      editDeck(script.at)
+      break
+    case 'deckMove': {
+      const to = script.at + n
+      if (!script.deck[to]) break
+      script.deck.splice(to, 0, ...script.deck.splice(script.at, 1))
+      editDeck(to)
+      break
+    }
+    case 'deckBare':
+      delete script.deck[script.at].pic
+      delete script.deck[script.at].art
+      editDeck()
+      break
+    case 'deckReset':
+      script.deck = readyDeck()
+      editDeck(0)
       break
     case 'quota':
       send({ type: 'lesson', quota: n })
@@ -2423,14 +2722,19 @@ function action(id, arg) {
       send({ type: 'unpost', id: n })
       break
     case 'letter': {
-      const left = lesson.quota - written()
+      const left = teacher ? Infinity : lesson.quota - written()
       if (left < 1) toast('정해진 수만큼 다 썼어요')
       else klass.paper(n, 0, left)
       break
     }
     case 'kind': {
       const form = $('#letterForm')
-      klass.paper(Number(form.dataset.house), n, lesson.quota - written(), form.text.value)
+      klass.paper(
+        Number(form.dataset.house),
+        n,
+        teacher ? Infinity : lesson.quota - written(),
+        form.text.value,
+      )
       break
     }
     case 'starter': {
@@ -2818,6 +3122,7 @@ $('#control').addEventListener('submit', (e) => {
 })
 dialog.addEventListener('submit', (e) => {
   e.preventDefault()
+  if (e.target.id === 'slideForm') return
   const data = new FormData(e.target)
   dialog.close()
   if (e.target.id === 'letterForm') {
@@ -2845,8 +3150,36 @@ dialog.addEventListener('submit', (e) => {
   }
 })
 
+// The pictures of the slide being written, without touching the words under the fingers.
+function drawSlides() {
+  const { deck: written, at } = script
+  const tools = { safe, picture: pictureOf }
+  $('.editor .preview').innerHTML = slideHtml(written[at], tools)
+  for (const [i, el] of document.querySelectorAll('.editor li .slide').entries())
+    el.outerHTML = slideHtml(written[i], tools)
+}
+dialog.addEventListener('input', (e) => {
+  if (!script || !['title', 'body'].includes(e.target.name)) return
+  script.deck[script.at][e.target.name] = e.target.value
+  drawSlides()
+})
+async function addPicture(file) {
+  if (!file) return
+  const data = await shrink(file).catch(() => null)
+  if (!script) return
+  if (!data) return toast('이 그림은 열 수 없어요. 다른 그림을 골라 주세요')
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) =>
+    n.toString(16).padStart(2, '0'),
+  ).join('')
+  pictures.set(id, data)
+  script.fresh.push(id)
+  script.deck[script.at].pic = id
+  delete script.deck[script.at].art
+  editDeck()
+}
 dialog.addEventListener('change', (e) => {
-  if (e.target.name === 'mode' && $('.invite')) send({ type: 'settings', mode: e.target.value })
+  if (e.target.name === 'picture') return addPicture(e.target.files[0])
+  if (e.target.name === 'mode' && inviting()) send({ type: 'settings', mode: e.target.value })
 })
 
 function localPoint(e) {
@@ -3231,6 +3564,24 @@ onblur = () => activeKeys.clear()
 // The key by its place, so that WASD also work while the keyboard is set to Hangul.
 const keyOf = (e) => (/^Key[A-Z]$/.test(e.code) ? e.code.slice(3) : e.key).toLowerCase()
 onkeydown = (e) => {
+  if (captive()) return e.key.startsWith('F') || e.preventDefault()
+  if (presenting || (prepping() && lesson.stage === 1 && !dialog.open)) {
+    const by = {
+      ArrowRight: 1,
+      ArrowDown: 1,
+      PageDown: 1,
+      ' ': 1,
+      ArrowLeft: -1,
+      ArrowUp: -1,
+      PageUp: -1,
+    }
+    if (by[e.key]) {
+      e.preventDefault()
+      slide(by[e.key])
+    } else if (e.key === 'Escape' && presenting) action('present', 'off')
+    return
+  }
+  if (prepping()) return
   if (dialog.open || front || choosing || e.target.closest?.('#control input')) return
   const key = keyOf(e)
   if ((s.design || hanging()) && (key === 'delete' || key === 'backspace')) action('dropPicked')
@@ -3251,7 +3602,7 @@ onkeydown = (e) => {
     if (key === 'e' && !e.repeat && !s.aerial) action('enter')
     if (key === 'm' && !e.repeat) action('map')
     // The buttons that are out of reach while the mouse turns the view.
-    const other = { f: 'letter', r: 'praise' }[key]
+    const other = { f: 'letter', r: 'praise', g: 'hold' }[key]
     if (other && !e.repeat && !s.aerial)
       document.querySelector('.walkbar [data-do^="' + other + '"]:not(:disabled)')?.click()
   }
@@ -3259,7 +3610,8 @@ onkeydown = (e) => {
 onkeyup = (e) => activeKeys.delete(keyOf(e))
 // With a mouse the view follows the hand without pressing, as in games seen through the eyes of
 // the player. Esc gives the pointer back, a click on the picture takes it again.
-const strolling = () => s.walk && !s.aerial && !s.showcase && !dialog.open && !front && !choosing
+const strolling = () =>
+  s.walk && !s.aerial && !s.showcase && !dialog.open && !front && !choosing && !captive()
 const looking = () => document.pointerLockElement === canvas
 async function lookAround() {
   if (!strolling() || looking() || !matchMedia('(hover: hover) and (pointer: fine)').matches) return
@@ -3308,6 +3660,7 @@ let last = 0,
   refreshAt = { x: 0, z: 0 }
 function step(now) {
   requestAnimationFrame(step)
+  s.title = covered()
   if (looking() && !strolling()) document.exitPointerLock()
   if (s.walk && !s.aerial && !s.showcase) {
     const swung = game.doors(
@@ -3334,11 +3687,13 @@ function step(now) {
     tickAt = now + 250
     tick()
   }
-  if (s.aerial && !front && !dialog.open) hover(Math.min(0.05, (now - last) / 1000))
+  lead(now)
+  if (led) tagAlong(Math.min(0.1, (now - last) / 1000))
+  else if (s.aerial && !front && !dialog.open) hover(Math.min(0.05, (now - last) / 1000))
   if (choosing) placePins()
   const distance = Math.min(0.14, (now - last) * 0.004)
   last = now
-  if (!s.walk || s.aerial || s.showcase || dialog.open || (!activeKeys.size && !walkingTo)) return
+  if (led || !s.walk || s.aerial || s.showcase || dialog.open || (!activeKeys.size && !walkingTo)) return
   const has = (a, b) => Number(activeKeys.has(a) || activeKeys.has(b))
   const right = has('d', 'arrowright') - has('a', 'arrowleft'),
     ahead = has('w', 'arrowup') - has('s', 'arrowdown')
@@ -3549,7 +3904,7 @@ async function keepVillage(roomCode) {
   if (result === 'missing') lobby.forgetRooms([roomCode])
   if (result === 'kept' && roomCode === code) {
     holding = { owned: true, expires: false }
-    if ($('.invite')) lobby.classroom(deskNow())
+    if (inviting()) lobby.classroom(deskNow())
   }
   if ($('#openForm')) deskForm()
 }
@@ -3609,6 +3964,9 @@ function showFront() {
   saveStatus = '저장됨'
   s.mine = home
   joining = null
+  presenting = false
+  led = deck = lesson = null
+  pictures.clear()
   s.houses = saves()
   s.gifts = {}
   leaveDesign()
@@ -3619,6 +3977,8 @@ function showFront() {
 // Fill the village with what the room sent. A plot without an owner is an empty lot.
 function settle(data) {
   if (data.lesson) takeLesson(data.lesson)
+  if (lesson?.hold !== 'follow') led = null
+  if ('deck' in data) deck = data.deck
   letters = data.letters ?? []
   posted = new Map(data.posted)
   names = {}
@@ -3668,7 +4028,7 @@ const unread = () => {
 }
 const written = () => letters.filter((l) => l.writer === s.mine).length
 const canWrite = (i) =>
-  !!code && !teacher && !!lesson?.quota && i !== s.mine && !!names[i] && !s.gifts[i]
+  !!code && !!names[i] && (!!teacher || (!!lesson?.quota && i !== s.mine && !s.gifts[i]))
 // The finished house with the emptiest mailbox, so that nobody is left without a letter.
 const emptiest = () =>
   plots
@@ -3680,6 +4040,8 @@ function openMail() {
   klass.mailbox(letters, s.mine, lesson?.quota ?? 0, !homebound())
   store(seat('mail', code, nickname), Math.max(0, ...letters.map((l) => l.id)))
 }
+// The window with the code. Once closed it stays closed, whoever else comes in.
+const inviting = () => dialog.open && !!$('.invite')
 let deskTimer
 // Joins and saves both arrive as updates, so gather them before asking for the list again.
 function refreshDesk() {
@@ -3689,7 +4051,7 @@ function refreshDesk() {
       deskTimer = null
       if (teacher) send({ type: 'members' })
     },
-    $('.invite') ? 800 : 2500,
+    inviting() || prepping() ? 800 : 2500,
   )
 }
 // from: take over the seat this device holds under another nickname. recover: a code typed by the child.
@@ -3716,6 +4078,8 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
     if (teacher) queueMicrotask(drawControl)
     if (type === 'ready' && data.teacher) {
       const again = teacher && code === roomCode
+      // The screens were given back when the line broke.
+      const hold = again && lesson?.hold
       code = roomCode
       teacher = teacherKey
       online = true
@@ -3725,14 +4089,16 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       store('room', { code, teacher: true })
       settle(data)
       if (again) {
+        if (hold && !lesson.hold) send({ type: 'lesson', hold })
         if (s.inside !== null && !canVisit(s.inside)) visit(s.inside)
         else render()
         return
       }
+      presenting = false
       overview(true)
       // The code is needed as long as nobody is there. Later the map and its console come first.
       members = []
-      if (!data.plots.length) action('members')
+      if (!data.plots.length && !prepping()) action('members')
       else send({ type: 'members' })
     } else if (type === 'ready') {
       // After a dropped connection, carry on where the child was instead of starting over.
@@ -3768,7 +4134,8 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       future = []
       changeMode(false)
       toast(code + ' 마을에 입장했어요')
-      if (data.fresh) welcome()
+      greet = !!data.fresh
+      drawBoard()
     } else if (type === 'choose') {
       settle(data)
       if (data.lost) toast('방금 다른 친구가 고른 필지예요. 다시 골라 주세요')
@@ -3785,25 +4152,36 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         JSON.stringify([data.list, { mode: data.mode, locked: data.locked }])
       members = data.list
       desk = { mode: data.mode, locked: data.locked }
-      if (same && $('.invite')) return
-      if (!deskAsked && !$('.invite')) return
+      if (same && inviting()) return
+      if (!deskAsked && !inviting()) return
       deskAsked = false
       if (host) lobby.memberList(members, s.mine)
       else lobby.classroom(deskNow())
     } else if (type === 'lesson') {
       const before = takeLesson(data.lesson)
-      const opened = lesson.walk && before?.walk === false
-      if (homebound() && s.walk && !s.showcase) {
-        changeMode(false)
-        toast('선생님이 마을 산책을 닫았어요')
-      } else if (!teacher && !front) {
-        if (opened) toast('마을 산책이 열렸어요! 친구들 집을 구경해 보세요')
-        else if (homebound() && before?.walk) toast('선생님이 마을 산책을 닫았어요')
-        else if (lesson.ends && !before?.ends && before?.left === null)
-          toast('시작! ' + (lesson.goal ? lesson.goal + ' · ' : '') + clockText(remaining(lesson, skew)))
+      const { stage, hold, goal } = lesson
+      if (hold !== 'follow' && led) {
+        // Free again where the tour has led.
+        led = null
+        if (stage === 3 && s.aerial) overview(true)
+        else if (stage === 3) visit(near)
+      }
+      // The map comes into view as the class begins to build.
+      if (teacher && before?.stage < 2 && stage > 1) overview(true)
+      if (homebound() && s.walk && !s.showcase) changeMode(false)
+      if (!teacher && !front && !choosing) {
+        if (stage !== before?.stage) {
+          const word = {
+            2: goal ? '집 짓기 시작! ' + goal : '집 짓기 시작! 설계한 대로 지어 봐요',
+            3: '구경 시간! 친구들 집을 구경해 보세요',
+          }[stage]
+          if (word) toast(word)
+        } else if (lesson.ends && !before?.ends && before?.left === null)
+          toast('시작! ' + (goal ? goal + ' · ' : '') + clockText(remaining(lesson, skew)))
         else if (lesson.quota > (before?.quota ?? 0))
           toast('친구들 집에 후기와 편지를 ' + lesson.quota + '통 남겨 보세요')
       }
+      drawBoard()
       if (!s.design && !drag) render()
       else if ($('#brand')) {
         const fresh = document.createElement('template')
@@ -3811,6 +4189,31 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         for (const part of ['#brand', '.modes'])
           $(part)?.replaceWith(fresh.content.querySelector(part) ?? '')
       }
+    } else if (type === 'deck') {
+      deck = data.deck
+      drawBoard()
+    } else if (type === 'picture') {
+      pictures.set(id, data.data)
+      if (script && dialog.className === 'slides') drawSlides()
+      drawBoard()
+    } else if (type === 'view') {
+      if (captive() === 'follow') goAlong(data.view)
+    } else if (type === 'village') {
+      // The boxes open for everyone at once, or close again.
+      const opened = []
+      for (const p of data.plots) {
+        if (p.id === s.mine) continue
+        if (s.gifts[p.id] && !p.gift) opened.push(p.id)
+        names[p.id] = p.name
+        s.houses[p.id] = p.house ?? null
+        s.gifts[p.id] = p.gift
+      }
+      if (choosing) return render()
+      if (homebound()) return s.walk ? changeMode(false) : render()
+      leaveDesign()
+      overview(true)
+      if (opened.length) noises.play('unwrap')
+      opened.forEach((i, n) => setTimeout(() => !front && game.unwrap(i, 10), 250 + n * 130))
     } else if (type === 'letters') {
       posted = new Map(data.posted)
       const had = unread()

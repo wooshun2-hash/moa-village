@@ -991,7 +991,7 @@ export function world(canvas) {
   }
   // The box springs open: the lid flies off, the sides fall outwards and paper rains down.
   const openings = new Set()
-  function unwrap(id) {
+  function unwrap(id, scraps = 30) {
     if (!nodes.has(id)) return
     const root = new T.Group()
     root.position.set(plots[id].x, 0, plots[id].z)
@@ -1011,7 +1011,7 @@ export function world(canvas) {
       return g
     })
     const colors = wraps.flat()
-    const bits = Array.from({ length: 30 }, (_, i) => {
+    const bits = Array.from({ length: scraps }, (_, i) => {
       const g = build((m) => m.box(colors[i % colors.length], 0, 0, 0, 0.17, 0.03, 0.26))
       const a = i * 2.4
       const speed = 1.2 + (i % 7) * 0.45
