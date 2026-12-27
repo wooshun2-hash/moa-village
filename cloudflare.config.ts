@@ -8,7 +8,10 @@ export default defineConfig({
     domains: ['village.chubbyedu.com'],
     // Classes that began at the first address keep their houses and seats there.
     workersDev: true,
+    // The Worker answers for the pages, to tell a student's link apart (worker.js).
+    assets: { runWorkerFirst: ['/', '/en', '/en/'] },
     env: {
+      ASSETS: bindings.assets(),
       // Tells who is signed in to ChubbyEdu.
       CHUBBY_AUTH: bindings.worker({ worker: 'chubbyedu-accounts', exportName: 'AuthService' }),
     },
