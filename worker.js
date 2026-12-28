@@ -18,9 +18,21 @@ async function whoIs(req, env) {
 const reply = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } })
 
+// Cloudflare adds its visit counter to a page unless the page says no-transform.
+// A student who opens a room link gets the page without it.
+async function page(req, env, url) {
+  const res = await env.ASSETS.fetch(req)
+  if (!url.searchParams.has('room')) return res
+  const headers = new Headers(res.headers)
+  headers.set('Cache-Control', 'public, max-age=0, must-revalidate, no-transform')
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers })
+}
+
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url)
+    if (['/', '/en', '/en/'].includes(url.pathname) && ['GET', 'HEAD'].includes(req.method))
+      return page(req, env, url)
     if (req.headers.has('Origin') && req.headers.get('Origin') !== url.origin)
       return new Response(null, { status: 403 })
     const wants = { '/new': 'POST', '/keep': 'POST', '/drop': 'POST', '/me': 'GET' }[url.pathname]
