@@ -3731,8 +3731,12 @@ let last = 0,
   tickAt = 0,
   refreshAt = { x: 0, z: 0 }
 const loading = $('#loading')
+function frame(now) {
+  requestAnimationFrame(frame)
+  step(now)
+  game.present()
+}
 function step(now) {
-  requestAnimationFrame(step)
   s.title = covered()
   loading.hidden = !!scene || s.title
   if (!scene) {
@@ -4568,7 +4572,7 @@ if (!demo)
     },
     () => loading.classList.add('failed'),
   )
-requestAnimationFrame(step)
+requestAnimationFrame(frame)
 const previous = read('room', null)
 if (previous && !previous.teacher) claimOldSeat(previous.code, previous.name)
 if (!demo) {
