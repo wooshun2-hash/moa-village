@@ -502,6 +502,8 @@ const sentences = {
   다시: 'Redo',
   '다시 실행': 'Redo',
   '마을 지도': 'Village map',
+  지도로: 'Back to map',
+  '보던 지도로 돌아가기': 'Back to the map where you left it',
   '전체 보기': 'See it all',
   '내 집으로': 'To my house',
   끌기: 'Drag',
