@@ -1,7 +1,49 @@
 // Light, wind and materials shared by everything drawn in the village.
 import * as T from 'three'
 
+// Soft blotches, worked out once: the shaders look them up instead of reckoning them anew for every
+// dot. They repeat after `span` steps.
+const blotches = (() => {
+  const n = 512,
+    span = 32,
+    per = n / span
+  const chance = Float32Array.from({ length: 128 * 128 }, (_, i) => {
+    const v = Math.sin((i % 128) * 127.1 + (i >> 7) * 311.7) * 43758.5453
+    return v - Math.floor(v)
+  })
+  // Smooth steps between chances that come round again after `size` of them.
+  const noise = (x, y, size, seed) => {
+    const i = Math.floor(x),
+      j = Math.floor(y)
+    let u = x - i,
+      v = y - j
+    u *= u * (3 - 2 * u)
+    v *= v * (3 - 2 * v)
+    const at = (a, b) => chance[(((b % size) + seed) % 128) * 128 + (((a % size) + seed) % 128)]
+    return (
+      (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) +
+      (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
+    )
+  }
+  const data = new Uint8Array(n * n)
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const u = (x + 0.5) / per,
+        v = (y + 0.5) / per
+      data[y * n + x] =
+        255 *
+        (noise(u, v, span, 0) * 0.55 +
+          noise(u * 2, v * 2, span * 2, 41) * 0.29 +
+          noise(u * 4, v * 4, span * 4, 0) * 0.16)
+    }
+  const map = new T.DataTexture(data, n, n, T.RedFormat)
+  map.wrapS = map.wrapT = T.RepeatWrapping
+  map.magFilter = map.minFilter = T.LinearFilter
+  map.needsUpdate = true
+  return map
+})()
 export const air = {
+  blotches: { value: blotches },
   time: { value: 0 },
   // 0 stands still, 1 is a light breeze.
   wind: { value: 0 },
@@ -58,19 +100,21 @@ const homely = {
     irradiance=mix(irradiance,room,shelter.x);}`,
 }
 export const noise = /* glsl */ `
+uniform sampler2D blotches;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-float fbm(vec2 p){return noise(p)*.55+noise(p*2.1+7.)*.29+noise(p*4.3+3.)*.16;}
+float fbm(vec2 p){return texture2D(blotches,p/32.).r;}
 `
 // The sky as seen in direction d, down to the hills on the horizon.
 export const heavens = /* glsl */ `
+float puffs(vec2 p){return noise(p)*.55+noise(p*2.1+7.)*.29+noise(p*4.3+3.)*.16;}
 vec3 heavens(vec3 d){float h=max(0.,d.y);
         vec3 c=mix(horizon,zenith,pow(h,.55));
         float s=max(0.,dot(d,normalize(sunDir*vec3(1.,.62,1.))));
         c+=sunColor*(.32*pow(s,9.)+.5*pow(s,90.))*(1.-.8*night);
         c=mix(c,vec3(1.,.97,.85),smoothstep(.9975,.9984,s));
-        vec2 p=d.xz/(d.y+.16);float n=fbm(p*1.25+time*vec2(.009,.004)),m=fbm(p*1.25+vec2(.05,.09)+time*vec2(.009,.004));
+        vec2 p=d.xz/(d.y+.16);float n=puffs(p*1.25+time*vec2(.009,.004)),m=puffs(p*1.25+vec2(.05,.09)+time*vec2(.009,.004));
         float cover=smoothstep(.5,.68,n)*smoothstep(.02,.16,d.y);
         vec3 puff=mix(vec3(1.),horizon*.82,smoothstep(-.02,.14,m-n+.05));
         c=mix(c,mix(puff,zenith*1.6+.05,night*.85),cover*.92);
@@ -241,7 +285,7 @@ function firTier() {
   g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(p.length * 2), 2))
   return g
 }
-export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), fir: firTier() }
+export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), far: ball(0.5, 1, 0.07), fir: firTier() }
 // Panes mirror the sky by day and glow softly after dark. From inside they are see-through, and
 // from outside too where the rooms behind them are drawn (`clear`).
 const glass = (clear) =>

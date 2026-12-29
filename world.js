@@ -31,7 +31,9 @@ import { houseModel } from './house.js'
 import { chartRooms } from './rooms.js'
 import { createUnderground } from './underground.js'
 import { signPlate } from './sign.js'
-import { air, createVeil } from './look.js'
+import { air, createVeil, foliage } from './look.js'
+import { createPace } from './pace.js'
+import { createCrowd } from './crowd.js'
 import { createNature } from './nature.js'
 
 function path(m, x, z, endX, endZ, width, c = '#f4ce86', y = 0.005) {
@@ -469,13 +471,11 @@ export function world(canvas) {
     renderer.toneMappingExposure = under ? moods.day.exposure : exposure
     invalidate()
   }
-  // How much the machine can afford: 2 everything, 1 less grass and fewer pixels, 0 a still picture.
+  // How much the machine can afford: 2 everything, 1 less grass and simpler shadows, 0 a still picture.
   let tier = 2,
-    fixed = false,
-    timed = { frames: 0, seconds: 0 }
-  function setTier(n) {
-    tier = n
-    timed = { frames: 0, seconds: 0 }
+    sharp = 1.25
+  const pace = createPace((step) => {
+    ;[tier, sharp] = step
     air.wind.value = Number(tier > 0)
     const size = tier === 2 ? 2048 : 1024
     if (sun.shadow.mapSize.x !== size) {
@@ -484,12 +484,12 @@ export function world(canvas) {
       sun.shadow.map = null
     }
     resize()
-  }
+  })
   // 'auto' starts with everything and steps down if frames come slowly.
   function setEffects(choice) {
-    fixed = choice !== 'auto'
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
-    setTier(choice === 'low' || (!fixed && calm) ? 0 : 2)
+    if (choice === 'low' || (choice === 'auto' && calm)) pace.still()
+    else pace.start(choice === 'auto')
   }
   const streets = commonGround()
   const forest = woodland()
@@ -549,19 +549,39 @@ export function world(canvas) {
     renderer.shadowMap.needsUpdate = true
   }
   function resize() {
-    renderer.setPixelRatio(Math.min(devicePixelRatio, [1.25, 1, 1.5][tier]))
+    renderer.setPixelRatio(Math.min(devicePixelRatio, sharp))
     renderer.setSize(innerWidth, innerHeight, false)
     perspective.aspect = innerWidth / innerHeight
     perspective.updateProjectionMatrix()
     invalidate()
   }
   setMood('day')
-  setTier(2)
+  pace.start(true)
   // Houses in the way of the view fade out, and the house itself fades between its views.
   const veils = Array.from({ length: 24 }, createVeil)
   const fading = new Set()
   const fadeTime = 420
   const groves = forest.children.map((g) => ({ groups: [g], at: g.userData.middle }))
+  // Seen from high up the whole village is drawn in a few large lots instead of house by house.
+  // The woods go by region, so that those out of sight can be left out.
+  const regions = Map.groupBy(forest.children, ({ userData: { middle: [x, z] } }) =>
+    [Math.round(x / 48), Math.floor((z + 48) / 48)].join(),
+  )
+  const woods = [...regions.values()].map((sectors) => createCrowd(scene, () => sectors))
+  const crowd = createCrowd(scene, () =>
+    [...nodes.values()].flatMap((node) => [node.plot, node.hedge.groups[0], node.building]),
+  )
+  const crowns = forest.children.flatMap((g) =>
+    g.children
+      .filter((m) => m.geometry === foliage.grove)
+      .map((mesh) => ({ mesh, at: g.userData.middle })),
+  )
+  // Trees far off need fewer corners.
+  function thinOut(eye) {
+    for (const { mesh, at } of crowns)
+      mesh.geometry =
+        eye && Math.hypot(at[0] - eye.x, at[1] - eye.z) > 48 ? foliage.far : foliage.grove
+  }
   function endFade(f) {
     fading.delete(f)
     for (const { groups, veil } of f.sheets) {
@@ -839,7 +859,10 @@ export function world(canvas) {
       0.149 + (cut && (preview ?? houses[mine])?.plans ? standOf(state.level) : 0),
       plots[mine].z,
     )
-    if (changed) invalidate()
+    if (changed) {
+      crowd.stale()
+      invalidate()
+    }
   }
   // Most doors turn on their hinges, a paper one slides along the wall.
   function turnLeaf({ group, along, hinge }, by) {
@@ -1030,17 +1053,10 @@ export function world(canvas) {
     if (tier && outside && !still && owed > 0.03) {
       air.time.value += owed
       dirty = true
-      timed.frames++
-      timed.seconds += owed
       owed = 0
-      if (timed.seconds > 2.5) {
-        if (!fixed && timed.seconds / timed.frames > 0.05) setTier(tier - 1)
-        timed = { frames: 0, seconds: 0 }
-      }
-    } else if (owed > 1 || still) {
-      owed = 0
-      timed = { frames: 0, seconds: 0 }
-    }
+    } else if (owed > 1 || still) owed = 0
+    if (tier && outside && !still) pace.frame(seconds)
+    else pace.pause()
     settle(seconds)
     if (glow.visible) {
       pulse += seconds
@@ -1183,7 +1199,10 @@ export function world(canvas) {
     !walk && !aerial && !showcase && cut && level === cellar
   function draw(state) {
     // A picture covers the village until someone goes in.
-    if (state.title) return invalidate()
+    if (state.title) {
+      due = false
+      return invalidate()
+    }
     const { walk, inside, pos, mine, yaw, pitch, zoom, cut } = state
     const aspect = innerWidth / innerHeight
     const f = walk ? pos : plots[mine]
@@ -1417,6 +1436,20 @@ export function world(canvas) {
       sun.position.copy(target).addScaledVector(from, range * 2.2 + 8)
       renderer.shadowMap.needsUpdate = true
     }
+    thinOut(camera === perspective && f)
+    high = !!state.aerial && zoom < 0.55
+    camera.updateMatrixWorld()
+    due = true
+  }
+  // However often the view changed since the last frame, it is drawn once.
+  let due = false,
+    high = false
+  function present() {
+    if (!due) return
+    due = false
+    const lots = high && !fading.size && !settling.size
+    for (const wood of woods) wood.show(lots)
+    crowd.show(lots)
     renderer.render(scene, camera)
   }
   function point(x, y, level = 0.1) {
@@ -1452,7 +1485,10 @@ export function world(canvas) {
   function pickObject(x, y, id, walls = false) {
     const ray = new T.Raycaster()
     ray.setFromCamera(new T.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), camera)
-    const hits = ray.intersectObject(nodes.get(id).building)
+    const { building } = nodes.get(id)
+    // It may have been built since the last frame.
+    building.updateWorldMatrix(true, true)
+    const hits = ray.intersectObject(building)
     for (const hit of hits) {
       // Soft shadows on the ground are not things.
       if (hit.object.userData.soft) continue
@@ -1484,6 +1520,7 @@ export function world(canvas) {
   return {
     refresh,
     draw,
+    present,
     resize,
     point,
     pickObject,
