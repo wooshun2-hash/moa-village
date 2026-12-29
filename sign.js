@@ -39,7 +39,7 @@ function plate(number, name, redraw) {
     draw()
     redraw()
   })
-  const material = painted(new T.MeshStandardMaterial({ map, roughness: 0.7 }))
+  const material = painted(new T.MeshLambertMaterial({ map }))
   plates.set(key, material)
   return material
 }

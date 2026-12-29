@@ -1,6 +1,6 @@
 import { painted } from './look.js'
 import { drawPattern } from './patterns.js'
-import { CanvasTexture, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
+import { CanvasTexture, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace } from 'three'
 const cache = new Map()
 // `tinted` makes the pattern in greys, so that a chosen colour comes out as that colour.
 export function surface(type, i, tinted = false) {
@@ -63,7 +63,7 @@ export function surface(type, i, tinted = false) {
   map.wrapS = map.wrapT = RepeatWrapping
   map.colorSpace = SRGBColorSpace
   map.anisotropy = 8
-  const material = painted(new MeshStandardMaterial({ map, roughness: 0.95 }))
+  const material = painted(new MeshLambertMaterial({ map }))
   cache.set(key, material)
   return material
 }

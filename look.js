@@ -1,8 +1,9 @@
 // Light, wind and materials shared by everything drawn in the village.
 import * as T from 'three'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
-// Soft blotches, worked out once: the shaders look them up instead of reckoning them anew for every
-// dot. They repeat after `span` steps.
+// Soft blotches (red) and a fine grain (green), worked out once: the shaders look them up instead of
+// reckoning them anew for every dot. They repeat after `span` steps.
 const blotches = (() => {
   const n = 512,
     span = 32,
@@ -25,21 +26,69 @@ const blotches = (() => {
       (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v
     )
   }
-  const data = new Uint8Array(n * n)
+  const data = new Uint8Array(n * n * 2)
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const u = (x + 0.5) / per,
         v = (y + 0.5) / per
-      data[y * n + x] =
+      const at = (y * n + x) * 2
+      data[at] =
         255 *
         (noise(u, v, span, 0) * 0.55 +
           noise(u * 2, v * 2, span * 2, 41) * 0.29 +
           noise(u * 4, v * 4, span * 4, 0) * 0.16)
+      data[at + 1] = 255 * noise(u * 8, v * 8, span * 8, 77)
     }
-  const map = new T.DataTexture(data, n, n, T.RedFormat)
+  const map = new T.DataTexture(data, n, n, T.RGFormat)
   map.wrapS = map.wrapT = T.RepeatWrapping
-  map.magFilter = map.minFilter = T.LinearFilter
-  map.needsUpdate = true
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.generateMipmaps = map.needsUpdate = true
+  return map
+})()
+// The same for leaves, all through space: tufts of them (red), and four times as fine the leaves
+// themselves (green). They repeat after 8 tufts.
+const leaves = (() => {
+  const n = 64
+  const lattice = (cells, seed) => {
+    const chance = Float32Array.from({ length: cells ** 3 }, (_, i) => {
+      const v = Math.sin(i * 12.9898 + seed) * 43758.5453
+      return v - Math.floor(v)
+    })
+    // Where between two chances each step lies, and how far on.
+    const steps = Array.from({ length: n }, (_, i) => {
+      const t = ((i + 0.5) * cells) / n,
+        a = Math.floor(t),
+        f = t - a
+      return [a, (a + 1) % cells, f * f * (3 - 2 * f)]
+    })
+    return (x, y, z) => {
+      const [a, b, u] = steps[x],
+        [c, d, v] = steps[y],
+        [e, f, w] = steps[z]
+      const row = (j, k) => {
+        const at = (k * cells + j) * cells
+        return chance[at + a] * (1 - u) + chance[at + b] * u
+      }
+      return (row(c, e) * (1 - v) + row(d, e) * v) * (1 - w) + (row(c, f) * (1 - v) + row(d, f) * v) * w
+    }
+  }
+  const tuft = lattice(8, 1),
+    leaf = lattice(32, 5)
+  const data = new Uint8Array(n ** 3 * 2)
+  let i = 0
+  for (let z = 0; z < n; z++)
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        data[i++] = 255 * tuft(x, y, z)
+        data[i++] = 255 * leaf(x, y, z)
+      }
+  const map = new T.Data3DTexture(data, n, n, n)
+  map.format = T.RGFormat
+  map.wrapS = map.wrapT = map.wrapR = T.RepeatWrapping
+  map.magFilter = T.LinearFilter
+  map.minFilter = T.LinearMipmapLinearFilter
+  map.generateMipmaps = map.needsUpdate = true
   return map
 })()
 export const air = {
@@ -67,6 +116,17 @@ T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.re
   /(float getShadow\([\s\S]*?)return mix\( 1\.0, shadow, shadowIntensity \);/g,
   `$1vec2 off = abs( shadowCoord.xy - 0.5 );
 			return mix( 1.0, shadow, shadowIntensity * smoothstep( 0.5, 0.4, max( off.x, off.y ) ) );`,
+)
+// Slower machines look a shadow up once instead of five times: its radius is 0 there.
+T.ShaderChunk.shadowmap_pars_fragment = T.ShaderChunk.shadowmap_pars_fragment.replace(
+  /float phi = [\s\S]*?\) \* 0\.2;/,
+  (soft) =>
+    `if ( shadowRadius == 0.0 ) shadow = texture( shadowMap, shadowCoord.xyz ); else { ${soft} }`,
+)
+// What faces away from the sun is dark anyway, so nobody needs to ask whether a shadow falls there.
+T.ShaderChunk.lights_fragment_begin = T.ShaderChunk.lights_fragment_begin.replaceAll(
+  '( directLight.visible && receiveShadow )',
+  '( directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 )',
 )
 // The part of the village covered by `rooms`, in quarters of a metre.
 export const roomMap = { x: -58, z: -20, w: 116, d: 144, per: 4 }
@@ -105,6 +165,8 @@ float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){return texture2D(blotches,p/32.).r;}
+// Blotches, and eight times as fine a grain.
+vec2 grain(vec2 p){return texture2D(blotches,p/32.).rg;}
 `
 // The sky as seen in direction d, down to the hills on the horizon.
 export const heavens = /* glsl */ `
@@ -212,7 +274,7 @@ export const painted = (material) =>
     ...homely,
     colour: `${homely.start}{vec3 n=faces;float side=1.-abs(n.y);
       vec2 at=abs(n.y)>.6?vWorld.xz:vec2(vWorld.x+vWorld.z,vWorld.y);
-      diffuseColor.rgb*=.93+.1*fbm(at*2.3)+.05*noise(at*17.);
+      vec2 g=grain(at*2.2);diffuseColor.rgb*=.93+.1*g.r+.05*g.g;
       diffuseColor.rgb*=mix(vec3(1.),mix(vec3(.76,.72,.77),vec3(1.),smoothstep(-.1,1.15,vWorld.y)),side*.9);
       if(shelter.x<.5){${clouds}}}`,
   })
@@ -222,13 +284,11 @@ const breeze = (strength) =>
 // Leaves glow when the sun is behind them, and get deeper towards the bottom of the crown.
 const leafy = {
   vertex: breeze(0.03),
-  head: `float hash3(vec3 p){p=fract(p*vec3(.1031,.1130,.1377)+.17);p+=dot(p,p.yzx+19.19);return fract((p.x+p.y)*p.z);}
-    float noise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 e=vec2(0,1);
-    return mix(mix(mix(hash3(i),hash3(i+e.yxx),f.x),mix(hash3(i+e.xyx),hash3(i+e.yyx),f.x),f.y),
-    mix(mix(hash3(i+e.xxy),hash3(i+e.yxy),f.x),mix(hash3(i+e.xyy),hash3(i+1.),f.x),f.y),f.z);}\n`,
+  head: 'uniform highp sampler3D leaves;\n',
+  uniforms: { leaves: { value: leaves } },
   colour: `{float h=smoothstep(-.5,.5,vLocal.y);
     diffuseColor.rgb*=mix(vec3(.6,.72,.78),vec3(1.16,1.12,.92),h);
-    float tuft=noise3(vWorld*2.7),leaf=noise3(vWorld*vec3(10.,13.,10.));
+    vec2 both=texture(leaves,vWorld*2.75/8.).rg;float tuft=both.r,leaf=both.g;
     diffuseColor.rgb*=mix(vec3(.8,.87,.93),vec3(1.12,1.1,1.),smoothstep(.3,.68,tuft));
     diffuseColor.rgb*=1.+.24*smoothstep(.56,.66,leaf)-.16*smoothstep(.42,.32,leaf);
     ${clouds}}`,
@@ -248,7 +308,9 @@ function ball(radius, detail, lumps = 0) {
       1 + lumps * (Math.sin(v.x * 7 + 1) * Math.sin(v.y * 6 + 2) + Math.sin(v.z * 8 + v.x * 3) * 0.6)
     p.setXYZ(i, v.x * radius * bump, v.y * radius * bump, v.z * radius * bump)
   }
-  return g
+  // Corners that faces share are worked out once.
+  g.deleteAttribute('uv')
+  return mergeVertices(g, 1e-3)
 }
 // A fir tier with a ragged hem.
 function firTier() {
@@ -282,8 +344,7 @@ function firTier() {
       3,
     ),
   )
-  g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(p.length * 2), 2))
-  return g
+  return mergeVertices(g, 1e-3)
 }
 export const foliage = { crown: ball(0.52, 3, 0.07), grove: ball(0.5, 2, 0.07), far: ball(0.5, 1, 0.07), fir: firTier() }
 // Panes mirror the sky by day and glow softly after dark. From inside they are see-through, and
