@@ -3721,7 +3721,8 @@ turn.onclick = async () => {
 onresize = () => {
   game.resize()
   if (s.aerial && s.fullMap) s.zoom = mapZoom()
-  render()
+  // The keyboard of a tablet changes the size as well, and a new field in its place would close it.
+  if (!front) render()
 }
 let last = 0,
   // Whether houses of others have changed since the village was last drawn.
