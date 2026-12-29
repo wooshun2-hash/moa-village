@@ -97,6 +97,8 @@ const within = (n, low, high) => Number.isInteger(n) && n >= low && n <= high
 // A lesson goes from the teacher's slides over building to visiting each other.
 export const [gather, explain, build, visit] = [0, 1, 2, 3]
 export const mostSlides = 20
+// A child opens their house on another device with their name and four digits of their own.
+const validPin = (pin) => typeof pin === 'string' && /^\d{4}$/.test(pin)
 // How long a nickname may be. Some from before this limit have up to ten letters and stay as they are.
 export const longestName = 6
 const slideText = (text, most) =>
@@ -137,6 +139,9 @@ export class Room {
     )
     // Kept apart from plots so that rooms made before recovery codes need no migration.
     sql.exec('CREATE TABLE IF NOT EXISTS recovery (id INTEGER PRIMARY KEY, code TEXT NOT NULL)')
+    // An empty one waits for the child to choose anew. Houses from before there were any have none and
+    // open with the recovery code.
+    sql.exec('CREATE TABLE IF NOT EXISTS pins (id INTEGER PRIMARY KEY, pin TEXT NOT NULL)')
     sql.exec('CREATE TABLE IF NOT EXISTS meta (name TEXT PRIMARY KEY, value TEXT NOT NULL)')
     // Houses still being built. Classmates only learn that a gift box stands there.
     sql.exec('CREATE TABLE IF NOT EXISTS wrapped (id INTEGER PRIMARY KEY)')
@@ -151,6 +156,7 @@ export class Room {
     // What the teacher put on the slides.
     sql.exec('CREATE TABLE IF NOT EXISTS pictures (id TEXT PRIMARY KEY, data TEXT NOT NULL)')
     this.misses = []
+    this.wrongPins = new Map()
     this.seals = new Map()
   }
   // The mark of a house as it is kept, worked out once for as long as the house stays the same.
@@ -228,7 +234,7 @@ export class Room {
     return true
   }
   clear() {
-    for (const table of ['plots', 'recovery', 'wrapped', 'praise', 'letters', 'pictures', 'meta'])
+    for (const table of ['plots', 'recovery', 'pins', 'wrapped', 'praise', 'letters', 'pictures', 'meta'])
       this.sql.exec('DELETE FROM ' + table)
     for (const client of this.ctx.getWebSockets()) {
       client.serializeAttachment(null)
@@ -259,6 +265,38 @@ export class Room {
       socket.close(4006, 'code')
     }
     return false
+  }
+  pins() {
+    return new Map(this.rows('SELECT * FROM pins').map((r) => [r.id, r.pin]))
+  }
+  setPin(id, pin) {
+    this.sql.exec('INSERT OR REPLACE INTO pins VALUES(?,?)', id, pin)
+  }
+  // Five wrong ones a minute for each house, so that one child's slips do not shut out the class.
+  unlock(socket, id, pin) {
+    const now = Date.now()
+    const wrong = (this.wrongPins.get(id) ?? []).filter((t) => now - t < 60000)
+    this.wrongPins.set(id, wrong)
+    if (wrong.length >= 5) socket.close(4007, 'wait')
+    else if (validPin(pin) && this.pins().get(id) === pin) {
+      this.wrongPins.delete(id)
+      return true
+    } else {
+      wrong.push(now)
+      socket.close(4006, 'code')
+    }
+    return false
+  }
+  // Who lives here, for the child who is about to press their own name. `by` is what opens the house:
+  // the digits, the recovery code, or nothing until new digits are chosen.
+  callOver(socket) {
+    if (!this.exists()) return socket.close(4008, 'missing')
+    const pins = this.pins()
+    const list = this.rows('SELECT id, name FROM plots').map(({ id, name }) => ({
+      name,
+      by: pins.get(id) ? 'pin' : pins.has(id) ? 'new' : 'code',
+    }))
+    socket.send(JSON.stringify({ type: 'who', list, locked: this.settings().locked }))
   }
   wrapped() {
     return new Set(this.rows('SELECT id FROM wrapped').map((r) => r.id))
@@ -501,6 +539,8 @@ export class Room {
       if (typeof data.locked === 'boolean') this.set('locked', data.locked ? '1' : '0')
     }
     if (data.type === 'evict') this.evict(data.id, data.name)
+    if (data.type === 'unpin' && this.rows('SELECT id FROM plots WHERE id=?', Number(data.id)).length)
+      this.setPin(Number(data.id), '')
     if (data.type === 'lesson' && this.get('key')) this.conduct(data)
     if (data.type === 'deck' && this.get('key')) this.present(data.deck)
     if (data.type === 'view' && this.get('key')) this.lead(data.view)
@@ -514,17 +554,19 @@ export class Room {
     }
     if (data.type === 'praise' && this.get('key')) this.praise(-1, data)
     if (data.type === 'letter' && this.get('key')) this.write(socket, -1, data)
-    if (['settings', 'evict', 'members'].includes(data.type)) this.members(socket)
+    if (['settings', 'evict', 'unpin', 'members'].includes(data.type)) this.members(socket)
   }
   members(socket) {
     const online = new Set(this.ctx.getWebSockets().map((c) => c.deserializeAttachment()?.id)),
-      wrapped = this.wrapped()
+      wrapped = this.wrapped(),
+      pins = this.pins()
     const list = this.rows('SELECT id, name FROM plots ORDER BY id').map(({ id, name }) => ({
       id,
       name,
       code: this.recoveryCode(id),
       online: online.has(id),
       gift: wrapped.has(id),
+      pin: pins.get(id) ? 'set' : pins.has(id) ? 'new' : null,
     }))
     socket.send(JSON.stringify({ type: 'members', list, ...this.settings() }))
   }
@@ -533,6 +575,8 @@ export class Room {
     if (!this.rows('SELECT id FROM plots WHERE id=? AND name=?', id, name).length) return
     this.sql.exec('DELETE FROM plots WHERE id=?', id)
     this.sql.exec('DELETE FROM recovery WHERE id=?', id)
+    this.sql.exec('DELETE FROM pins WHERE id=?', id)
+    this.wrongPins.delete(id)
     this.sql.exec('DELETE FROM wrapped WHERE id=?', id)
     this.sql.exec('DELETE FROM praise WHERE house=? OR visitor=?', id, id)
     const friends = this.letters(id).map((l) => (l.house === id ? l.writer : l.house))
@@ -595,7 +639,12 @@ export class Room {
     if (data.recover != null) {
       if (!this.guess(socket, () => named && same(data.recover, this.recoveryCode(named.id)))) return
       existing = named
-    }
+    } else if (data.pin != null) {
+      // Asked for even on a device that holds the key: children share those.
+      if (!named) return socket.close(4006, 'code')
+      if (!this.unlock(socket, named.id, data.pin)) return
+      existing = named
+    } else if (validPin(data.newPin) && named && this.pins().get(named.id) === '') existing = named
     // Checked before space is, so a returning child is asked for a code even in a full village.
     if (named && named !== existing) return socket.close(4002, 'nickname')
     if (!existing && this.settings().locked) return socket.close(4009, 'locked')
@@ -610,6 +659,7 @@ export class Room {
       JSON.stringify(house),
     )
     if (!existing) this.sql.exec('INSERT OR REPLACE INTO wrapped VALUES(?)', id)
+    if (validPin(data.newPin) && !this.pins().get(id)) this.setPin(id, data.newPin)
     for (const other of this.ctx.getWebSockets()) {
       if (other.deserializeAttachment()?.id !== id) continue
       other.serializeAttachment(null)
@@ -629,6 +679,7 @@ export class Room {
         posted: this.posted(),
         letters: this.letters(id),
         recovery: this.recoveryCode(id),
+        pinned: !!this.pins().get(id),
         fresh: !existing,
         // Older rooms have no teacher, so whoever settled first looks after them.
         host: id === home && !this.get('key'),
@@ -647,16 +698,18 @@ export class Room {
     try {
       const data = JSON.parse(raw)
       if (player && data.type === 'houses') return this.lend(socket, player, data.ids)
+      if (!player && data.type === 'who') return this.callOver(socket)
       if (!player || player.choosing) return this.join(socket, data)
       if (player.teacher) return this.manage(socket, data)
       const { id, name } = player
       if (
         id === home &&
-        ['members', 'evict'].includes(data.type) &&
+        ['members', 'evict', 'unpin'].includes(data.type) &&
         !this.get('key') &&
         data.id !== home
       )
         return this.manage(socket, data)
+      if (data.type === 'pin') return void (validPin(data.pin) && this.setPin(id, data.pin))
       if (data.type === 'picture') return this.picture(socket, data.id)
       if (data.type === 'praise') return this.praise(id, data)
       if (data.type === 'letter') return this.write(socket, id, data)

@@ -4,6 +4,7 @@ import {
   CloudUpload,
   LogOut,
   UserRound,
+  UserRoundPlus,
   DoorOpen,
   Copy,
   Delete,
@@ -84,7 +85,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
   }
   const errorLine = (message) => (message ? '<p class="wrong">' + message + '</p>' : '')
   // Where the child is between the title and the village, and what they have typed so far.
-  let at = { step: 'title', code: '', name: '' }
+  let at = { step: 'title', code: '', name: '', pin: '', list: null }
   const go = (step, more) => (at = { ...at, message: '', busy: false, ...more, step })
   const paper = (page, name) =>
     '<a href="https://chubbyedu.com/' +
@@ -157,46 +158,99 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     '" autocomplete="off" autocapitalize="characters" spellcheck="false" required ' +
     extra +
     '><span>' +
-    cells(value) +
+    cells(value, name === 'pin' ? 4 : 6) +
     '</span></label>'
-  const cells = (value) =>
-    Array.from({ length: Math.max(6, value.length) }, (_, i) => {
+  // Digits that open a house are hidden from whoever sits beside the child.
+  const cells = (value, least = 6, veiled = at.step === 'pin') =>
+    Array.from({ length: Math.max(least, value.length) }, (_, i) => {
       const next = i === value.length ? ' class="next"' : ''
-      return '<i' + next + '>' + safe(value[i] ?? '') + '</i>'
+      return '<i' + next + '>' + safe(veiled && value[i] ? '●' : (value[i] ?? '')) + '</i>'
     }).join('')
   function type(input) {
-    input.value = input.value.toUpperCase().replace(/[^A-Z0-9]/g, '')
-    if (input.name === 'code') at.code = input.value
-    input.nextElementSibling.innerHTML = cells(input.value)
+    const pin = input.name === 'pin'
+    input.value = input.value.toUpperCase().replace(pin ? /\D/g : /[^A-Z0-9]/g, '')
+    if (input.name in at) at[input.name] = input.value
+    input.nextElementSibling.innerHTML = cells(input.value, pin ? 4 : 6)
   }
+  const keypad = (corner) =>
+    '<div class="keys">' +
+    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => button('digit:' + n, null, String(n))).join('') +
+    corner +
+    button('digit:0', null, '0') +
+    button('digit:back', Delete, '', '지우기') +
+    '</div>'
+  const pinSlots = (value = '') =>
+    slots('pin', value, 'minlength="4" maxlength="4" aria-label="비밀번호" inputmode="numeric"')
+  // Everyone who has a house here. Pressing a name is quicker than writing it, and no slip of a
+  // finger makes a second house.
+  function whoStep() {
+    const { list, locked } = at
+    const last = read('room', null)
+    const mine = !last?.teacher && last?.code === at.code && list?.some((m) => m.name === last.name)
+    return (
+      '<div class="roll"><h2>내 이름을 눌러요</h2>' +
+      (at.message ? errorLine(at.message) : '<p>' + safe(at.code) + ' 마을</p>') +
+      (list
+        ? (mine ? button('resume', null, safe(last.name) + '의 집 이어하기', '이어하기', 'go') : '') +
+          '<div class="mates">' +
+          list.map((m, i) => button('itsMe:' + i, null, '<b>' + safe(m.name) + '</b>', '')).join('') +
+          '</div>' +
+          (locked || list.length >= plots.length
+            ? '<p class="hint">지금은 새 친구가 들어올 수 없어요</p>'
+            : button('firstTime', UserRoundPlus, '처음 왔어요', '처음 왔어요', mine ? 'plain' : 'go'))
+        : '<div class="mates">' + '<i></i>'.repeat(9) + '</div>') +
+      '</div>'
+    )
+  }
+  const pinStep = () =>
+    '<form id="pinStep"><h2>' +
+    safe(at.name) +
+    '의 비밀번호</h2>' +
+    (errorLine(at.message) || '<p>숫자 4자리를 눌러요</p>') +
+    pinSlots(at.pin) +
+    keypad(button('forgot', null, '몰라요', '비밀번호를 잊었어요', 'small')) +
+    '<button class="go"' +
+    (at.busy ? ' disabled' : '') +
+    '>들어가기</button></form>'
+  const newPinStep = () =>
+    '<form id="newPinStep"><h2>비밀번호를 정해요</h2>' +
+    (errorLine(at.message) || '<p>다음에 내 집을 열 때 써요. 잊지 않을 숫자 4자리로!</p>') +
+    pinSlots(at.pin) +
+    keypad('<span></span>') +
+    '<button class="go"' +
+    (at.busy ? ' disabled>들어가는 중' : '>이걸로 할래요') +
+    '</button></form>'
   const codeStep = () =>
     '<form id="codeForm"><h2>방 코드를 입력하세요</h2>' +
     (errorLine(at.message) || '<p>선생님이 알려준 숫자 6자리예요</p>') +
     slots('code', at.code, 'minlength="4" maxlength="10" aria-label="방 코드" inputmode="numeric"') +
-    '<div class="keys">' +
-    [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => button('digit:' + n, null, String(n))).join('') +
-    button('digit:abc', null, 'ABC', '글자판 열기', 'small') +
-    button('digit:0', null, '0') +
-    button('digit:back', Delete, '', '지우기') +
-    '</div><button class="go">다음</button></form>'
+    keypad(button('digit:abc', null, 'ABC', '글자판 열기', 'small')) +
+    '<button class="go">다음</button></form>'
   const nameStep = () =>
     '<form id="nameForm"><h2>별명을 알려 주세요</h2>' +
     (errorLine(at.message) || '<p>친구들에게 이 이름으로 보여요</p>') +
     '<input name="name" aria-label="별명" required maxlength="6" autocomplete="off" placeholder="6자까지" value="' +
     safe(at.name) +
-    '"><button class="go"' +
-    (at.busy ? ' disabled>들어가는 중' : '>' + safe(at.code) + ' 마을 들어가기') +
-    '</button></form>'
+    '"><button class="go">다음</button></form>'
   function front(me) {
     const { step } = at
     return (
       '<section class="front at-' +
       step +
+      (step === 'pin' || step === 'newPin' ? ' at-code' : '') +
       '">' +
       (step === 'title'
         ? ''
-        : button(step === 'name' ? 'toCode' : 'toTitle', ArrowLeft, '', '뒤로', 'back')) +
-      { title, code: codeStep, name: nameStep }[step](me) +
+        : button(
+            step === 'code' ? 'toTitle' : step === 'who' || !at.list?.length ? 'toCode' : 'toWho',
+            ArrowLeft,
+            '',
+            '뒤로',
+            'back',
+          )) +
+      { title, code: codeStep, who: whoStep, name: nameStep, pin: pinStep, newPin: newPinStep }[step](
+        me,
+      ) +
       '</section>'
     )
   }
@@ -310,9 +364,20 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
           '<small>' +
           plots[m.id].name +
           (m.gift ? '' : ' · 완성') +
-          '</small></span><b>' +
-          safe(m.code) +
-          '</b>' +
+          '</small></span>' +
+          (m.pin
+            ? button(
+                'unpin:' + m.id,
+                KeyRound,
+                m.pin === 'new' ? '새로 정하는 중' : '비밀번호 초기화',
+                m.name + '의 비밀번호 새로 정하기',
+                'soft key',
+                m.pin === 'new',
+              )
+            : '<b>' +
+              safe(m.code) +
+              '</b>' +
+              button('unpin:' + m.id, KeyRound, '', m.name + '의 비밀번호 새로 정하기', 'soft')) +
           (m.id === mine
             ? '<em>관리자</em>'
             : button('evict:' + m.id, Trash2, '', m.name + '의 자리 비우기', 'soft')) +
@@ -361,7 +426,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
         (desk.list.length
           ? '<div class="members">' +
             memberRows(desk.list) +
-            '</div><p class="hint">이름 옆 글자는 복구 코드예요. 학생이 잊으면 알려 주세요.</p>'
+            '</div><p class="hint">비밀번호를 잊은 학생은 초기화해 주세요. 자기 이름을 누르고 새로 정하면 돼요.</p>'
           : '<div class="nobody"><b>아직 아무도 없어요</b><p>QR을 찍거나 방 코드를 입력하면 여기에 나타나요</p></div>') +
         '</div></div>',
       'room',
@@ -373,7 +438,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
   function memberList(list, mine) {
     modal(
       '우리 반 관리',
-      '<p>복구 코드를 잊은 친구에게 알려주세요. 이 화면은 친구들에게 보이지 않게 해 주세요.</p>' +
+      '<p>비밀번호를 잊은 친구는 초기화해 주세요. 자기 이름을 누르고 새로 정하면 돼요.</p>' +
         memberRows(list, mine),
     )
   }
@@ -425,6 +490,7 @@ export function createLobby({ button, modal, safe, svg, read, store }) {
     at: () => at,
     type,
     slots,
+    pinSlots,
     teacherForm,
     roomsForm,
     doors,

@@ -1104,6 +1104,57 @@ main:has(.front)::before {
 #nameForm input::placeholder {
   color: #b9c3bc;
 }
+/* The class called over: a child who comes back presses their name. */
+.roll {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 48px;
+  animation: slide 0.3s ease-out;
+}
+.roll h2,
+.roll p {
+  margin: 0;
+}
+.roll > .go,
+.roll > .plain {
+  flex: none;
+  margin: 0;
+}
+.roll .wrong {
+  color: #c53d22;
+  font-size: 15px;
+  font-weight: 600;
+}
+.mates {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 52px;
+  gap: 8px;
+}
+.mates button,
+.mates i {
+  min-width: 0;
+  min-height: 0;
+  padding: 0 6px;
+  border-radius: 14px;
+  background: #eef2ef;
+}
+.mates b {
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mates button:hover {
+  background: #dcebe2;
+}
 .slots {
   position: relative;
   display: block;
@@ -1404,6 +1455,12 @@ dialog .desk .roster {
   min-height: 36px;
   color: #93a198;
   background: none;
+}
+.roster .member > .key {
+  width: auto;
+  margin-left: auto;
+  padding: 0 8px;
+  font-size: 13px;
 }
 .roster .member svg {
   width: 17px;
@@ -1802,6 +1859,15 @@ dialog[open] {
   }
 }
 /* A phone on its side: little height, so controls spread sideways instead of stacking. */
+@media (max-height: 560px) {
+  .front:not(.at-title) {
+    padding: 32px 40px 24px;
+  }
+  .front:not(.at-title) form,
+  .roll {
+    padding-top: 36px;
+  }
+}
 @media (max-height: 480px) {
   #brand,
   .modes,
@@ -1905,8 +1971,27 @@ dialog[open] {
   .front.at-code {
     width: min(600px, 100vw - 20px);
   }
-  .front form {
+  .front form,
+  .roll {
     padding-top: 36px;
+  }
+  .front.at-who {
+    width: min(640px, 100vw - 20px);
+    padding: 20px 28px 18px;
+  }
+  .roll {
+    gap: 8px;
+  }
+  .front .roll p {
+    margin: 0;
+    font-size: 14px;
+  }
+  .mates {
+    grid-template-columns: repeat(5, 1fr);
+    grid-auto-rows: 44px;
+  }
+  .mates b {
+    font-size: 16px;
   }
   .at-code form {
     display: grid;
