@@ -44,3 +44,25 @@ test('chosen by hand it stays as chosen', () => {
   for (let i = 0; i < 500; i++) pace.frame(0.01)
   assert.equal(step, steps.at(-1))
 })
+
+test('it begins near where the machine ended up before, and says where it ends up now', () => {
+  let step
+  const found = []
+  const pace = createPace(
+    (s) => (step = steps.indexOf(s)),
+    (n) => found.push(n),
+  )
+  const go = (cost, last) => {
+    pace.start(true, last)
+    const first = step
+    for (let t = 0; t < 20; t += cost(step)) pace.frame(cost(step))
+    return [first, step, found.at(-1)]
+  }
+  assert.deepEqual(go(() => 0.0167, undefined), [0, 0, 0])
+  assert.deepEqual(go((s) => (s < 3 ? 0.03 : 0.0167), 3), [2, 3, 3])
+  assert.deepEqual(go(() => 0.0167, 3), [2, 2, 2])
+  assert.equal(go(() => 0.0167, 5)[0], 3)
+})
+test('a very slow machine takes two steps at once', () => {
+  assert.deepEqual(run((s) => (s < 3 ? 0.045 - s * 0.006 : 0.0167)), [0, 2, 3])
+})

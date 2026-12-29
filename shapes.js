@@ -13,6 +13,7 @@ import {
   pool,
 } from './look.js'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Outlines cut from a board, each one unit wide, high and thick.
 function board(draw, lying = false) {
@@ -30,6 +31,8 @@ const geometries = {
   ball: new T.DodecahedronGeometry(0.52, 0),
   soft: new T.DodecahedronGeometry(0.5, 1),
   cylinder: new T.CylinderGeometry(0.5, 0.5, 1, 12),
+  // A cylinder seen from afar.
+  post: new T.CylinderGeometry(0.52, 0.52, 1, 6),
   cone: new T.CylinderGeometry(0.04, 0.5, 1, 9),
   pot: new T.CylinderGeometry(0.5, 0.37, 1, 10),
   disk: new T.CylinderGeometry(0.5, 0.5, 1, 32),
@@ -82,7 +85,19 @@ Object.assign(geometries, foliage, {
   water: geometries.disk,
   pool: geometries.box,
 })
-const material = painted(new T.MeshStandardMaterial({ roughness: 1, flatShading: true }))
+const material = painted(new T.MeshLambertMaterial({ flatShading: true }))
+// Its faces are flat, so the corners of what bulges need not be kept once for every face. That leaves
+// a graphics card a fifth of them to work out.
+const lean = Object.fromEntries(
+  ['round', 'ball', 'soft', 'cylinder', 'post', 'cone', 'pot'].map((type) => {
+    const g = new T.BufferGeometry().setAttribute('position', geometries[type].attributes.position)
+    g.setIndex(geometries[type].index)
+    const slim = mergeVertices(g, 1e-3)
+    // Only shadows ask for the way a corner points.
+    slim.computeVertexNormals()
+    return [type, slim]
+  }),
+)
 const special = {
   glass: glazing,
   pane: glazing,
@@ -244,7 +259,7 @@ export class Model {
     this.shape('ball', ...args)
   }
   cyl(...args) {
-    this.shape('cylinder', ...args)
+    this.shape(this.simple ? 'post' : 'cylinder', ...args)
   }
   shadow(x, y, z, w, d) {
     this.shape('shade', 0xffffff, x, y + 0.012, z, w, 1, d)
@@ -270,9 +285,10 @@ export class Model {
       g.add(m)
     }
     for (const [type, list] of Object.entries(parts)) {
+      const look = type === 'shade' ? shade : (special[type] ?? this.finishes[type] ?? material)
       const m = new T.InstancedMesh(
-        geometries[type] ?? geometries.box,
-        type === 'shade' ? shade : (special[type] ?? this.finishes[type] ?? material),
+        (look === material && lean[type]) || (geometries[type] ?? geometries.box),
+        look,
         list.length,
       )
       m.userData.picks = list.map((p) => p[2])

@@ -419,7 +419,12 @@ const moods = {
   },
 }
 export function world(canvas) {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    antialias: true,
+    alpha: false,
+    powerPreference: 'high-performance',
+  })
   // Asking each shader how it went holds everything up while they are made.
   renderer.debug.checkShaderErrors = !!import.meta.env?.DEV
   renderer.shadowMap.enabled = true
@@ -474,9 +479,11 @@ export function world(canvas) {
   // How much the machine can afford: 2 everything, 1 less grass and simpler shadows, 0 a still picture.
   let tier = 2,
     sharp = 1.25
-  const pace = createPace((step) => {
+  let remember = () => {}
+  function afford(step) {
     ;[tier, sharp] = step
     air.wind.value = Number(tier > 0)
+    sun.shadow.radius = tier === 2 ? 1.7 : 0
     const size = tier === 2 ? 2048 : 1024
     if (sun.shadow.mapSize.x !== size) {
       sun.shadow.mapSize.set(size, size)
@@ -484,12 +491,15 @@ export function world(canvas) {
       sun.shadow.map = null
     }
     resize()
-  })
+  }
+  const pace = createPace(afford, (n) => remember(n))
   // 'auto' starts with everything and steps down if frames come slowly.
-  function setEffects(choice) {
+  // It begins near the step that suited this machine before, and `note` hears which one does now.
+  function setEffects(choice, before, note = () => {}) {
+    remember = note
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches
     if (choice === 'low' || (choice === 'auto' && calm)) pace.still()
-    else pace.start(choice === 'auto')
+    else pace.start(choice === 'auto', choice === 'auto' ? before : 0)
   }
   const streets = commonGround()
   const forest = woodland()
@@ -579,8 +589,9 @@ export function world(canvas) {
   // Trees far off need fewer corners.
   function thinOut(eye) {
     for (const { mesh, at } of crowns)
-      mesh.geometry =
-        eye && Math.hypot(at[0] - eye.x, at[1] - eye.z) > 48 ? foliage.far : foliage.grove
+      mesh.geometry = (eye ? Math.hypot(at[0] - eye.x, at[1] - eye.z) > 34 : tier < 2)
+        ? foliage.far
+        : foliage.grove
   }
   function endFade(f) {
     fading.delete(f)
@@ -1405,6 +1416,7 @@ export function world(canvas) {
       grass: state.aerial ? 0 : [0, 0.4, 1][tier],
       view: camera.position,
       focus: f,
+      yaw,
       ortho: camera === ortho,
     })
     const wide = state.aerial && zoom < 0.7

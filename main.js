@@ -298,11 +298,17 @@ function toast(text) {
   toastTimer = setTimeout(() => ($('#toast').className = ''), text.length > 30 ? 4500 : 2400)
 }
 const noises = createSound(() => sound)
+// A slow machine need not find out anew each time how much it can draw.
+let pace = read('pace', 0)
+const setEffects = () =>
+  game.setEffects(effects, pace, (n) => {
+    if (n !== pace) store('pace', (pace = n))
+  })
 async function buildWorld() {
   const create = await world
   scene = create(canvas)
   game.setMood(mood)
-  game.setEffects(effects)
+  setEffects()
 }
 if (demo) await buildWorld()
 const lobby = createLobby({ button, modal, safe, svg, read, store })
@@ -2687,7 +2693,7 @@ function action(id, arg) {
     case 'effects':
       effects = arg
       store('effects', effects)
-      game.setEffects(effects)
+      setEffects()
       settings()
       break
     case 'console':

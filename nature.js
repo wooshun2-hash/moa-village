@@ -59,22 +59,24 @@ export function createNature(scene) {
       return mix(c,vec3(.55,.68,.19),.45*smoothstep(.52,.8,mid));}`
   // The ground is open where a stair goes down into a cellar.
   const pit = { value: new T.Vector4() }
-  const ground = new T.Mesh(
-    new T.PlaneGeometry(540, 540).rotateX(-Math.PI / 2),
+  const lawns = (hole) =>
     patch(new T.MeshLambertMaterial(), {
       head: head + 'uniform vec4 pit;',
       uniforms: { ...maps, pit },
-      colour: `if(all(greaterThan(vWorld.xz,pit.xy))&&all(lessThan(vWorld.xz,pit.zw)))discard;
-        {vec2 p=vWorld.xz;vec3 c=lawn(p);
-        c*=.9+.2*noise(p*vec2(13.,5.));c*=.93+.14*noise(p*31.);
+      colour: `${hole}{vec2 p=vWorld.xz;vec3 c=lawn(p);
+        vec2 fine=grain(p*3.7);
+        c*=.9+.2*grain(p*vec2(1.6,.62)).g;c*=.93+.14*fine.g;
         float near=texture2D(paths,onMap(p)).r;
-        float worn=smoothstep(.3,.62,near+.32*(noise(p*3.3)-.5)+.2*(noise(p*11.)-.5));
-        c=mix(c,vec3(.71,.54,.28)*(.9+.2*noise(p*9.)),worn*.85);
+        float worn=smoothstep(.3,.62,near+.55*(fine.r-.5));
+        c=mix(c,vec3(.71,.54,.28)*(.9+.2*fine.r),worn*.85);
         c*=1.-.26*smoothstep(.1,.35,near)*(1.-worn);
         c*=1.-.17*smoothstep(.5,.72,fbm(p*.045+time*vec2(.012,.006)));
         diffuseColor.rgb=c;}`,
-    }),
-  )
+    })
+  // A shader that can leave dots out is slower to draw, so the one with the hole has its own.
+  const whole = lawns(''),
+    dug = lawns('if(all(greaterThan(vWorld.xz,pit.xy))&&all(lessThan(vWorld.xz,pit.zw)))discard;')
+  const ground = new T.Mesh(new T.PlaneGeometry(540, 540).rotateX(-Math.PI / 2), whole)
   ground.position.z = 52
   ground.receiveShadow = true
 
@@ -118,6 +120,7 @@ export function createNature(scene) {
 
   // Tufts wrap around whoever is looking, so a few thousand cover the whole village.
   const reach = { value: 30 },
+    ahead = { value: new T.Vector2() },
     centre = { value: new T.Vector2() }
   const blade = []
   const tint = []
@@ -153,7 +156,7 @@ export function createNature(scene) {
     tuft,
     patch(new T.MeshLambertMaterial({ side: T.DoubleSide }), {
       head: head + 'varying vec3 vTuft;\n',
-      uniforms: { ...maps, reach, centre },
+      uniforms: { ...maps, reach, centre, ahead },
       vertex: '',
       colour: `diffuseColor.rgb=vTuft;diffuseColor.rgb*=1.-.17*smoothstep(.5,.72,fbm(vWorld.xz*.045+time*vec2(.012,.006)));`,
     }),
@@ -164,20 +167,23 @@ export function createNature(scene) {
     shader.vertexShader = shader.vertexShader
       .replace(
         'varying vec3 vTuft;',
-        'varying vec3 vTuft;attribute vec3 seed;uniform float reach;uniform vec2 centre;',
+        'varying vec3 vTuft;attribute vec3 seed;uniform float reach;uniform vec2 centre,ahead;',
       )
       .replace(
         '#include <begin_vertex>',
         `vec2 home=centre+mod(seed.xy*reach-centre,reach)-reach*.5;
-        float grow=smoothstep(.34,.1,texture2D(paths,onMap(home)).r)*step(texture2D(built,onMap(home)).r,.1);
+        // Nothing is worked out for tufts behind the viewer or too far off.
+        vec2 way=home-centre;float grow=0.;vTuft=vec3(0.);
+        if(dot(way,ahead)>-2.5&&length(way)<reach*.5){
+        grow=smoothstep(.34,.1,texture2D(paths,onMap(home)).r)*step(texture2D(built,onMap(home)).r,.1);
         grow*=.35+.65*smoothstep(.3,.62,fbm(home*.42+3.));
-        grow*=smoothstep(reach*.5,reach*.4,length(home-centre));
+        grow*=smoothstep(reach*.5,reach*.4,length(way));
+        vTuft=lawn(home)*mix(.72,1.38,position.y)+vec3(.05,.05,0.)*position.y;}
         float turn=seed.z*6.28;mat2 spin=mat2(cos(turn),-sin(turn),sin(turn),cos(turn));
         vec3 transformed=position*vec3(1.6,.24*(.7+.6*seed.z),1.6)*grow;transformed.xz=spin*transformed.xz;
         float gust=sin(time*1.9+home.x*.6+home.y*.4)+.6*sin(time*4.3+home.x*1.7);
         transformed.xz+=position.y*position.y*grow*wind*gust*vec2(.05,.03);
-        transformed.xz+=home;
-        vTuft=lawn(home)*mix(.72,1.38,position.y)+vec3(.05,.05,0.)*position.y;`,
+        transformed.xz+=home;`,
       )
     // Both sides of a blade catch the light alike, else those turned away look like black splinters.
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -197,7 +203,7 @@ export function createNature(scene) {
       depthWrite: false,
       uniforms: air,
       vertexShader:
-        'varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+        'varying vec3 dir;void main(){dir=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}',
       fragmentShader:
         'varying vec3 dir;uniform float time,night;uniform vec3 sunDir,sunColor,zenith,horizon;' +
         noise +
@@ -210,7 +216,11 @@ export function createNature(scene) {
     }),
   )
   dome.frustumCulled = false
-  dome.renderOrder = -10
+  // What covers much is drawn after what may stand before it, and the sky behind it all, so that
+  // hardly anything is worked out only to be painted over.
+  grass.renderOrder = water.renderOrder = 1
+  ground.renderOrder = 2
+  dome.renderOrder = 3
   const life = drifting()
   let thick = 0
   scene.add(ground, water, grass, dome, life.group)
@@ -228,8 +238,11 @@ export function createNature(scene) {
         }
       built.value.needsUpdate = true
     },
-    dig: (hole) => pit.value.set(...(hole ?? [0, 0, 0, 0])),
-    show({ under, outside, grass: amount, view, focus, ortho }) {
+    dig(hole) {
+      ground.material = hole ? dug : whole
+      if (hole) pit.value.set(...hole)
+    },
+    show({ under, outside, grass: amount, view, focus, yaw, ortho }) {
       ground.visible = !under
       water.visible = outside
       dome.visible = !ortho
@@ -241,6 +254,7 @@ export function createNature(scene) {
       tuft.instanceCount = Math.round(most * thick)
       reach.value = ortho ? 34 : 26
       centre.value.set(focus.x, focus.z)
+      ahead.value.set(-Math.sin(yaw), -Math.cos(yaw)).multiplyScalar(Number(!ortho))
       life.show(outside, focus, ortho)
     },
     life,
