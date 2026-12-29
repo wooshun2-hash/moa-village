@@ -818,6 +818,24 @@ function flyTo(i) {
   s.pos = inView(plots[i])
   render()
 }
+// The map as it was when the teacher went down to a house, to come back to with one press.
+let perch = null
+const leaveMap = (house) => {
+  if (!s.aerial) return
+  const { pos, yaw, pitch, zoom, fullMap } = s
+  perch = { house, fullMap, view: { pos, yaw, pitch, zoom } }
+}
+function backToMap() {
+  const house = near
+  if (!perch) return flyTo(house)
+  if (perch.fullMap) return overview(true)
+  overview()
+  near = spotted = house
+  Object.assign(s, perch.view)
+  // After a walk to other houses the map shows where one is now.
+  if (house !== perch.house) s.pos = inView(plots[house])
+  render()
+}
 function mapZoom() {
   const real = innerWidth / innerHeight,
     aspect = (innerWidth - besideMap()) / innerHeight
@@ -912,6 +930,7 @@ function overview(full = false) {
   render()
 }
 function showcase(i) {
+  leaveMap(i)
   reset()
   near = i
   s.walk = true
@@ -928,6 +947,7 @@ function showcase(i) {
   render()
 }
 function visit(i) {
+  leaveMap(i)
   s.showcase = false
   s.level = 0
   s.aerial = false
@@ -1746,6 +1766,9 @@ function markup() {
       lot ? '' : button('erase', Eraser, '지우기', '지우기', erasing() ? 'on' : ''),
     ) +
     '</div>'
+  const toMap = teacher
+    ? button('toMap', MapIcon, '지도로', '보던 지도로 돌아가기')
+    : button('map', MapIcon, '마을 지도')
   const walkbar = s.aerial
     ? '<div class="walkbar float">' +
       button('map', MapIcon, '마을 지도') +
@@ -1767,13 +1790,13 @@ function markup() {
       ? '<div class="walkbar float">' +
         (homebound()
           ? button('build', Hammer, '집으로 돌아가기', '집으로 돌아가기', 'primary')
-          : button('map', MapIcon, '마을 지도') +
+          : toMap +
             button('street', Footprints, '집 앞으로') +
             button('enter', DoorOpen, '집 안으로', '집 방문', 'primary', !canVisit(near))) +
         praiseButton() +
         '</div>'
       : '<div class="walkbar float">' +
-        button('map', MapIcon, '마을 지도') +
+        toMap +
         button(
           'enter',
           DoorOpen,
@@ -2610,6 +2633,9 @@ function action(id, arg) {
     case 'map':
       mapView()
       break
+    case 'toMap':
+      backToMap()
+      break
     case 'fit':
       overview(true)
       break
@@ -3283,7 +3309,8 @@ function tap(e) {
     const p = game.point(e.clientX, e.clientY, 1.5)
     if (p) {
       const i = plots.findIndex((a) => Math.abs(a.x - p.x) < 8 && Math.abs(a.z - p.z) < 7.5)
-      if (i >= 0) showcase(i)
+      // The teacher stays on the map, free to move on to the next house.
+      if (i >= 0) teacher ? flyTo(i) : showcase(i)
     }
     return
   }
@@ -3578,8 +3605,11 @@ canvas.onpointermove = (e) => {
     game.draw(seen())
   }
 }
+// Whether the last press on the picture was a drag.
+let swept = false
 canvas.onpointerup = (e) => {
   lift(e)
+  swept = !!drag?.moved
   if (!drag || !e.isPrimary) return
   const { thing, moved } = drag
   if (thing !== null && !moved) {
@@ -3663,6 +3693,8 @@ onkeydown = (e) => {
   if (s.design && key === 'r') action('spin')
   if ((s.design || (hanging() && builder.picked)) && key === 'escape')
     return action(erasing() ? 'erase' : 'unpick')
+  // Esc first gives the mouse back, which the browser keeps to itself, and then the map.
+  if (key === 'escape' && teacher && s.walk && !s.aerial) return action('toMap')
   if (key === 'escape') {
     reset()
     render()
@@ -3675,7 +3707,7 @@ onkeydown = (e) => {
     activeKeys.add(key)
     walkingTo = null
     if (key === 'e' && !e.repeat && !s.aerial) action('enter')
-    if (key === 'm' && !e.repeat) action('map')
+    if (key === 'm' && !e.repeat) action(teacher && !s.aerial ? 'toMap' : 'map')
     // The buttons that are out of reach while the mouse turns the view.
     const other = { f: 'letter', r: 'praise', g: 'hold' }[key]
     if (other && !e.repeat && !s.aerial)
@@ -3710,7 +3742,8 @@ document.addEventListener('mousemove', (e) => {
 })
 // The click that starts the walk, or one on the picture while walking.
 document.addEventListener('click', (e) => {
-  if (e.target === canvas || e.target.closest?.('[data-do]')) lookAround()
+  // A teacher keeps the pointer, and with it the buttons, until they press the picture itself.
+  if (e.target === canvas ? !(teacher && swept) : !teacher && e.target.closest?.('[data-do]')) lookAround()
 })
 // Phones play sideways. Browsers that can hold the screen that way get a button for it; iPhones cannot.
 const turn = $('#turn button')
@@ -4248,6 +4281,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
         return
       }
       presenting = false
+      perch = null
       overview(true)
       // The code is needed as long as nobody is there. Later the map and its console come first.
       members = []
