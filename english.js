@@ -519,6 +519,13 @@ const sentences = {
     'Reset it for a student who forgot. They tap their name and choose a new one.',
   '비밀번호를 잊은 친구는 초기화해 주세요. 자기 이름을 누르고 새로 정하면 돼요.':
     'Reset it for a friend who forgot. They tap their name and choose a new one.',
+  '내보내기:': 'Remove:',
+  '학생 내보내기': 'Remove student',
+  '의 집도 함께 지워져요. 지운 집은 되돌릴 수 없어요.': '’s house will be erased too. This cannot be undone.',
+  '집을 지우고 내보내기': 'Erase house and remove',
+  '내보냈어요:': 'Removed:',
+  '선생님이 내보냈어요. 다시 들어오면 새 땅을 받아요.':
+    'Your teacher removed you. Come back in to get a new plot.',
   '비밀번호 바꾸기': 'Change password',
   '다른 기기에서도 이름을 누르고 이 숫자만 넣으면 내 집이 열려요. 잊지 않을 숫자 4자리로 정해요.':
     'On any device, tap your name and enter these digits to open your house. Pick 4 digits you’ll remember.',
@@ -691,8 +698,6 @@ const sentences = {
   '코드가 달라요. 다시 확인해 주세요.': 'That code isn’t right. Please check it.',
   '마을에 빈 땅이 없어요. 선생님에게 말해 주세요.': 'The village is full. Tell your teacher.',
   '다른 기기에서 내 집을 열었어요': 'Your house was opened on another device',
-  '선생님이 내 자리를 비웠어요. 다시 입장하면 새 필지를 받아요.':
-    'Your teacher cleared your plot. Join again to get a new one.',
   '그런 마을이 없어요. 방 코드를 확인하세요.': 'There’s no such village. Check the room code.',
   '선생님이 새 학생 입장을 막아 두었어요.': 'Your teacher closed the village to new students.',
   '입장하지 못했어요. 다시 해 주세요': 'You couldn’t join. Please try again',

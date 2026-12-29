@@ -795,7 +795,11 @@ function drawControl() {
       stage: lesson.stage,
       code,
       host: location.host,
-      pupils: Object.keys(names).map((i) => ({ name: names[i], online: !!list?.has(Number(i)) })),
+      pupils: Object.keys(names).map((i) => ({
+        id: i,
+        name: names[i],
+        online: !!list?.has(Number(i)),
+      })),
       slide: slides()[pageNow()],
       page: pageNow(),
       total: slides().length,
@@ -2641,6 +2645,33 @@ function action(id, arg) {
       )
       break
     }
+    // From the page where the class comes in. Someone with nothing built yet goes at once.
+    case 'kick': {
+      const house = s.houses[n]
+      if (!names[n]) break
+      if (house && isLot(house) && !house.parts.length) {
+        action('kicked', arg)
+        break
+      }
+      modal(
+        '학생 내보내기',
+        '<p><b>' +
+          safe(names[n]) +
+          '</b>의 집도 함께 지워져요. 지운 집은 되돌릴 수 없어요.</p>' +
+          button('close', null, '아니요', '아니요', 'soft wide') +
+          '<br><br>' +
+          button('kicked:' + n, Trash2, '집을 지우고 내보내기', '집을 지우고 내보내기', 'wide drop'),
+      )
+      break
+    }
+    case 'kicked':
+      dialog.close()
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else if (names[n]) {
+        send({ type: 'evict', id: n, name: names[n] })
+        toast('내보냈어요: ' + names[n])
+      }
+      break
     case 'evicted':
       if (!online) toast('다시 연결된 뒤에 눌러 주세요')
       else {
@@ -4666,7 +4697,7 @@ function refused(reason, roomCode, name, { from, teacherKey, pin, newPin }) {
   else if (reason === 4005) {
     forget('room')
     forget(seat('key', roomCode, name))
-    again('선생님이 내 자리를 비웠어요. 다시 입장하면 새 필지를 받아요.')
+    again('선생님이 내보냈어요. 다시 들어오면 새 땅을 받아요.')
   } else if (pin && (reason === 4006 || reason === 4007))
     toStep('pin', {
       code: roomCode,

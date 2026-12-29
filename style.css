@@ -3918,8 +3918,30 @@ button.float.handed {
   gap: 0.7cqh 0.5cqw;
 }
 .gate .many span {
-  padding: 0.35cqh 0.6cqw;
+  padding: 0.65cqh 0 0.65cqh 0.6cqw;
   font-size: min(2.7cqh, 1.25cqw);
+}
+.gate .came span {
+  display: inline-flex;
+  align-items: center;
+  padding-right: 0;
+}
+#prep .came button {
+  min-width: 30px;
+  min-height: 0;
+  align-self: stretch;
+  margin-block: -0.65cqh;
+  padding: 0 0.3cqw;
+  border-radius: 2cqh;
+  color: #5f7f63;
+}
+#prep .came button:hover {
+  background: #f6d9d0;
+  color: #b5442c;
+}
+#prep .came svg {
+  width: 14px;
+  height: 14px;
 }
 .gate .came .off {
   background: #eeeae0;
