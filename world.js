@@ -32,7 +32,7 @@ import { chartRooms } from './rooms.js'
 import { createUnderground } from './underground.js'
 import { signPlate } from './sign.js'
 import { air, createVeil, foliage } from './look.js'
-import { createPace } from './pace.js'
+import { createPace, steps } from './pace.js'
 import { createCrowd } from './crowd.js'
 import { createNature } from './nature.js'
 
@@ -441,7 +441,6 @@ export function world(canvas) {
   sun.castShadow = true
   Object.assign(sun.shadow.camera, { near: 0.1 })
   sun.shadow.normalBias = 0.03
-  sun.shadow.bias = -0.00023
   sun.shadow.radius = 1.7
   const fill = new T.HemisphereLight()
   scene.add(fill, sun, sun.target)
@@ -484,13 +483,58 @@ export function world(canvas) {
     ;[tier, sharp] = step
     air.wind.value = Number(tier > 0)
     sun.shadow.radius = tier === 2 ? 1.7 : 0
-    const size = tier === 2 ? 2048 : 1024
-    if (sun.shadow.mapSize.x !== size) {
-      sun.shadow.mapSize.set(size, size)
-      sun.shadow.map?.dispose()
-      sun.shadow.map = null
-    }
     resize()
+  }
+  // Shadows are worked out once for the ground round whoever is looking, and again only when they
+  // come close to its edge or something there changes. `spare` is how far that lets them go. A wider
+  // piece of ground gets a larger map, so shadows stay as sharp as they were.
+  const plain = { wide: 1, spare: 2 }
+  const casts = {
+    house: { range: 16, ...plain },
+    village: { range: 88, ...plain },
+    street: { range: 31.5, wide: 1.5, spare: 10 },
+    map: { range: 51, wide: 1.5, spare: 15 },
+  }
+  // Something new stands further off, so shadows are due before all of `spare` is used up.
+  let sooner = Infinity
+  function castOver({ range, wide, spare }, target) {
+    const { shadow } = sun,
+      size = (tier === 2 ? 2048 : 1024) * wide
+    if (shadow.mapSize.x !== size) {
+      shadow.mapSize.set(size, size)
+      shadow.map?.dispose()
+      shadow.map = null
+      renderer.shadowMap.needsUpdate = true
+    }
+    if (
+      shadow.camera.right === range &&
+      sun.target.position.distanceTo(target) <= Math.min(spare, sooner) &&
+      !renderer.shadowMap.needsUpdate
+    )
+      return
+    Object.assign(shadow.camera, {
+      left: -range,
+      right: range,
+      top: range,
+      bottom: -range,
+      far: range * 6,
+    })
+    shadow.camera.updateProjectionMatrix()
+    // It counts in parts of that depth.
+    shadow.bias = -0.00023 / wide
+    // The map of the shadows moves by whole dots, so the edges of shadows stay where they are.
+    const from = under ? lamp : air.sunDir.value
+    const dot = (2 * range) / size,
+      side = new T.Vector3(0, 1, 0).cross(from).normalize(),
+      rise = from.clone().cross(side)
+    for (const axis of [side, rise]) {
+      const along = target.dot(axis)
+      target.addScaledVector(axis, Math.round(along / dot) * dot - along)
+    }
+    sun.target.position.copy(target)
+    sun.position.copy(target).addScaledVector(from, range * 2.2 + 8)
+    renderer.shadowMap.needsUpdate = true
+    sooner = Infinity
   }
   const pace = createPace(afford, (n) => remember(n))
   // 'auto' starts with everything and steps down if frames come slowly.
@@ -600,7 +644,8 @@ export function world(canvas) {
       veils.push(veil)
     }
     f.done?.()
-    dirty = renderer.shadowMap.needsUpdate = true
+    dirty = true
+    if (!f.far) renderer.shadowMap.needsUpdate = true
   }
   // One veil per sheet, which may be several groups: from and to say which part of the dots shows.
   // What is `far` away keeps its shadow as it was until the fade is over.
@@ -679,17 +724,25 @@ export function world(canvas) {
     return (state.facing ??= Math.floor(turn))
   }
   let latest = null,
-    strode = null
+    strode = null,
+    // Whether houses are still waiting to be built, one with each frame.
+    waiting = false
   function refresh(state) {
-    let changed = false
+    let changed = false,
+      // Whether the change shows in the shadows right away.
+      casting = false,
+      builds = 0
+    waiting = false
     latest = state
     const { mine, walk, inside, houses, cut, pos, preview } = state
     // The village goes on outside the windows.
     streets.visible = forest.visible = true
     const focus = walk ? pos : plots[mine]
     // Out for a walk, what changes with the distance melts over. A leap elsewhere changes at once.
-    const soft =
+    const strolling =
       walk && !state.aerial && !!strode && Math.hypot(focus.x - strode.x, focus.z - strode.z) < 2
+    // For a while that takes drawing both, which only a quick machine can spare.
+    const soft = strolling && tier === 2
     strode = walk && !state.aerial ? { x: focus.x, z: focus.z } : null
     plots.forEach(({ x, z }, i) => {
       const dist = Math.hypot(focus.x - x, focus.z - z)
@@ -706,6 +759,7 @@ export function world(canvas) {
           const clean = () => gone.forEach(dispose)
           if (soft) startFade([gone], (k) => [0, 1 - k], clean, 0, true)
           else clean()
+          casting ||= !strolling
         }
         return
       }
@@ -717,6 +771,19 @@ export function world(canvas) {
         melts = soft && (!current || current.simple !== simple)
       const house = i === mine && preview ? preview : houses[i]
       const gift = !house && !!state.gifts?.[i]
+      // Building takes a while, so someone walking gets one house with each frame, not a row at once.
+      if (
+        strolling &&
+        !(current && current.simple === simple && current.house === house && current.gift === gift)
+      ) {
+        if (builds) {
+          waiting = true
+          return
+        }
+        builds++
+        if (current && (current.house !== house || current.gift !== gift)) casting = true
+        else if (!current || !simple) sooner = Math.min(sooner, current ? 3 : 7)
+      }
       const front = house?.plans && frontDoor(house.plans[0])
       const frontX = front?.x ?? 0,
         frontZ = front?.z ?? (house?.depth ?? 4.5) / 2
@@ -780,6 +847,7 @@ export function world(canvas) {
       )
         return
       changed = true
+      casting ||= !strolling
       if (node.house !== house || node.gift !== gift || !current) {
         chartRooms(i, gift ? null : house)
         const w = (house?.width ?? 6) / 2 + 0.2,
@@ -872,8 +940,9 @@ export function world(canvas) {
     )
     if (changed) {
       crowd.stale()
-      invalidate()
+      dirty = true
     }
+    if (casting) invalidate()
   }
   // Most doors turn on their hinges, a paper one slides along the wall.
   function turnLeaf({ group, along, hinge }, by) {
@@ -1061,13 +1130,18 @@ export function world(canvas) {
   function animate(seconds, still) {
     owed += seconds
     // Thirty frames a second is plenty for leaves and water, and spares the battery.
-    if (tier && outside && !still && owed > 0.03) {
+    // The map is far too much to draw for a few leaves nobody sees move from up there. It stays as it
+    // is, like a photograph, until the view or the village changes.
+    const lively = tier && outside && !still && !high
+    if (lively && owed > 0.03) {
       air.time.value += owed
       dirty = true
       owed = 0
-    } else if (owed > 1 || still) owed = 0
-    if (tier && outside && !still) pace.frame(seconds)
+    } else if (owed > 1 || !lively) owed = 0
+    if (lively || (high && tier && drawn)) pace.frame(seconds)
     else pace.pause()
+    drawn = false
+    if (waiting) refresh(latest)
     settle(seconds)
     if (glow.visible) {
       pulse += seconds
@@ -1421,33 +1495,16 @@ export function world(canvas) {
     })
     const wide = state.aerial && zoom < 0.7
     const target = wide ? new T.Vector3(0, 0, 53) : new T.Vector3(f.x, 0, f.z)
-    const range = wide ? 88 : state.aerial ? 34 : camera === perspective ? 21 : 16
-    if (
-      sun.shadow.camera.right !== range ||
-      sun.target.position.distanceTo(target) > 2 ||
-      renderer.shadowMap.needsUpdate
-    ) {
-      Object.assign(sun.shadow.camera, {
-        left: -range,
-        right: range,
-        top: range,
-        bottom: -range,
-        far: range * 6,
-      })
-      sun.shadow.camera.updateProjectionMatrix()
-      // The map of the shadows moves by whole dots, so the edges of shadows stay where they are.
-      const from = under ? lamp : air.sunDir.value
-      const dot = (2 * range) / sun.shadow.mapSize.x,
-        side = new T.Vector3(0, 1, 0).cross(from).normalize(),
-        rise = from.clone().cross(side)
-      for (const axis of [side, rise]) {
-        const along = target.dot(axis)
-        target.addScaledVector(axis, Math.round(along / dot) * dot - along)
-      }
-      sun.target.position.copy(target)
-      sun.position.copy(target).addScaledVector(from, range * 2.2 + 8)
-      renderer.shadowMap.needsUpdate = true
-    }
+    castOver(
+      wide
+        ? casts.village
+        : state.aerial
+          ? casts.map
+          : camera === perspective
+            ? casts.street
+            : casts.house,
+      target,
+    )
     thinOut(camera === perspective && f)
     high = !!state.aerial && zoom < 0.55
     camera.updateMatrixWorld()
@@ -1455,7 +1512,10 @@ export function world(canvas) {
   }
   // However often the view changed since the last frame, it is drawn once.
   let due = false,
-    high = false
+    high = false,
+    // Whether the last frame was drawn at all, and how many were.
+    drawn = false,
+    frames = 0
   function present() {
     if (!due) return
     due = false
@@ -1463,6 +1523,8 @@ export function world(canvas) {
     for (const wood of woods) wood.show(lots)
     crowd.show(lots)
     renderer.render(scene, camera)
+    drawn = true
+    frames++
   }
   function point(x, y, level = 0.1) {
     const ray = new T.Raycaster()
@@ -1529,7 +1591,27 @@ export function world(canvas) {
       d = box.getSize(new T.Vector3())
     return { x: c.x, y: c.y, z: c.z, w: d.x + 0.08, h: d.y + 0.08, d: d.z + 0.08 }
   }
+  // A page that was put away, or a graphics card that had to start over, may have lost the picture.
+  document.addEventListener('visibilitychange', () => (dirty = true))
+  canvas.addEventListener('webglcontextrestored', invalidate)
+  function stats() {
+    const gl = renderer.getContext(),
+      named = gl.getExtension('WEBGL_debug_renderer_info'),
+      { calls, triangles } = renderer.info.render
+    return {
+      frames,
+      step: pace.step,
+      steps: steps.length,
+      width: canvas.width,
+      height: canvas.height,
+      dots: renderer.getPixelRatio(),
+      calls,
+      corners: triangles,
+      gpu: gl.getParameter(named?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER),
+    }
+  }
   return {
+    stats,
     refresh,
     draw,
     present,

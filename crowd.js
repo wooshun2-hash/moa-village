@@ -9,6 +9,41 @@ const onlyMoved = ({ elements: e }) =>
 // From so far away trees need fewer corners.
 const shapeOf = ({ geometry }) => (geometry === foliage.grove ? foliage.far : geometry)
 
+// Walls that were cut to measure, each with corners of its own, as one shape.
+function joined(pile) {
+  const geometry = new T.BufferGeometry()
+  for (const [name, size] of [
+    ['position', 3],
+    ['normal', 3],
+    ['uv', 2],
+  ]) {
+    const all = new Float32Array(
+      pile.reduce((n, m) => n + m.geometry.attributes[name].count, 0) * size,
+    )
+    let at = 0
+    for (const { geometry, matrixWorld } of pile) {
+      const { array } = geometry.attributes[name]
+      all.set(array, at)
+      if (name === 'position') {
+        const { 12: x, 13: y, 14: z } = matrixWorld.elements
+        for (let i = at; i < at + array.length; i += 3) {
+          all[i] += x
+          all[i + 1] += y
+          all[i + 2] += z
+        }
+      }
+      at += array.length
+    }
+    geometry.setAttribute(name, new T.BufferAttribute(all, size))
+  }
+  const [{ material, castShadow, receiveShadow, instanceColor }] = pile
+  const lot = new T.InstancedMesh(geometry, material, 1)
+  lot.setMatrixAt(0, one.identity())
+  lot.setColorAt(0, new T.Color().fromArray(instanceColor.array))
+  lot.userData.own = true
+  return Object.assign(lot, { castShadow, receiveShadow })
+}
+
 // Everything of one shape and one material, out of many groups, as a single thing to draw. The
 // groups stay as they are and are only not drawn meanwhile.
 export function gather(groups) {
@@ -17,8 +52,14 @@ export function gather(groups) {
     if (!group.visible) continue
     group.updateWorldMatrix(true, true)
     group.traverseVisible((mesh) => {
-      if (!mesh.isInstancedMesh || mesh.userData.own || mesh.userData.plain) return
-      const key = [shapeOf(mesh).id, mesh.material.id, mesh.castShadow, mesh.receiveShadow].join()
+      const { own, plain } = mesh.userData
+      if (!mesh.isInstancedMesh || plain || (own && !onlyMoved(mesh.matrixWorld))) return
+      const key = [
+        own ? mesh.instanceColor.array : shapeOf(mesh).id,
+        mesh.material.id,
+        mesh.castShadow,
+        mesh.receiveShadow,
+      ].join()
       if (!piles.has(key)) piles.set(key, [])
       piles.get(key).push(mesh)
     })
@@ -26,6 +67,10 @@ export function gather(groups) {
   const lots = []
   for (const pile of piles.values()) {
     if (pile.length < 2) continue
+    if (pile[0].userData.own) {
+      lots.push({ lot: joined(pile), pile })
+      continue
+    }
     const [{ material, castShadow, receiveShadow }] = pile
     const count = pile.reduce((n, m) => n + m.count, 0)
     const lot = new T.InstancedMesh(shapeOf(pile[0]), material, count)
@@ -63,6 +108,7 @@ export function createCrowd(scene, groups) {
     for (const { lot, pile } of lots ?? []) {
       lot.removeFromParent()
       lot.dispose()
+      if (lot.userData.own) lot.geometry.dispose()
       for (const mesh of pile) mesh.visible = true
     }
     lots = null

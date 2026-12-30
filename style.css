@@ -4638,3 +4638,20 @@ dialog.slides {
     display: none;
   }
 }
+/* Only there with ?fps in the address. */
+.gauge {
+  position: fixed;
+  z-index: 99;
+  left: 8px;
+  top: 50%;
+  max-width: 44vw;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: #0009;
+  color: #9dffb0;
+  font: 11px/1.4 monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+  transform: translateY(-50%);
+}

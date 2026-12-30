@@ -37,6 +37,9 @@ export function createPace(apply, settled = () => {}) {
     go(n)
   }
   return {
+    get step() {
+      return at
+    },
     // `last` is where this machine ended up before. It tries one step more, in case it was just busy.
     start: (watch, last = 0) => begin(Math.max(0, Math.min(last, steps.length - 2) - 1), watch),
     still: () => begin(steps.length - 1, false),
