@@ -70,3 +70,26 @@ test('the houses come back when the view comes closer, and changes show from afa
   assert.equal(lots().length, 0)
   assert.ok([...a.children, ...b.children].every((m) => m.visible))
 })
+
+test('walls cut to measure become one with those of the same look and colour', () => {
+  const wall = (color) => {
+    const m = new T.InstancedMesh(new T.PlaneGeometry(), paint, 1)
+    m.setMatrixAt(0, new T.Matrix4())
+    m.setColorAt(0, new T.Color(color))
+    m.userData.own = true
+    return m
+  }
+  const groups = [house(10, 0, wall('red')), house(20, 0, wall('red')), house(30, 0, wall('blue'))]
+  const lots = gather(groups)
+  assert.equal(lots.length, 1)
+  const [{ lot, pile }] = lots
+  assert.equal(pile.length, 2)
+  assert.equal(lot.count, 1)
+  const { position, normal, uv } = lot.geometry.attributes
+  const corners = groups[0].children[0].geometry.attributes.position.count
+  assert.deepEqual([position.count, normal.count, uv.count], [2 * corners, 2 * corners, 2 * corners])
+  assert.deepEqual([position.getX(0), position.getX(corners)], [9.5, 19.5])
+  const colour = new T.Color()
+  lot.getColorAt(0, colour)
+  assert.equal(colour.getHexString(), 'ff0000')
+})

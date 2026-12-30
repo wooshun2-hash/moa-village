@@ -116,6 +116,7 @@ import {
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { createHouses, createSaver } from './wire.js'
 import { inReach, keepInYard, reach } from './yard.js'
+import { createGauge } from './gauge.js'
 const $ = (selector) => document.querySelector(selector)
 const canvas = $('#game'),
   dialog = $('dialog')
@@ -3902,10 +3903,12 @@ let last = 0,
   tickAt = 0,
   refreshAt = { x: 0, z: 0 }
 const loading = $('#loading')
+const gauge = route.has('fps') ? createGauge(() => game.stats()) : null
 function frame(now) {
   requestAnimationFrame(frame)
   step(now)
   game.present()
+  gauge?.(now)
 }
 function step(now) {
   s.title = covered()
@@ -4067,7 +4070,7 @@ function stepTo(x, z) {
     }
   }
   s.pos = { x, z }
-  if (Math.hypot(refreshAt.x - x, refreshAt.z - z) > 4) {
+  if (Math.hypot(refreshAt.x - x, refreshAt.z - z) > 1.5) {
     refreshAt = s.pos
     game.refresh(seen())
   }
