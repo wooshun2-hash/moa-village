@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, Copy, Download, Maximize } from 'lucide'
-import { createElement, PenLine, Settings, SkipForward, Users } from 'lucide'
+import { createElement, PenLine, Settings, SkipForward, Users, X } from 'lucide'
 import { framed, slideHtml } from './board.js'
 
 const stages = ['접속', '설명', '짓기', '구경']
@@ -47,8 +47,13 @@ export function createPrep(el, { button, safe, picture, qr }) {
               '</em></h3><div>' +
               (pupils
                 .map(
-                  ({ name, online }) =>
-                    '<span class="' + (online ? '' : 'off') + '">' + safe(name) + '</span>',
+                  ({ id, name, online }) =>
+                    '<span class="' +
+                    (online ? '' : 'off') +
+                    '">' +
+                    safe(name) +
+                    button('kick:' + id, X, '', '내보내기: ' + name) +
+                    '</span>',
                 )
                 .join('') || '<p>학생이 들어오면 이름이 나와요</p>') +
               '</div></div></div>',

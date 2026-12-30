@@ -85,7 +85,7 @@ test('Only the teacher can list, clear and lock, and secrets stay away from clas
   teacher.say({ type: 'members' })
   assert.deepEqual(
     teacher.last('members').list.find((m) => m.name === '민수'),
-    { id: a.ready.id, name: '민수', code: a.ready.recovery, online: true, gift: true },
+    { id: a.ready.id, name: '민수', code: a.ready.recovery, online: true, gift: true, pin: null },
   )
   teacher.say({ type: 'evict', id: a.ready.id, name: '지우' })
   assert(!a.closed)
@@ -257,4 +257,63 @@ test('Nicknames have six letters, and longer ones from before still find their h
   assert.equal(tablet.ready.name, '우리반최고건축가민수')
   // Who lives there may still take a shorter one.
   assert.equal(join('우리반최고건', old.key).ready.name, '우리반최고건')
+})
+test('A name and four digits open the house on any device', () => {
+  const { join, room } = village()
+  const first = join('민수', token(), undefined, { newPin: '0427' })
+  assert.equal(first.ready.pinned, true)
+  assert(!JSON.stringify(first.inbox).includes('0427'))
+  // Someone who is new cannot take the name, nor the house by choosing other digits.
+  assert.equal(join('민수', token(), undefined, { newPin: '1111' }).closed, 4002)
+  const tablet = join('민수', token(), undefined, { pin: '0427' })
+  assert.equal(tablet.ready.id, first.ready.id)
+  assert.equal(first.closed, 4003)
+  // A shared device holds the key, but pressing the name still asks for the digits.
+  assert.equal(join('민수', first.key, undefined, { pin: '9999' }).closed, 4006)
+  assert.equal(join('민수', first.key).ready.id, first.ready.id)
+  const inside = join('민수', first.key)
+  inside.say({ type: 'pin', pin: '12' })
+  inside.say({ type: 'pin', pin: '5555' })
+  assert.equal(join('민수', token(), undefined, { pin: '0427' }).closed, 4006)
+  assert.equal(join('민수', token(), undefined, { pin: '5555' }).ready.id, first.ready.id)
+  assert.equal(room.pins().size, 1)
+})
+test('Wrong digits slow down one house and not the class', () => {
+  const { join } = village()
+  join('민수', token(), undefined, { newPin: '0427' })
+  join('지우', token(), undefined, { newPin: '1234' })
+  for (let i = 0; i < 5; i++)
+    assert.equal(join('민수', token(), undefined, { pin: '000' + i }).closed, 4006)
+  assert.equal(join('민수', token(), undefined, { pin: '0427' }).closed, 4007)
+  assert(join('지우', token(), undefined, { pin: '1234' }).ready)
+})
+test('The names are called over before anyone is let in, and tell nothing else', () => {
+  const { join, teach, room } = village()
+  const knock = () => {
+    const client = join('', '')
+    delete client.closed
+    client.say({ type: 'who' })
+    return client.last('who')
+  }
+  join('민수', token(), undefined, { newPin: '0427' })
+  const old = join('지우')
+  assert.equal(old.ready.pinned, false)
+  const by = (name) => knock().list.find((m) => m.name === name)
+  assert.deepEqual([by('민수'), by('지우')], [{ name: '민수', by: 'pin' }, { name: '지우', by: 'code' }])
+  // The teacher lets a child who forgot choose again, also in houses from before there were digits.
+  const teacher = teach()
+  for (const { id } of [old.ready]) teacher.say({ type: 'unpin', id })
+  teacher.say({ type: 'unpin', id: 29 })
+  assert.equal(room.pins().size, 2)
+  assert.equal(teacher.last('members').list.find((m) => m.name === '지우').pin, 'new')
+  assert.equal(by('지우').by, 'new')
+  assert.equal(join('지우').closed, 4002)
+  const back = join('지우', token(), undefined, { newPin: '7777' })
+  assert.equal(back.ready.id, old.ready.id)
+  assert.equal(by('지우').by, 'pin')
+  // A classmate cannot do that to another.
+  back.say({ type: 'unpin', id: 2 })
+  assert.equal(by('민수').by, 'pin')
+  teacher.say({ type: 'evict', id: back.ready.id, name: '지우' })
+  assert.equal(room.pins().size, 1)
 })

@@ -273,7 +273,6 @@ const sentences = {
   '친구들에게 이 이름으로 보여요': 'Your classmates will see this name',
   별명: 'Nickname',
   '들어가는 중': 'Going in…',
-  '마을 들어가기': '· Enter the village',
   뒤로: 'Back',
   '처음 온 학생의 땅': 'Plots for new students',
   '학생이 처음 들어왔을 때 집 지을 땅을 어떻게 받을까요?':
@@ -296,14 +295,10 @@ const sentences = {
   '새 학생 막음': 'Closed to new students',
   '새 학생 받는 중': 'Open to new students',
   '새 학생 입장 바꾸기': 'Let new students in or not',
-  '이름 옆 글자는 복구 코드예요. 학생이 잊으면 알려 주세요.':
-    'The letters next to each name are the home code. Tell students theirs if they forget it.',
   '아직 아무도 없어요': 'Nobody here yet',
   'QR을 찍거나 방 코드를 입력하면 여기에 나타나요':
     'Students show up here when they scan the QR code or type the room code',
   '우리 반 관리': 'Manage my class',
-  '복구 코드를 잊은 친구에게 알려주세요. 이 화면은 친구들에게 보이지 않게 해 주세요.':
-    'Tell friends their home code if they forget it. Don’t let others see this screen.',
   '빈 땅': 'free plot',
   '강이 보여요': 'River view',
   '연못 광장 근처': 'Near the pond square',
@@ -502,6 +497,60 @@ const sentences = {
   다시: 'Redo',
   '다시 실행': 'Redo',
   '마을 지도': 'Village map',
+  '비밀번호': 'Password',
+  '내 이름을 눌러요': 'Tap your name',
+  '마을': 'village',
+  '이어하기': 'Continue',
+  '지금은 새 친구가 들어올 수 없어요': 'New students can’t join right now',
+  '처음 왔어요': 'I’m new here',
+  '의 비밀번호': '’s password',
+  '숫자 4자리를 눌러요': 'Enter your 4 digits',
+  '몰라요': 'Forgot',
+  '비밀번호를 잊었어요': 'I forgot my password',
+  '들어가기': 'Go in',
+  '비밀번호를 정해요': 'Choose a password',
+  '다음에 내 집을 열 때 써요. 잊지 않을 숫자 4자리로!':
+    'You’ll use it to open your house next time. Pick 4 digits you’ll remember!',
+  '이걸로 할래요': 'Use this one',
+  '새로 정하는 중': 'Waiting for a new one',
+  '비밀번호 초기화': 'Reset password',
+  '의 비밀번호 새로 정하기': '’s password: reset it',
+  '비밀번호를 잊은 학생은 초기화해 주세요. 자기 이름을 누르고 새로 정하면 돼요.':
+    'Reset it for a student who forgot. They tap their name and choose a new one.',
+  '비밀번호를 잊은 친구는 초기화해 주세요. 자기 이름을 누르고 새로 정하면 돼요.':
+    'Reset it for a friend who forgot. They tap their name and choose a new one.',
+  '내보내기:': 'Remove:',
+  '학생 내보내기': 'Remove student',
+  '의 집도 함께 지워져요. 지운 집은 되돌릴 수 없어요.': '’s house will be erased too. This cannot be undone.',
+  '집을 지우고 내보내기': 'Erase house and remove',
+  '내보냈어요:': 'Removed:',
+  '선생님이 내보냈어요. 다시 들어오면 새 땅을 받아요.':
+    'Your teacher removed you. Come back in to get a new plot.',
+  '비밀번호 바꾸기': 'Change password',
+  '다른 기기에서도 이름을 누르고 이 숫자만 넣으면 내 집이 열려요. 잊지 않을 숫자 4자리로 정해요.':
+    'On any device, tap your name and enter these digits to open your house. Pick 4 digits you’ll remember.',
+  '다른 기기에서도': 'On any device, just ',
+  '이름을 누르고 비밀번호': 'tap your name and enter your password',
+  '만 넣으면 내 집이 열려요. 비밀번호는 친구에게 비밀!': ' to open your house. Keep the password secret from friends!',
+  '에서 친구들의 비밀번호를 초기화하고 자리를 비울 수 있어요.': ' you can reset friends’ passwords and clear plots.',
+  '집 지으러 가기': 'Start building',
+  '’의 집은 아직 비밀번호가 없어요. 전에 받은 코드 6자리를 넣어 주세요.':
+    '’s house has no password yet. Enter the 6-letter code you got before.',
+  '코드를 모르면 선생님에게 비밀번호 초기화를 부탁해요. 그다음 이름을 다시 누르면 돼요.':
+    'No code? Ask your teacher to reset the password, then tap your name again.',
+  '코드 6자리': '6-letter code',
+  '이름 다시 고르기': 'Pick another name',
+  '선생님에게 비밀번호 초기화를 부탁해요. 그다음 이름을 다시 눌러요':
+    'Ask your teacher to reset your password, then tap your name again',
+  '이름을 누르고 비밀번호를 새로 정하라고 알려 주세요': 'Tell them to tap their name and choose a new password',
+  '이 브라우저로 돌아오면 바로 이어서 지어요. 다른 기기에서는 이름을 누르고 비밀번호를 넣어요.':
+    'Come back in this browser and carry on right away. On another device, tap your name and enter your password.',
+  '마을에 연결하지 못했어요. 다시 해 주세요.': 'Couldn’t reach the village. Please try again.',
+  '이미 있는 이름이에요. 내 집이면 이름을 누르고, 아니면 다른 별명을 써요.':
+    'That name is taken. If it’s yours, tap it. If not, pick another nickname.',
+  '비밀번호를 정했어요': 'Password saved',
+  '내 이름을 누르고 비밀번호를 넣어 주세요.': 'Tap your name and enter your password.',
+  '비밀번호가 달라요. 다시 눌러 보세요.': 'That’s not the password. Try again.',
   지도로: 'Back to map',
   '보던 지도로 돌아가기': 'Back to the map where you left it',
   '전체 보기': 'See it all',
@@ -547,7 +596,6 @@ const sentences = {
   꺼짐: 'Off',
   '카드를 누르면 바로 생겨요. 놓인 물건은 끌어서 옮기고, 눌러서 색을 바꾸거나 지워요. 마음에 안 들면 왼쪽 취소를 누르면 돼요.':
     'Press a card and it appears. Drag things to move them, press them to change the color or erase them. Don’t like it? Press Undo on the left.',
-  '내 복구 코드': 'My home code',
   '손 모양처럼 바닥을 쭉 끌어 보세요': 'Drag across the ground like the hand does',
   '방 키우기': 'Make it bigger',
   '벽을 잡고 바깥으로 끌면 방이 커져요': 'Grab a wall and drag it outward',
@@ -560,26 +608,13 @@ const sentences = {
   '빈 땅에 내 집을 지어요. 하나씩 따라 하면 금방 지을 수 있어요.':
     'Build your house on it. Follow the steps and it’s done in no time.',
   '집 짓기 시작': 'Start building',
-  '복구 코드': 'Home code',
-  '공책에 적어 두세요.': 'Write this down.',
-  '다른 기기에서 내 집을 열 때 필요해요. 친구에게는 비밀!':
-    'You need it to open your house on another device. Keep it secret!',
   '짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면':
     'While you build, friends only see a gift box. When you’re done, press',
   '을 눌러 짠 하고 공개해요.': ' and surprise everyone.',
   '이 마을을 처음 만들어서 관리자가 됐어요. 설정의':
     'You opened this village, so you are the host. Under',
-  '에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.':
-    ' in the settings you can see home codes and clear plots.',
-  '적었어요, 집 지으러 가기': 'Got it, let’s build',
-  '적어 뒀어요': 'Got it',
   '내 집 찾기': 'Find my house',
-  '이 마을에 ‘': '‘',
-  '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.':
-    '’ already has a house here. If it’s yours, type your home code.',
-  '코드를 모르면 선생님에게 물어보세요.': 'Ask your teacher if you don’t know it.',
   '내 집 열기': 'Open my house',
-  '다른 별명 쓰기': 'Use another nickname',
   '마을 전경 보기': 'See the whole village',
   '연못 광장으로 이동': 'Go to the pond square',
   '골목마다 다섯 채가 있어요. 방문할 집을 골라요.': 'Every lane has five houses. Pick one to visit.',
@@ -602,8 +637,6 @@ const sentences = {
   '다른 기기에서 이 마을을 관리할 때 방 코드와 함께 써요. 학생에게 보이지 않게 적어 두세요.':
     'Use it with the room code to manage this village from another device. Write it down where students can’t see it.',
   돌아가기: 'Go back',
-  '이 브라우저로 돌아오면 바로 이어서 지어요. 다른 기기에서는 별명과 복구 코드를 입력하세요.':
-    'Come back in this browser to keep building. On another device, type your nickname and home code.',
   '내 집은 이 브라우저에 자동 저장돼요. 우리 반에 입장하면 학급용 집을 따로 지을 수 있어요.':
     'Your house is saved in this browser. When you join a class, you build another one there.',
   '다시 연결된 뒤에 열어 주세요': 'Open it once you’re connected again',
@@ -664,10 +697,7 @@ const sentences = {
   '코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요.': 'Too many wrong codes. Try again in a minute.',
   '코드가 달라요. 다시 확인해 주세요.': 'That code isn’t right. Please check it.',
   '마을에 빈 땅이 없어요. 선생님에게 말해 주세요.': 'The village is full. Tell your teacher.',
-  '다른 친구가 쓰는 별명이에요.': 'Someone already has that nickname.',
   '다른 기기에서 내 집을 열었어요': 'Your house was opened on another device',
-  '선생님이 내 자리를 비웠어요. 다시 입장하면 새 필지를 받아요.':
-    'Your teacher cleared your plot. Join again to get a new one.',
   '그런 마을이 없어요. 방 코드를 확인하세요.': 'There’s no such village. Check the room code.',
   '선생님이 새 학생 입장을 막아 두었어요.': 'Your teacher closed the village to new students.',
   '입장하지 못했어요. 다시 해 주세요': 'You couldn’t join. Please try again',

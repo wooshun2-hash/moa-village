@@ -111,6 +111,7 @@ import {
   Mail,
   Grid2X2,
   Shovel,
+  KeyRound,
 } from 'lucide'
 import { styles, lookup, items, starter, plots, colors, part, home } from './catalog.js'
 import { createHouses, createSaver } from './wire.js'
@@ -218,7 +219,6 @@ const own = () => s.houses[s.mine]
 let names = {},
   code = '',
   nickname = '',
-  recovery = '',
   host = false,
   members = [],
   joining = null,
@@ -609,7 +609,8 @@ const control = createControl($('#control'), {
 // The slides of the first stage, and whatever else the teacher lays over the screens of the class.
 let deck = null,
   presenting = false,
-  greet = false
+  greet = false,
+  pinless = false
 const pictures = new Map()
 const slides = () => deck ?? readyDeck()
 const pageNow = () => Math.min(lesson?.page ?? 0, slides().length - 1)
@@ -663,6 +664,9 @@ function drawBoard() {
   } else if (greet && !teacher && !choosing && !front && lesson?.stage > 1) {
     greet = false
     welcome()
+  } else if (pinless && !teacher && !choosing && !front && lesson?.stage > 1 && !dialog.open) {
+    pinless = false
+    pinForm(true)
   }
 }
 // Writing the slides. What was changed goes to the class when the window closes.
@@ -791,7 +795,11 @@ function drawControl() {
       stage: lesson.stage,
       code,
       host: location.host,
-      pupils: Object.keys(names).map((i) => ({ name: names[i], online: !!list?.has(Number(i)) })),
+      pupils: Object.keys(names).map((i) => ({
+        id: i,
+        name: names[i],
+        online: !!list?.has(Number(i)),
+      })),
       slide: slides()[pageNow()],
       page: pageNow(),
       total: slides().length,
@@ -1970,7 +1978,16 @@ function settings() {
       (host ? '<br><br>' + button('members', Users, '우리 반 관리', '우리 반 관리', 'soft wide') : ''),
   )
 }
-const codeCard = () => '<p>내 복구 코드</p><strong class="code">' + safe(recovery) + '</strong>'
+// For a child who is already in: a new password, or the first one of a house from before there were any.
+function pinForm(first) {
+  modal(
+    first ? '비밀번호를 정해요' : '비밀번호 바꾸기',
+    '<form id="pinForm"><p>다른 기기에서도 이름을 누르고 이 숫자만 넣으면 내 집이 열려요. 잊지 않을 숫자 4자리로 정해요.</p>' +
+      lobby.pinSlots() +
+      '<button class="go">이걸로 할래요</button></form>',
+  )
+  $('#pinForm input').focus()
+}
 // The first lesson. Each step waits for the child to do the thing itself.
 const lessons = [
   ['방 그리기', '손 모양처럼 바닥을 쭉 끌어 보세요'],
@@ -2060,13 +2077,11 @@ function welcome() {
       safe(nickname) +
       '의 집</b><span>' +
       plots[s.mine].name +
-      '</span><small>복구 코드</small><strong>' +
-      safe(recovery) +
-      '</strong></div><div><p><b>공책에 적어 두세요.</b> 다른 기기에서 내 집을 열 때 필요해요. 친구에게는 비밀!</p><p>짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면 <b>제출</b>을 눌러 짠 하고 공개해요.</p>' +
+      '</span></div><div><p>다른 기기에서도 <b>이름을 누르고 비밀번호</b>만 넣으면 내 집이 열려요. 비밀번호는 친구에게 비밀!</p><p>짓는 동안에는 친구들에게 선물상자로 보여요. 다 지으면 <b>제출</b>을 눌러 짠 하고 공개해요.</p>' +
       (host
-        ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 복구 코드를 보고 자리를 비울 수 있어요.</p>'
+        ? '<p>이 마을을 처음 만들어서 관리자가 됐어요. 설정의 <b>우리 반 관리</b>에서 친구들의 비밀번호를 초기화하고 자리를 비울 수 있어요.</p>'
         : '') +
-      button('lesson:0', null, '적었어요, 집 지으러 가기', '적어 뒀어요', 'go') +
+      button('lesson:0', null, '집 지으러 가기', '집 지으러 가기', 'go') +
       '</div></div>',
     'pair',
   )
@@ -2077,14 +2092,15 @@ function recoverForm(roomCode, name, message = '') {
     '내 집 찾기',
     '<div class="twin"><div><p>' +
       (message ||
-        '이 마을에 ‘' + safe(name) + '’의 집이 이미 있어요. 내 집이면 복구 코드를 입력하세요.') +
-      '</p><p>코드를 모르면 선생님에게 물어보세요.</p></div><form id="recoverForm">' +
-      lobby.slots('recover', '', 'minlength="6" maxlength="6" aria-label="복구 코드"') +
+        '‘' + safe(name) + '’의 집은 아직 비밀번호가 없어요. 전에 받은 코드 6자리를 넣어 주세요.') +
+      '</p><p>코드를 모르면 선생님에게 비밀번호 초기화를 부탁해요. 그다음 이름을 다시 누르면 돼요.</p></div><form id="recoverForm">' +
+      lobby.slots('recover', '', 'minlength="6" maxlength="6" aria-label="코드 6자리"') +
       '<button class="go">내 집 열기</button>' +
-      button('join', null, '다른 별명 쓰기', '다른 별명 쓰기', 'plain') +
+      button('join', null, '이름 다시 고르기', '이름 다시 고르기', 'plain') +
       '</form></div>',
     'pair',
   )
+  $('#recoverForm input').focus()
 }
 function mapView() {
   modal(
@@ -2418,10 +2434,40 @@ function action(id, arg) {
     case 'join':
       dialog.close()
       if (!front) showFront()
-      if (joining) lobby.go('name', { code: joining.roomCode, name: '' })
-      else lobby.go('code')
-      joining = null
+      if (joining) {
+        const { roomCode } = joining
+        joining = null
+        toWho(roomCode)
+        break
+      }
+      lobby.go('code')
       render()
+      break
+    case 'toWho':
+      toWho(lobby.at().code)
+      break
+    case 'itsMe': {
+      const { name, by } = lobby.at().list[n]
+      if (by === 'code') recoverForm(lobby.at().code, name)
+      else toStep(by === 'pin' ? 'pin' : 'newPin', { name, pin: '' })
+      break
+    }
+    case 'firstTime':
+      toStep('name', { name: '' })
+      break
+    case 'forgot':
+      toast('선생님에게 비밀번호 초기화를 부탁해요. 그다음 이름을 다시 눌러요')
+      break
+    case 'newPin':
+      pinForm()
+      break
+    case 'unpin':
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else {
+        deskAsked = true
+        send({ type: 'unpin', id: n })
+        toast('이름을 누르고 비밀번호를 새로 정하라고 알려 주세요')
+      }
       break
     case 'toTitle':
       lobby.go('title')
@@ -2432,14 +2478,14 @@ function action(id, arg) {
       render()
       break
     case 'digit': {
-      const input = $('#codeForm input')
+      const input = $('.front .slots input')
       if (arg === 'abc') {
         input.inputMode = 'text'
         input.blur()
         input.focus()
         break
       }
-      input.value = arg === 'back' ? input.value.slice(0, -1) : (input.value + arg).slice(0, 10)
+      input.value = arg === 'back' ? input.value.slice(0, -1) : (input.value + arg).slice(0, input.maxLength)
       typed(input)
       break
     }
@@ -2538,7 +2584,7 @@ function action(id, arg) {
       overview(true)
       break
     case 'settle':
-      send({ name: choosing.name, token: choosing.token, plot: choosing.spot, light: true })
+      send({ name: choosing.name, token: choosing.token, newPin: choosing.newPin, plot: choosing.spot, light: true })
       break
     case 'copyLink': {
       const { link } = deskNow()
@@ -2571,8 +2617,8 @@ function action(id, arg) {
               safe(nickname) +
               '<br>' +
               saveStatus +
-              '<br>이 브라우저로 돌아오면 바로 이어서 지어요. 다른 기기에서는 별명과 복구 코드를 입력하세요.</p>' +
-              codeCard() +
+              '<br>이 브라우저로 돌아오면 바로 이어서 지어요. 다른 기기에서는 이름을 누르고 비밀번호를 넣어요.</p>' +
+              button('newPin', KeyRound, '비밀번호 바꾸기', '비밀번호 바꾸기', 'soft wide') +
               '<p>'
             : '내 집은 이 브라우저에 자동 저장돼요. 우리 반에 입장하면 학급용 집을 따로 지을 수 있어요.') +
           '</p>' +
@@ -2599,6 +2645,33 @@ function action(id, arg) {
       )
       break
     }
+    // From the page where the class comes in. Someone with nothing built yet goes at once.
+    case 'kick': {
+      const house = s.houses[n]
+      if (!names[n]) break
+      if (house && isLot(house) && !house.parts.length) {
+        action('kicked', arg)
+        break
+      }
+      modal(
+        '학생 내보내기',
+        '<p><b>' +
+          safe(names[n]) +
+          '</b>의 집도 함께 지워져요. 지운 집은 되돌릴 수 없어요.</p>' +
+          button('close', null, '아니요', '아니요', 'soft wide') +
+          '<br><br>' +
+          button('kicked:' + n, Trash2, '집을 지우고 내보내기', '집을 지우고 내보내기', 'wide drop'),
+      )
+      break
+    }
+    case 'kicked':
+      dialog.close()
+      if (!online) toast('다시 연결된 뒤에 눌러 주세요')
+      else if (names[n]) {
+        send({ type: 'evict', id: n, name: names[n] })
+        toast('내보냈어요: ' + names[n])
+      }
+      break
     case 'evicted':
       if (!online) toast('다시 연결된 뒤에 눌러 주세요')
       else {
@@ -2608,11 +2681,11 @@ function action(id, arg) {
       break
     case 'newcomer':
       dialog.close()
-      connect(joining.roomCode, joining.name)
+      connect(joining.roomCode, joining.name, { newPin: joining.newPin })
       break
     case 'rename':
       dialog.close()
-      connect(joining.roomCode, joining.name, { from: joining.from })
+      connect(joining.roomCode, joining.name, { from: joining.from, newPin: joining.newPin })
       break
     case 'sound':
       sound = !sound
@@ -3180,16 +3253,61 @@ function action(id, arg) {
 // Six digits is a whole code, so carry on without another press.
 function typed(input) {
   lobby.type(input)
-  if (input.name !== 'code' || !/^\d{6}$/.test(input.value)) return
-  const { value } = input
+  if (!front || dialog.open) return
+  const { value } = input,
+    { step } = lobby.at()
+  if (step === 'code' ? !/^\d{6}$/.test(value) : step !== 'pin' || value.length < 4) return
   setTimeout(() => {
-    if (front && lobby.at().step === 'code' && lobby.at().code === value) toName()
+    const now = lobby.at()
+    if (!front || now.step !== step || now.busy || now[step] !== value) return
+    step === 'code' ? toWho(value) : unlock()
   }, 320)
 }
-function toName() {
-  lobby.go('name')
+function toStep(step, more) {
+  lobby.go(step, more)
   render()
-  $('#nameForm input').focus()
+  // On a touch screen the pad below is used, so the keyboard stays away.
+  if (step === 'name' || matchMedia('(pointer: fine)').matches) $('.front form input')?.focus()
+}
+// Asks the village who lives there, so that a child who comes back only presses their name.
+function toWho(roomCode, message = '') {
+  lobby.go('who', { code: roomCode, name: '', pin: '', list: null, message })
+  render()
+  const here = () => front && lobby.at().step === 'who' && lobby.at().code === roomCode && !lobby.at().list
+  const ws = new WebSocket(
+    (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/room/' + roomCode,
+  )
+  const failed = (e) => {
+    clearTimeout(late)
+    ws.onclose = null
+    ws.close()
+    if (!here()) return
+    if (e?.code === 4008) again('그런 마을이 없어요. 방 코드를 확인하세요.')
+    else again('마을에 연결하지 못했어요. 다시 해 주세요.')
+  }
+  const again = (words) => toStep('code', { code: '', message: words })
+  const late = setTimeout(failed, 12000)
+  ws.onopen = () => ws.send(JSON.stringify({ type: 'who' }))
+  ws.onclose = failed
+  ws.onmessage = (e) => {
+    clearTimeout(late)
+    ws.onclose = null
+    ws.close()
+    if (!here()) return
+    const { list, locked } = JSON.parse(e.data)
+    list.sort((a, b) => a.name.localeCompare(b.name, 'ko'))
+    if (!list.length && !locked) return toStep('name', { list, message })
+    lobby.go('who', { list, locked, message })
+    render()
+  }
+}
+const takenName = '이미 있는 이름이에요. 내 집이면 이름을 누르고, 아니면 다른 별명을 써요.'
+function unlock() {
+  const { code: roomCode, name, pin } = lobby.at()
+  if (pin.length < 4) return
+  lobby.go('pin', { busy: true })
+  render()
+  connect(roomCode, name, { pin })
 }
 document.addEventListener('input', (e) => {
   if (e.target.closest('.slots')) typed(e.target)
@@ -3197,14 +3315,23 @@ document.addEventListener('input', (e) => {
 })
 $('main').addEventListener('submit', (e) => {
   e.preventDefault()
-  const { code: roomCode, name } = lobby.at()
-  if (e.target.id === 'codeForm') return toName()
-  if (!name.trim()) return
-  if (!roomCode) return action('toCode')
+  const { code: roomCode, name, pin, list } = lobby.at()
+  if (e.target.id === 'codeForm') return toWho(roomCode)
+  if (e.target.id === 'pinStep') return unlock()
+  if (e.target.id === 'nameForm') {
+    if (!name.trim()) return
+    if (!roomCode) return action('toCode')
+    const taken = list?.some((m) => m.name === name.trim())
+    if (taken) return toWho(roomCode, takenName)
+    return toStep('newPin', { name: name.trim(), pin: '' })
+  }
+  if (pin.length < 4) return
   e.target.querySelector('input').blur()
-  lobby.go('name', { busy: true })
+  lobby.go('newPin', { busy: true })
   render()
-  enterRoom(roomCode, name.trim())
+  // A name from the list whose password was cleared is that child's own house.
+  if (list?.some((m) => m.name === name)) connect(roomCode, name, { newPin: pin })
+  else enterRoom(roomCode, name, pin)
 })
 document.addEventListener('click', (e) => {
   const key = e.target.closest('[data-do]')?.dataset.do
@@ -3246,7 +3373,11 @@ dialog.addEventListener('submit', (e) => {
     connect(data.get('code').trim().toUpperCase(), '', {
       teacherKey: data.get('key').trim().toUpperCase(),
     })
-  else if (e.target.id === 'recoverForm') {
+  else if (e.target.id === 'pinForm') {
+    if (!online) return toast('다시 연결된 뒤에 눌러 주세요')
+    send({ type: 'pin', pin: data.get('pin') })
+    toast('비밀번호를 정했어요')
+  } else if (e.target.id === 'recoverForm') {
     connect(joining.roomCode, joining.name, { recover: data.get('recover') })
   }
 })
@@ -3956,13 +4087,13 @@ function claimOldSeat(roomCode, name) {
     forget(seat(kind, roomCode))
   }
 }
-function enterRoom(roomCode, name) {
+function enterRoom(roomCode, name, newPin) {
   const last = read('room', null)
   const from =
     last?.code === roomCode && !last.teacher ? last.name : read(seat('key', roomCode), null) ? '' : null
   if (from === null || from === name || read(seat('key', roomCode, name), null))
-    return connect(roomCode, name)
-  joining = { roomCode, name, from }
+    return connect(roomCode, name, { newPin })
+  joining = { roomCode, name, from, newPin }
   modal(
     '누구의 집인가요?',
     '<p>이 기기에는 ' +
@@ -4231,7 +4362,8 @@ function refreshDesk() {
   )
 }
 // from: take over the seat this device holds under another nickname. recover: a code typed by the child.
-function connect(roomCode, name, { from, recover, teacherKey } = {}) {
+// pin: what opens the house of that name. newPin: the one a new child has chosen.
+function connect(roomCode, name, { from, recover, teacherKey, pin, newPin } = {}) {
   disconnect()
   const token =
     !teacherKey &&
@@ -4249,7 +4381,7 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
   const kept = code === roomCode && nickname === name ? saver.last?.v : undefined
   ws.onopen = () =>
     send({
-      ...(teacherKey ? { teacher: teacherKey } : { name, token, recover, own: kept }),
+      ...(teacherKey ? { teacher: teacherKey } : { name, token, recover, pin, newPin, own: kept }),
       light: true,
     })
   heardAt = Date.now()
@@ -4299,12 +4431,11 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       tries = 0
       front = false
       choosing = null
-      recovery = data.recovery
       host = data.host
       store(seat('key', code, name), data.token)
       const unsaved = read(seat('pending', code, from ?? typed), null)
       if (from !== undefined) for (const kind of ['key', 'pending']) forget(seat(kind, code, from))
-      from = recover = undefined
+      from = recover = pin = newPin = undefined
       store('room', { code, name })
       settle(data)
       saver.start(s.houses[id])
@@ -4323,12 +4454,13 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
       changeMode(false)
       toast(code + ' 마을에 입장했어요')
       greet = !!data.fresh
+      pinless = data.pinned === false
       drawBoard()
     } else if (type === 'choose') {
       settle(data)
       if (data.lost) toast('방금 다른 친구가 고른 필지예요. 다시 골라 주세요')
       const started = choosing
-      choosing = { roomCode, name, token, spot: null }
+      choosing = { roomCode, name, token, newPin, spot: null }
       front = false
       dialog.close()
       if (started) render()
@@ -4497,13 +4629,13 @@ function connect(roomCode, name, { from, recover, teacherKey } = {}) {
   ws.onclose = (e) => {
     if (socket !== ws) return
     online = false
-    if (e.code >= 4000) return refused(e.code, roomCode, name, from, teacherKey)
+    if (e.code >= 4000) return refused(e.code, roomCode, name, { from, teacherKey, pin, newPin })
     saveStatus = '다시 연결 중'
     if (front) toast('마을에 연결하고 있어요')
     render()
     // At once the first time, then less and less often, and never the whole class together.
     const pause = Math.min(8000, 400 * 2 ** tries++) * (0.7 + 0.6 * Math.random())
-    redial = () => socket === ws && connect(roomCode, name, { from, recover, teacherKey })
+    redial = () => socket === ws && connect(roomCode, name, { from, recover, teacherKey, pin, newPin })
     setTimeout(redial, pause)
   }
 }
@@ -4541,15 +4673,13 @@ function showChange(before) {
   else if (markup() !== before) render()
   else stirred = true
 }
-function refused(reason, roomCode, name, from, teacherKey) {
+function refused(reason, roomCode, name, { from, teacherKey, pin, newPin }) {
   if (code || choosing) showFront()
   socket = null
   if (!front && reason !== 4003) showFront()
   // Back to the step that can put it right.
-  const again = (message, step = 'name') => {
-    lobby.go(step, { code: step === 'name' ? roomCode : '', name, message })
-    render()
-  }
+  const again = (message, step = 'who') =>
+    step === 'who' ? toWho(roomCode, message) : toStep(step, { code: '', name, message })
   lobby.at().busy = false
   if (reason === 4008 && teacherKey) lobby.forgetRooms([roomCode])
   const wrong =
@@ -4557,14 +4687,25 @@ function refused(reason, roomCode, name, from, teacherKey) {
       ? '코드를 너무 많이 틀렸어요. 1분 뒤에 다시 해 주세요.'
       : '코드가 달라요. 다시 확인해 주세요.'
   if (reason === 4001) again('마을에 빈 땅이 없어요. 선생님에게 말해 주세요.', 'code')
-  else if (reason === 4002 && from !== undefined) again('다른 친구가 쓰는 별명이에요.')
-  else if (reason === 4002) recoverForm(roomCode, name)
+  else if (reason === 4002)
+    again(
+      newPin || from !== undefined
+        ? takenName
+        : '내 이름을 누르고 비밀번호를 넣어 주세요.',
+    )
   else if (reason === 4003) toast('다른 기기에서 내 집을 열었어요')
   else if (reason === 4005) {
     forget('room')
     forget(seat('key', roomCode, name))
-    again('선생님이 내 자리를 비웠어요. 다시 입장하면 새 필지를 받아요.')
-  } else if (reason === 4006 || reason === 4007)
+    again('선생님이 내보냈어요. 다시 들어오면 새 땅을 받아요.')
+  } else if (pin && (reason === 4006 || reason === 4007))
+    toStep('pin', {
+      code: roomCode,
+      name,
+      pin: '',
+      message: reason === 4007 ? wrong : '비밀번호가 달라요. 다시 눌러 보세요.',
+    })
+  else if (reason === 4006 || reason === 4007)
     teacherKey ? lobby.keyForm(roomCode, wrong) : recoverForm(roomCode, name, wrong)
   else if (reason === 4008) {
     forget('room')
@@ -4619,10 +4760,7 @@ if (previous && !previous.teacher) claimOldSeat(previous.code, previous.name)
 if (!demo) {
   showFront()
   const invited = route.get('room')?.toUpperCase()
-  if (invited && (previous?.teacher || invited !== previous?.code)) {
-    lobby.go('name', { code: invited })
-    render()
-  }
+  if (invited) toWho(invited)
   if (route.has('desk')) {
     window.history.replaceState(null, '', location.pathname)
     deskForm()
